@@ -6,6 +6,10 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# Build the C oracle with its NEON/SSE code (port-SIMD vs C-SIMD comparison).
+simd = ["webp-oracle/simd"]
+
 [dependencies]
 webp-oracle = { path = "../webp-oracle" }
 

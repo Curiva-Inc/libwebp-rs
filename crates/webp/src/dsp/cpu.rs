@@ -1,95 +1,137 @@
-//! Runtime CPU feature detection: the Rust counterpart of `VP8GetCPUInfo` (`src/dsp/cpu.c`/`cpu.h`).
-//! Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
+// Port of src/dsp/cpu.c / cpu.h (VP8GetCPUInfo) as a Rust runtime feature query.
+// Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
+//! CPU feature detection (`VP8GetCPUInfo` equivalent).
 //!
-//! `cpu_info(CpuFeature::SSE2)` replaces `VP8GetCPUInfo(kSSE2)` in the `*Init` functions' dispatch.
-//! Detection uses `is_x86_feature_detected!` / `is_aarch64_feature_detected!` and is cached.
-//! Setting the environment variable `WEBP_RS_NO_SIMD` (any value) before first use forces the scalar
-//! paths; `set_simd_enabled(false)` does the same at run time (used by the SIMD-vs-scalar tests).
+//! The C code picks SIMD implementations in `*_Init` functions by calling `VP8GetCPUInfo(kXxx)`. The Rust port has
+//! no function-pointer tables: each dispatched entry point calls [`cpu_info`] (or one of the `have_*` helpers) and
+//! routes to the SIMD module when the host supports it. This module is shared by every SIMD backend (NEON, SSE2,
+//! SSE4.1, AVX2): a backend only adds `have_<isa>()` arms here, never its own detection.
+//!
+//! SIMD can be disabled for tests/benchmarks three ways: the environment variable `WEBP_RS_NO_SIMD` (any value but
+//! `0`/empty, read once), the process-global [`set_cpu_override`], or the thread-local [`with_simd_disabled`] /
+//! [`with_simd_forced`] scopes (race-free in parallel test runs).
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::cell::Cell;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::OnceLock;
 
-/// C: `CPUFeature` in `src/dsp/cpu.h`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// `CPUFeature` of `cpu.h`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CpuFeature {
     SSE2,
     SSE3,
-    SlowSSSE3,
+    SSSE3,
     SSE4_1,
     AVX,
     AVX2,
     NEON,
 }
 
-static SIMD_ENABLED: AtomicBool = AtomicBool::new(true);
+/// Process-global override: `None` = follow detection (and `WEBP_RS_NO_SIMD`), `Some(false)` = scalar only,
+/// `Some(true)` = detection only (ignore `WEBP_RS_NO_SIMD`).
+const OVR_AUTO: u8 = 0;
+const OVR_OFF: u8 = 1;
+const OVR_ON: u8 = 2;
+static GLOBAL_OVERRIDE: AtomicU8 = AtomicU8::new(OVR_AUTO);
 
-/// Enable or disable every SIMD path at run time (global, for tests). Does not alter detection.
-pub fn set_simd_enabled(on: bool) {
-    SIMD_ENABLED.store(on, Ordering::Relaxed);
+thread_local! {
+    static THREAD_OVERRIDE: Cell<u8> = const { Cell::new(OVR_AUTO) };
+}
+
+/// Sets the process-global override (see module docs). `None` restores automatic behaviour.
+pub fn set_cpu_override(simd: Option<bool>) {
+    let v = match simd {
+        None => OVR_AUTO,
+        Some(false) => OVR_OFF,
+        Some(true) => OVR_ON,
+    };
+    GLOBAL_OVERRIDE.store(v, Ordering::Relaxed);
+}
+
+/// Runs `f` with SIMD disabled on the current thread only.
+pub fn with_simd_disabled<R>(f: impl FnOnce() -> R) -> R {
+    with_override(OVR_OFF, f)
+}
+
+/// Runs `f` with SIMD enabled on the current thread only (ignores `WEBP_RS_NO_SIMD`).
+pub fn with_simd_forced<R>(f: impl FnOnce() -> R) -> R {
+    with_override(OVR_ON, f)
+}
+
+fn with_override<R>(v: u8, f: impl FnOnce() -> R) -> R {
+    let prev = THREAD_OVERRIDE.with(|c| c.replace(v));
+    let r = f();
+    THREAD_OVERRIDE.with(|c| c.set(prev));
+    r
 }
 
 fn env_disabled() -> bool {
-    static D: OnceLock<bool> = OnceLock::new();
-    *D.get_or_init(|| std::env::var_os("WEBP_RS_NO_SIMD").is_some())
+    static ENV: OnceLock<bool> = OnceLock::new();
+    *ENV.get_or_init(|| std::env::var("WEBP_RS_NO_SIMD").map(|v| !v.is_empty() && v != "0").unwrap_or(false))
 }
 
-fn detect(f: CpuFeature) -> bool {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        return match f {
-            CpuFeature::SSE2 => std::is_x86_feature_detected!("sse2"),
-            // C: kSSE3 means SSSE3 in VP8GetCPUInfo (cpu_info[2] & 0x200).
-            CpuFeature::SSE3 => std::is_x86_feature_detected!("ssse3"),
-            // kSlowSSSE3 only identifies slow Atom-era CPUs; not detectable without CPUID model tables.
-            CpuFeature::SlowSSSE3 => false,
-            CpuFeature::SSE4_1 => std::is_x86_feature_detected!("sse4.1"),
-            CpuFeature::AVX => std::is_x86_feature_detected!("avx"),
-            CpuFeature::AVX2 => std::is_x86_feature_detected!("avx2"),
-            CpuFeature::NEON => false,
-        };
-    }
-    #[cfg(target_arch = "aarch64")]
-    {
-        return match f {
-            CpuFeature::NEON => std::arch::is_aarch64_feature_detected!("neon"),
-            _ => false,
-        };
-    }
-    #[allow(unreachable_code)]
-    {
-        let _ = f;
-        false
+/// True when SIMD may be used right now (no override/env disabling it).
+#[inline]
+pub fn simd_allowed() -> bool {
+    let t = THREAD_OVERRIDE.with(|c| c.get());
+    match t {
+        OVR_OFF => false,
+        OVR_ON => true,
+        _ => match GLOBAL_OVERRIDE.load(Ordering::Relaxed) {
+            OVR_OFF => false,
+            OVR_ON => true,
+            _ => !env_disabled(),
+        },
     }
 }
 
-fn cached(f: CpuFeature) -> bool {
-    static BITS: OnceLock<u32> = OnceLock::new();
-    let bits = *BITS.get_or_init(|| {
-        if env_disabled() {
-            return 0;
-        }
-        let all = [
-            CpuFeature::SSE2,
-            CpuFeature::SSE3,
-            CpuFeature::SlowSSSE3,
-            CpuFeature::SSE4_1,
-            CpuFeature::AVX,
-            CpuFeature::AVX2,
-            CpuFeature::NEON,
-        ];
-        all.iter()
-            .enumerate()
-            .fold(0u32, |b, (i, &x)| if detect(x) { b | (1 << i) } else { b })
-    });
-    bits & (1 << (f as u32)) != 0
+/// Raw hardware detection, ignoring overrides (cached by `std`).
+pub fn hardware_has(feature: CpuFeature) -> bool {
+    match feature {
+        #[cfg(target_arch = "aarch64")]
+        CpuFeature::NEON => std::arch::is_aarch64_feature_detected!("neon"),
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        CpuFeature::SSE2 => std::arch::is_x86_feature_detected!("sse2"),
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        CpuFeature::SSE3 => std::arch::is_x86_feature_detected!("sse3"),
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        CpuFeature::SSSE3 => std::arch::is_x86_feature_detected!("ssse3"),
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        CpuFeature::SSE4_1 => std::arch::is_x86_feature_detected!("sse4.1"),
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        CpuFeature::AVX => std::arch::is_x86_feature_detected!("avx"),
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        CpuFeature::AVX2 => std::arch::is_x86_feature_detected!("avx2"),
+        _ => false,
+    }
 }
 
-/// C: `VP8GetCPUInfo(feature)`.
-pub fn cpu_info(f: CpuFeature) -> bool {
-    SIMD_ENABLED.load(Ordering::Relaxed) && cached(f)
+/// `VP8GetCPUInfo(feature)`: whether SIMD of that kind is both available and allowed.
+#[inline]
+pub fn cpu_info(feature: CpuFeature) -> bool {
+    simd_allowed() && hardware_has(feature)
 }
 
-/// Like `cpu_info` but ignores `set_simd_enabled`: used by the SIMD entry points' own safety checks.
-pub fn cpu_supports(f: CpuFeature) -> bool {
-    cached(f)
+/// NEON implementations may be used.
+#[inline]
+pub fn have_neon() -> bool {
+    cfg!(target_arch = "aarch64") && cpu_info(CpuFeature::NEON)
+}
+
+/// SSE2 implementations may be used.
+#[inline]
+pub fn have_sse2() -> bool {
+    cfg!(any(target_arch = "x86", target_arch = "x86_64")) && cpu_info(CpuFeature::SSE2)
+}
+
+/// SSE4.1 implementations may be used.
+#[inline]
+pub fn have_sse4_1() -> bool {
+    cfg!(any(target_arch = "x86", target_arch = "x86_64")) && cpu_info(CpuFeature::SSE4_1)
+}
+
+/// AVX2 implementations may be used.
+#[inline]
+pub fn have_avx2() -> bool {
+    cfg!(any(target_arch = "x86", target_arch = "x86_64")) && cpu_info(CpuFeature::AVX2)
 }
