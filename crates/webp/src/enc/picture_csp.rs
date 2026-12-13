@@ -104,7 +104,7 @@ fn preprocess_argb(
     rgb_stride: i32,
     picture: &mut WebPPicture,
 ) -> bool {
-    let ok = crate::enc::picture_csp::sharp_yuv_convert_webp(src, r, g, b, step, rgb_stride, picture);
+    let ok = sharp_yuv_convert_webp(src, r, g, b, step, rgb_stride, picture);
     if !ok {
         return picture.set_error(EncodingError::OutOfMemory);
     }
@@ -112,17 +112,37 @@ fn preprocess_argb(
 }
 
 /// SharpYuvConvert(r, g, b, step, stride, 8-bit, picture planes, 8-bit, width, height, WebP matrix).
-// TODO(sharpyuv): wire to `crate::sharpyuv` once port/sharpyuv is merged.
 fn sharp_yuv_convert_webp(
-    _src: &[u8],
-    _r: usize,
-    _g: usize,
-    _b: usize,
-    _step: i32,
-    _rgb_stride: i32,
-    _picture: &mut WebPPicture,
+    src: &[u8],
+    r: usize,
+    g: usize,
+    b: usize,
+    step: i32,
+    rgb_stride: i32,
+    picture: &mut WebPPicture,
 ) -> bool {
-    false
+    use crate::sharpyuv::csp::{sharp_yuv_get_conversion_matrix, K_SHARP_YUV_MATRIX_WEBP};
+    use crate::sharpyuv::sharpyuv::{sharp_yuv_convert, RgbChannel};
+    let (width, height) = (picture.width, picture.height);
+    let (y_stride, uv_stride) = (picture.y_stride, picture.uv_stride);
+    sharp_yuv_convert(
+        RgbChannel { data: src, start: r },
+        RgbChannel { data: src, start: g },
+        RgbChannel { data: src, start: b },
+        step,
+        rgb_stride,
+        8,
+        &mut picture.y,
+        y_stride,
+        &mut picture.u,
+        uv_stride,
+        &mut picture.v,
+        uv_stride,
+        8,
+        width,
+        height,
+        sharp_yuv_get_conversion_matrix(K_SHARP_YUV_MATRIX_WEBP),
+    ) != 0
 }
 
 // ---- Main function
