@@ -216,7 +216,6 @@ fn check_dec_buffer(buffer: &WebPDecBuffer) -> VP8StatusCode {
         ok &= !buf.y.is_empty();
         ok &= !buf.u.is_empty();
         ok &= !buf.v.is_empty();
-        ok &= buf.y.len() >= buf.y_off.saturating_add(buf.y_size.min(buf.y.len()));
         ok &= buf.y.len() >= buf.y_size && buf.u.len() >= buf.u_size && buf.v.len() >= buf.v_size;
         if mode == MODE_YUVA {
             ok &= check_stride(buf.a_stride, 1, width);

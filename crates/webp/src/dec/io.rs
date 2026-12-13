@@ -210,7 +210,7 @@ fn emit_yuv(io: &VP8Io, rows: &IoRows, p: &mut WebPDecParams) -> i32 {
 // C: src/dec/io_dec.c:EmitSampledRGB (WebPSamplerProcessPlane, row by row so negative strides work).
 fn emit_sampled_rgb(io: &VP8Io, rows: &IoRows, p: &mut WebPDecParams) -> i32 {
     let mode = p.output.colorspace;
-    let Some(func) = csp_mode_from_i32(mode).and_then(crate::dsp::yuv::webp_sampler_fn) else {
+    let Some(func) = csp_mode_from_i32(mode).and_then(webp_sampler) else {
         return io.mb_h;
     };
     let buf = &mut p.output.rgba;
@@ -237,8 +237,6 @@ fn emit_fancy_rgb(io: &VP8Io, rows: &IoRows, p: &mut WebPDecParams) -> i32 {
     let mut dst = plane_row_start(buf.offset, stride, io.mb_y);
     let (ys, uvs) = (io.y_stride as usize, io.uv_stride as usize);
     let (mut cur_y, mut cur_u, mut cur_v) = (0usize, 0usize, 0usize);
-    let (mut top_u_off, mut top_v_off) = (0usize, 0usize);
-    let mut top_is_tmp = true;
     let mut y = io.mb_y;
     let y_end = io.mb_y + io.mb_h;
     let mb_w = io.mb_w as usize;
@@ -251,9 +249,6 @@ fn emit_fancy_rgb(io: &VP8Io, rows: &IoRows, p: &mut WebPDecParams) -> i32 {
             &rows.v[cur_v..], &mut rgba[dst..], None, mb_w);
     } else {
         // We can finish the left-over line from previous call.
-        let top = plane_row_start(0, stride, 0).wrapping_add(dst).wrapping_sub(stride as isize as usize);
-        let top = (dst as i64 - stride as i64) as usize;
-        let _ = top;
         let top_off = (dst as i64 - stride as i64) as usize;
         let (top_dst, bot_dst) = two_rows_mut(rgba, top_off, dst);
         upsample(&p.tmp_y, Some(&rows.y[cur_y..]), &p.tmp_u, &p.tmp_v, &rows.u[cur_u..], &rows.v[cur_v..],
@@ -262,9 +257,7 @@ fn emit_fancy_rgb(io: &VP8Io, rows: &IoRows, p: &mut WebPDecParams) -> i32 {
     }
     // Loop over each output pairs of row.
     while y + 2 < y_end {
-        top_u_off = cur_u;
-        top_v_off = cur_v;
-        top_is_tmp = false;
+        let (top_u_off, top_v_off) = (cur_u, cur_v);
         cur_u += uvs;
         cur_v += uvs;
         dst = (dst as i64 + 2 * stride as i64) as usize;
@@ -275,7 +268,6 @@ fn emit_fancy_rgb(io: &VP8Io, rows: &IoRows, p: &mut WebPDecParams) -> i32 {
             &rows.u[cur_u..], &rows.v[cur_v..], top_dst, Some(bot_dst), mb_w);
         y += 2;
     }
-    let _ = top_is_tmp;
     // move to last row
     cur_y += ys;
     if io.crop_top + y_end < io.crop_bottom {
