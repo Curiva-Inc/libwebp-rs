@@ -104,7 +104,7 @@ fn encode_decode_simd_vs_scalar() {
     for (name, cfg) in configs() {
         for (si, &(w, h)) in sizes.iter().enumerate() {
             for kind in 0..5u32 {
-                let alpha = (si + kind as usize) % 3 == 0;
+                let alpha = (si + kind as usize).is_multiple_of(3);
                 let img = image(kind, w, h, alpha, (si * 10 + kind as usize) as u64 + 1);
                 let a = with_simd_forced(|| encode(&img, w as i32, h as i32, &cfg));
                 let b = with_simd_disabled(|| encode(&img, w as i32, h as i32, &cfg));

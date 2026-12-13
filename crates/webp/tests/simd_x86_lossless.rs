@@ -243,7 +243,7 @@ fn predictor_add_avx2() {
 
 fn mults(r: &mut Rng, case: usize) -> Multipliers {
     let pick = |r: &mut Rng| -> u8 {
-        if case % 3 == 0 {
+        if case.is_multiple_of(3) {
             [0u8, 1, 127, 128, 129, 255, 31, 32][r.below(8)]
         } else {
             r.u32() as u8
