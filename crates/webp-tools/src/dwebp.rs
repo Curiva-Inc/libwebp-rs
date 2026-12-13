@@ -9,7 +9,8 @@ use webp::dec::vp8::webp_get_decoder_version;
 use webp::dec::webp::{webp_get_features, webp_init_decoder_config};
 use webp::types::VP8StatusCode;
 use webp_imageio::image_enc::{webp_save_image, WebPOutputFileFormat as F};
-use webp_imageio::webpdec::{decode_webp, decode_webp_incremental, print_webp_error};
+use webp::dec::idec::webp_i_decode;
+use webp_imageio::webpdec::{decode_webp, print_webp_error};
 
 fn save_output(ctx: &mut Ctx, buffer: &WebPDecBuffer, format: F, out_file: &str, quiet: bool, verbose: bool) -> bool {
     let use_stdout = out_file == "-";
@@ -33,6 +34,25 @@ fn save_output(ctx: &mut Ctx, buffer: &WebPDecBuffer, format: F, out_file: &str,
         err!(ctx, "Error writing file {} !!\n", out_file);
     }
     ok
+}
+
+// C: webpdec.c:DecodeWebPIncremental (the whole buffer is handed to WebPIUpdate in one call).
+fn decode_incremental(ctx: &mut Ctx, data: &[u8], config: &mut WebPDecoderConfig) -> VP8StatusCode {
+    if config.input.has_animation != 0 {
+        err!(
+            ctx,
+            "Error! Decoding of an animated WebP file is not supported.\n       Use webpmux to extract the individual frames or\n       vwebp to view this image.\n"
+        );
+    }
+    let Some(mut idec) = webp_i_decode(Some(data), Some(config.clone())) else {
+        err!(ctx, "Failed during WebPIDecode().\n");
+        return VP8StatusCode::OutOfMemory;
+    };
+    let status = idec.update(data);
+    if let Some(c) = idec.config() {
+        *config = c;
+    }
+    status
 }
 
 fn help(ctx: &mut Ctx) {
@@ -292,7 +312,7 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
 
     let t = std::time::Instant::now();
     ctx.sync();
-    let status = if incremental { decode_webp_incremental(&data, &mut config) } else { decode_webp(&data, &mut config) };
+    let status = if incremental { decode_incremental(ctx, &data, &mut config) } else { decode_webp(&data, &mut config) };
     if verbose {
         err!(ctx, "Time to decode picture: {:.3}s\n", t.elapsed().as_secs_f64());
     }
