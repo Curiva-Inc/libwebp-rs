@@ -28,8 +28,8 @@ except to add a `pub fn` re-export line in `mod.rs` (ask the lead otherwise).
 3. Integer semantics are the whole game: use explicit `wrapping_*`/`as` casts exactly where C relies on wrap or
    truncation; never let a debug overflow panic differ from C's defined behaviour. Signed shifts, `>>` on negatives
    (arithmetic), `uint32_t` multiplication wrap, `int` promotion rules: match them.
-4. Safe Rust by default. `#![forbid(unsafe_code)]` stays on for everything except `capi` (not yet created). If a
-   hot path truly needs `unsafe`, mark it `// SAFETY:` with the invariant and list it in your report.
+4. Safe Rust by default: unsafe only in SIMD modules behind target_arch cfgs (and `capi`). Every `unsafe` block
+   carries a `// SAFETY:` comment with the invariant and is listed in your report.
 5. Memory-limit/allocation-failure paths: preserve the observable behaviour (a status/error code), not the allocator.
    Threads (`thread_utils.c`, `use_threads`, `thread_level`) are not ported: single-threaded output is identical by
    libwebp's contract; the options are accepted and ignored.

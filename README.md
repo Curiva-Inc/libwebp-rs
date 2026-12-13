@@ -41,7 +41,7 @@ claim below is "N cases matched", never "identical".
 
 ## Layout
 
-- `crates/webp` - the library (no third-party dependencies, no `unsafe`).
+- `crates/webp` - the library (no third-party dependencies; `unsafe` only in SIMD modules behind target_arch cfgs).
 - `crates/webp-capi` - C ABI (`libwebp_rs`); the only crate with `unsafe`, confined to the FFI boundary.
 - `crates/webp-imageio`, `crates/webp-tools` - image readers/writers and the command-line tools.
 - `crates/webp-oracle` - compiles the pinned original C as a test oracle (`scripts/fetch-oracle.sh` fetches it
