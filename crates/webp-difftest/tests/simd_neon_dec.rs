@@ -130,6 +130,7 @@ fn neon_dec_filters_match_scalar() {
         let thresh = rng.below(190) as i32;
         let ithresh = rng.below(64) as i32;
         let hev = rng.below(3) as i32;
+        #[allow(clippy::type_complexity)]
         let simple: [(&str, fn(&mut [u8], usize, usize, i32)); 4] = [
             ("simple_v16", vp8_simple_vfilter16),
             ("simple_h16", vp8_simple_hfilter16),
@@ -144,6 +145,7 @@ fn neon_dec_filters_match_scalar() {
             });
             cases += 1;
         }
+        #[allow(clippy::type_complexity)]
         let complex: [(&str, fn(&mut [u8], usize, usize, i32, i32, i32)); 4] = [
             ("v16", vp8_vfilter16),
             ("h16", vp8_hfilter16),

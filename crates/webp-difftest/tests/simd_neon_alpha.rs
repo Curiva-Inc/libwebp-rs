@@ -40,7 +40,7 @@ fn neon_alpha_matches_scalar() {
         });
         // all-0xff alpha edge: the "mask" result must agree too.
         let mut full = rgba.clone();
-        for p in full.chunks_exact_mut(4) {
+        for p in full.as_chunks_mut::<4>().0 {
             p[3] = 255;
             p[0] = 255;
         }

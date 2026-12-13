@@ -52,11 +52,11 @@ fn real_matrix(rng: &mut Rng) -> VP8Matrix {
         m.q[i] = q as u16;
         m.iq[i] = ((1u32 << QFIX) / q) as u16;
         m.bias[i] = (0x60 + rng.below(0x80)) << (QFIX - 8);
-        m.zthresh[i] = (((1u32 << QFIX) - 1 - m.bias[i]) / m.iq[i] as u32) as u32;
+        m.zthresh[i] = ((1u32 << QFIX) - 1 - m.bias[i]) / m.iq[i] as u32;
         m.sharpen[i] = if rng.below(2) == 0 {
             0
         } else {
-            (rng.below(40) * q >> 11) as u16
+            ((rng.below(40) * q) >> 11) as u16
         };
     }
     m

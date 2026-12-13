@@ -71,7 +71,7 @@ fn neon_lossless_matches_scalar() {
 #[test]
 fn neon_lossless_enc_matches_scalar() {
     use webp::dsp::lossless_enc::*;
-    let mut rng = Rng(0x0ddb_a11_cafe_f00d);
+    let mut rng = Rng(0x00dd_ba11_cafe_f00d);
     let mut cases = 0u64;
     for iter in 0..3000u32 {
         let np = (iter % 61) as usize;

@@ -8,7 +8,7 @@ fn neon_yuv_matches_scalar() {
     let mut rng = Rng(0x1234_5678_9abc_def1);
     let mut cases = 0u64;
     for iter in 0..3000 {
-        let width = (iter % 80) as usize + if iter % 7 == 0 { 0 } else { 0 };
+        let width = (iter % 80) as usize;
         let off = (iter % 5) as usize; // unaligned start
         let argb = rng.u32s(width + off);
         both("argb_to_y", || {
