@@ -24,3 +24,6 @@ pub mod upsampling_neon;
 
 #[cfg(target_arch = "aarch64")]
 pub mod lossless_neon;
+
+#[cfg(target_arch = "aarch64")]
+pub mod lossless_enc_neon;
