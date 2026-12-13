@@ -38,6 +38,8 @@ struct State {
     /// the job's hook, owned by the worker thread while `status == Work`
     hook: Option<WebPWorkerHook>,
     had_error: bool,
+    /// a job ran to completion since the caller last collected its results
+    finished: bool,
     panic: Option<Box<dyn Any + Send>>,
 }
 
@@ -124,6 +126,7 @@ fn thread_loop(shared: Arc<Shared>) {
                 }
             }
             g.hook = hook;
+            g.finished = true;
             g.status = WebPWorkerStatus::Ok;
         } else if g.status == WebPWorkerStatus::NotOk {
             // finish the worker
@@ -149,17 +152,18 @@ fn change_state(worker: &mut WebPWorker, new_status: WebPWorkerStatus) {
             g = shared.condition.wait(g).unwrap_or_else(|e| e.into_inner());
         }
         // take back the finished job's hook and error state
-        if g.hook.is_some() {
+        if g.finished {
+            g.finished = false;
             if worker.hook.is_none() {
                 worker.hook = g.hook.take();
             } else {
                 g.hook = None;
             }
-        }
-        worker.had_error = g.had_error;
-        if let Some(p) = g.panic.take() {
-            drop(g);
-            std::panic::resume_unwind(p);
+            worker.had_error = g.had_error;
+            if let Some(p) = g.panic.take() {
+                drop(g);
+                std::panic::resume_unwind(p);
+            }
         }
         // assign new status and release the working thread if needed
         if new_status != WebPWorkerStatus::Ok {
@@ -197,6 +201,7 @@ fn worker_reset(worker: &mut WebPWorker) -> bool {
                 status: WebPWorkerStatus::Ok,
                 hook: None,
                 had_error: false,
+                finished: false,
                 panic: None,
             }),
             condition: Condvar::new(),

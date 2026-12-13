@@ -3,8 +3,8 @@
 //! The encoder driver `WebPEncode`: lossy (VP8 + ALPH) and lossless (VP8L) paths, encoder setup, progress and
 //! error reporting, statistics.
 //!
-//! DEVIATIONS: threads are not ported (`thread_level` is stored but encoding is single-threaded, which gives
-//! identical output). `WebPEncodingSetError` / `WebPReportProgress` live on [`WebPPicture`] / here.
+//! DEVIATIONS: `thread_level` is honoured (alpha job, analysis side job, lossless side thread; see alpha.rs,
+//! analysis.rs and vp8l.rs for how the jobs own their data). `WebPEncodingSetError` / `WebPReportProgress` live on [`WebPPicture`] / here.
 use super::alpha::{
     vp8_enc_delete_alpha, vp8_enc_finish_alpha, vp8_enc_init_alpha, vp8_enc_start_alpha,
 };
@@ -94,7 +94,7 @@ fn map_config_to_tools(enc: &mut VP8Encoder) {
 }
 
 /// C: InitVP8Encoder. `None` (with `picture.error_code` set) on allocation failure.
-fn init_vp8_encoder<'a>(
+pub(crate) fn init_vp8_encoder<'a>(
     config: &'a WebPConfig,
     picture: &'a mut WebPPicture,
 ) -> Option<VP8Encoder<'a>> {
@@ -127,6 +127,8 @@ fn init_vp8_encoder<'a>(
         has_alpha: 0,
         alpha_data: Vec::new(),
         alpha_data_size: 0,
+        alpha_worker: Default::default(),
+        alpha_result: None,
         dqm: Default::default(),
         base_quant: 0,
         alpha: 0,
