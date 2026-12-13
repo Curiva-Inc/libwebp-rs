@@ -435,7 +435,6 @@ fn rust_anim_native(data: &[u8], mode: i32) -> Option<([u32; 5], [i32; 2], Vec<i
 }
 
 #[test]
-#[ignore = "blocked: dec-api webp_decode does not decode VP8L yet (dec::webp TODO); run with --ignored once it does"]
 fn anim_decode_native_matches_c() {
     let mut rng = Rng(0x00c0_ffee_1234_9876);
     let mut frames = 0usize;
