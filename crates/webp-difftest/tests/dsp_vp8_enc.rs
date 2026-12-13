@@ -60,6 +60,18 @@ const CASES: usize = 4000;
 const BUF: usize = 16 * BPS;
 const PRED_BUF: usize = 56 * BPS; // I4HU4 + 3 rows
 
+/// The C oracle is built scalar by default and with NEON under `--features simd`. Out-of-contract inputs (full-range
+/// weights, 16-bit lane overflow in the transforms, unconstrained quantizer matrices) make the C NEON functions
+/// differ from the scalar C, so each Rust path is compared with the matching C build: scalar Rust vs scalar C by
+/// default, Rust NEON vs C NEON under `simd`.
+fn matching_build<R>(f: impl FnOnce() -> R) -> R {
+    if cfg!(feature = "simd") {
+        f()
+    } else {
+        webp::dsp::cpu::with_simd_disabled(f)
+    }
+}
+
 #[test]
 fn dsp_vp8_enc_dsp_scan_match_c() {
     init();
@@ -108,6 +120,10 @@ fn dsp_vp8_enc_ftransform_match_c() {
 
 #[test]
 fn dsp_vp8_enc_itransform_match_c() {
+    matching_build(dsp_vp8_enc_itransform_match_c_impl);
+}
+
+fn dsp_vp8_enc_itransform_match_c_impl() {
     init();
     let mut r = rng(22);
     let mut cases = 0;
@@ -292,6 +308,10 @@ fn dsp_vp8_enc_intra_preds_match_c() {
 
 #[test]
 fn dsp_vp8_enc_metrics_match_c() {
+    matching_build(dsp_vp8_enc_metrics_match_c_impl);
+}
+
+fn dsp_vp8_enc_metrics_match_c_impl() {
     init();
     let mut r = rng(26);
     let mut cases = 0;
@@ -388,6 +408,10 @@ fn rand_matrix(r: &mut webp_difftest::Rng, style: usize) -> VP8Matrix {
 
 #[test]
 fn dsp_vp8_enc_quantize_match_c() {
+    matching_build(dsp_vp8_enc_quantize_match_c_impl);
+}
+
+fn dsp_vp8_enc_quantize_match_c_impl() {
     init();
     let mut r = rng(27);
     let mut cases = 0;

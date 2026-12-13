@@ -20,16 +20,26 @@ except to add a `pub fn` re-export line in `mod.rs` (ask the lead otherwise).
 
 ## Rules
 
-1. Port the *scalar C* path. SIMD files (`*_sse2.c`, `*_neon.c`, ...) are not ported; scalar must be bit-exact with
-   them by libwebp's own contract. Function-pointer dispatch (`VP8DspInit`, `WebPInitXxx`) becomes plain functions
-   or `static`-free module-level `fn`s chosen at compile time; there is no runtime CPU detection.
+1. The scalar C path is ported first and is the reference. SIMD files (`*_sse2.c`, `*_neon.c`, ...) are ported
+   second, as `dsp/<name>_neon.rs` / `<name>_sse2.rs`, and must be bit-exact with both the scalar port and the C
+   SIMD build (`webp-oracle` feature `simd`). Function-pointer dispatch (`VP8DspInit`, `WebPInitXxx`) becomes a
+   plain call at the top of the public scalar function that routes to the SIMD module when `dsp::cpu` says the
+   host supports it (`VP8GetCPUInfo` equivalent: `dsp::cpu::have_neon()` etc.). `WEBP_RS_NO_SIMD=1` (or
+   `dsp::cpu::set_cpu_override(Some(false))`, or the thread-local `with_simd_disabled`) forces scalar.
+   Where the C NEON build differs from the scalar C on out-of-contract inputs (full-range int16 transform coefficients,
+   loop-filter thresholds above 255, asymmetric `TDisto` weights, ...), the port's NEON path follows the C NEON, and
+   a difftest that feeds such inputs compares each Rust path with the matching C build (scalar Rust vs scalar C by
+   default, Rust NEON vs C NEON under feature `simd`); see `simd_neon_dec.rs` / `simd_neon_enc.rs` for the measured
+   divergences.
 2. Names: C `VP8LSubtractGreen_C` -> `vp8l_subtract_green`. Keep the C function order within a file so diffs against
    the C stay readable. Keep a `// C: src/dec/vp8l_dec.c:123` comment on each ported function.
 3. Integer semantics are the whole game: use explicit `wrapping_*`/`as` casts exactly where C relies on wrap or
    truncation; never let a debug overflow panic differ from C's defined behaviour. Signed shifts, `>>` on negatives
    (arithmetic), `uint32_t` multiplication wrap, `int` promotion rules: match them.
-4. Safe Rust by default. `#![forbid(unsafe_code)]` stays on for everything except `capi` (not yet created). If a
-   hot path truly needs `unsafe`, mark it `// SAFETY:` with the invariant and list it in your report.
+4. Safe Rust by default. `unsafe` is allowed only in SIMD modules (`dsp/*_neon.rs`, `dsp/*_sse2.rs`, ...), behind
+   `#[cfg(target_arch = ...)]`; the crate root is `#![deny(unsafe_code)]` and only those modules opt in with
+   `#![allow(unsafe_code)]`. Every `unsafe` block carries a `// SAFETY:` comment naming the bounds invariant
+   (public SIMD entry points `assert!` slice lengths before taking raw pointers). List new `unsafe` in your report.
 5. Memory-limit/allocation-failure paths: preserve the observable behaviour (a status/error code), not the allocator.
    Threads are ported (`utils/thread.rs` = `thread_utils.c` on `std::thread`, no unsafe, no crates): `use_threads`
    (lossy decode, `mt_method` 2) and `thread_level` (alpha job, analysis side job, lossless side thread). Threaded

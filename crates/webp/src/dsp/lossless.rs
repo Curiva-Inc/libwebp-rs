@@ -286,6 +286,16 @@ pub fn vp8l_predictor13(left: u32, top: &[u32], t: usize) -> u32 {
 /// `VP8LPredictors[mode]`; modes 14 and 15 are the padding sentinels (predictor 0), as in the C table.
 // C: src/dsp/lossless.c:639 (`COPY_PREDICTOR_ARRAY`)
 pub fn vp8l_predictor(mode: usize) -> PredictorFn {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        match mode {
+            5 => return super::lossless_neon::vp8l_predictor5,
+            6 => return super::lossless_neon::vp8l_predictor6,
+            7 => return super::lossless_neon::vp8l_predictor7,
+            13 => return super::lossless_neon::vp8l_predictor13,
+            _ => {}
+        }
+    }
     match mode {
         1 => vp8l_predictor1,
         2 => vp8l_predictor2,
@@ -379,7 +389,7 @@ generate_predictor_add!(predictor_add13, vp8l_predictor13);
 /// `VP8LPredictorsAdd[mode](in, upper, num_pixels, out)`; modes 14 and 15 are the padding sentinels
 /// (`PredictorAdd0`). `inp` starts at the first input pixel, `out_pos` / `upper_pos` index into `out`.
 // C: src/dsp/lossless.c:639
-pub fn vp8l_predictor_add(
+pub fn vp8l_predictor_add_c(
     mode: usize,
     inp: &[u32],
     out: &mut [u32],
@@ -403,6 +413,22 @@ pub fn vp8l_predictor_add(
         13 => predictor_add13(inp, out, out_pos, upper_pos, num_pixels),
         _ => predictor_add0(inp, out, out_pos, upper_pos, num_pixels),
     }
+}
+
+#[inline]
+pub fn vp8l_predictor_add(
+    mode: usize,
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    num_pixels: usize,
+) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::lossless_neon::vp8l_predictor_add(mode, inp, out, out_pos, upper_pos, num_pixels);
+    }
+    vp8l_predictor_add_c(mode, inp, out, out_pos, upper_pos, num_pixels)
 }
 
 /// Borrowed view of the C `VP8LTransform` (dec/vp8li_dec.h): `type`, `bits`, `xsize`, `ysize`, `data`.
@@ -432,8 +458,8 @@ fn predictor_inverse_transform(
     let mut y_start = y_start;
     if y_start == 0 {
         // First row follows the L (mode=1) mode.
-        predictor_add0(&inp[in_pos..], out, out_pos, 0, 1);
-        predictor_add1(&inp[in_pos + 1..], out, out_pos + 1, 0, width - 1);
+        vp8l_predictor_add(0, &inp[in_pos..], out, out_pos, 0, 1);
+        vp8l_predictor_add(1, &inp[in_pos + 1..], out, out_pos + 1, 0, width - 1);
         in_pos += width;
         out_pos += width;
         y_start += 1;
@@ -449,7 +475,7 @@ fn predictor_inverse_transform(
         let mut pred_mode_src = pred_mode_base;
         let mut x = 1usize;
         // First pixel follows the T (mode=2) mode.
-        predictor_add2(&inp[in_pos..], out, out_pos, out_pos - width, 1);
+        vp8l_predictor_add(2, &inp[in_pos..], out, out_pos, out_pos - width, 1);
         // .. the rest:
         while x < width {
             let mode = ((t.data[pred_mode_src] >> 8) & 0xf) as usize;
@@ -490,10 +516,19 @@ pub fn add_green_pixel(argb: u32) -> u32 {
 
 /// Adds green to blue and red (inverse of 'subtract green'). `dst[i] = f(src[i])` for `i < num_pixels`.
 // C: src/dsp/lossless.c:265
-pub fn vp8l_add_green_to_blue_and_red(src: &[u32], num_pixels: usize, dst: &mut [u32]) {
+pub fn vp8l_add_green_to_blue_and_red_c(src: &[u32], num_pixels: usize, dst: &mut [u32]) {
     for i in 0..num_pixels {
         dst[i] = add_green_pixel(src[i]);
     }
+}
+
+#[inline]
+pub fn vp8l_add_green_to_blue_and_red(src: &[u32], num_pixels: usize, dst: &mut [u32]) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::lossless_neon::vp8l_add_green_to_blue_and_red(src, num_pixels, dst);
+    }
+    vp8l_add_green_to_blue_and_red_c(src, num_pixels, dst)
 }
 
 // C: src/dsp/lossless.c:282 (`ColorCodeToMultipliers`)
@@ -508,7 +543,7 @@ fn color_code_to_multipliers(color_code: u32) -> Multipliers {
 
 /// `VP8LTransformColorInverse_C`: `dst[i]` from `src[i]` for `i < num_pixels`.
 // C: src/dsp/lossless.c:289
-pub fn vp8l_transform_color_inverse(
+pub fn vp8l_transform_color_inverse_c(
     m: &Multipliers,
     src: &[u32],
     num_pixels: usize,
@@ -527,6 +562,20 @@ pub fn vp8l_transform_color_inverse(
         new_blue &= 0xff;
         dst[i] = (argb & 0xff00_ff00) | ((new_red as u32) << 16) | (new_blue as u32);
     }
+}
+
+#[inline]
+pub fn vp8l_transform_color_inverse(
+    m: &Multipliers,
+    src: &[u32],
+    num_pixels: usize,
+    dst: &mut [u32],
+) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::lossless_neon::vp8l_transform_color_inverse(m, src, num_pixels, dst);
+    }
+    vp8l_transform_color_inverse_c(m, src, num_pixels, dst)
 }
 
 // C: src/dsp/lossless.c:309 (`ColorSpaceInverseTransform_C`). Source rows at `src[0..]`, destination rows at
@@ -804,7 +853,7 @@ pub fn vp8l_inverse_transform_in_place(
 
 /// `VP8LConvertBGRAToRGB_C`.
 // C: src/dsp/lossless.c:478
-pub fn vp8l_convert_bgra_to_rgb(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+pub fn vp8l_convert_bgra_to_rgb_c(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
     for (&argb, d) in src[..num_pixels]
         .iter()
         .zip(dst[..num_pixels * 3].as_chunks_mut::<3>().0.iter_mut())
@@ -815,9 +864,18 @@ pub fn vp8l_convert_bgra_to_rgb(src: &[u32], num_pixels: usize, dst: &mut [u8]) 
     }
 }
 
+#[inline]
+pub fn vp8l_convert_bgra_to_rgb(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::lossless_neon::vp8l_convert_bgra_to_rgb(src, num_pixels, dst);
+    }
+    vp8l_convert_bgra_to_rgb_c(src, num_pixels, dst)
+}
+
 /// `VP8LConvertBGRAToRGBA_C`.
 // C: src/dsp/lossless.c:489
-pub fn vp8l_convert_bgra_to_rgba(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+pub fn vp8l_convert_bgra_to_rgba_c(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
     for (&argb, d) in src[..num_pixels]
         .iter()
         .zip(dst[..num_pixels * 4].as_chunks_mut::<4>().0.iter_mut())
@@ -827,6 +885,15 @@ pub fn vp8l_convert_bgra_to_rgba(src: &[u32], num_pixels: usize, dst: &mut [u8])
         d[2] = argb as u8;
         d[3] = (argb >> 24) as u8;
     }
+}
+
+#[inline]
+pub fn vp8l_convert_bgra_to_rgba(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::lossless_neon::vp8l_convert_bgra_to_rgba(src, num_pixels, dst);
+    }
+    vp8l_convert_bgra_to_rgba_c(src, num_pixels, dst)
 }
 
 /// `VP8LConvertBGRAToRGBA4444_C` (`WEBP_SWAP_16BIT_CSP == 0`).
@@ -859,7 +926,7 @@ pub fn vp8l_convert_bgra_to_rgb565(src: &[u32], num_pixels: usize, dst: &mut [u8
 
 /// `VP8LConvertBGRAToBGR_C`.
 // C: src/dsp/lossless.c:535
-pub fn vp8l_convert_bgra_to_bgr(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+pub fn vp8l_convert_bgra_to_bgr_c(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
     for (&argb, d) in src[..num_pixels]
         .iter()
         .zip(dst[..num_pixels * 3].as_chunks_mut::<3>().0.iter_mut())
@@ -868,6 +935,15 @@ pub fn vp8l_convert_bgra_to_bgr(src: &[u32], num_pixels: usize, dst: &mut [u8]) 
         d[1] = (argb >> 8) as u8;
         d[2] = (argb >> 16) as u8;
     }
+}
+
+#[inline]
+pub fn vp8l_convert_bgra_to_bgr(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::lossless_neon::vp8l_convert_bgra_to_bgr(src, num_pixels, dst);
+    }
+    vp8l_convert_bgra_to_bgr_c(src, num_pixels, dst)
 }
 
 // C: src/dsp/lossless.c:546 (`CopyOrSwap`). `swap_on_big_endian == 1` is the BGRA layout (bytes B,G,R,A, i.e.

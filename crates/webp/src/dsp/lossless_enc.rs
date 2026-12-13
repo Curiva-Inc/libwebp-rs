@@ -1036,7 +1036,7 @@ impl Default for BitEntropy {
 
 /// Combined Shannon entropy for distribution {X} and {X+Y}.
 // C: src/dsp/lossless_enc.c:319 (`CombinedShannonEntropy_C`)
-pub fn vp8l_combined_shannon_entropy(x: &[u32; 256], y: &[u32; 256]) -> u64 {
+pub fn vp8l_combined_shannon_entropy_c(x: &[u32; 256], y: &[u32; 256]) -> u64 {
     let mut retval = 0u64;
     let mut sum_x = 0u32;
     let mut sum_xy = 0u32;
@@ -1056,6 +1056,15 @@ pub fn vp8l_combined_shannon_entropy(x: &[u32; 256], y: &[u32; 256]) -> u64 {
     vp8l_fast_slog2(sum_x)
         .wrapping_add(vp8l_fast_slog2(sum_xy))
         .wrapping_sub(retval)
+}
+
+#[inline]
+pub fn vp8l_combined_shannon_entropy(x: &[u32; 256], y: &[u32; 256]) -> u64 {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::lossless_enc_neon::vp8l_combined_shannon_entropy(x, y);
+    }
+    vp8l_combined_shannon_entropy_c(x, y)
 }
 
 // C: src/dsp/lossless_enc.c:341 (`ShannonEntropy_C`)
@@ -1189,7 +1198,7 @@ pub fn vp8l_get_combined_entropy_unrefined(
 
 /// `VP8LSubtractGreenFromBlueAndRed_C`.
 // C: src/dsp/lossless_enc.c:457
-pub fn vp8l_subtract_green_from_blue_and_red(argb_data: &mut [u32], num_pixels: usize) {
+pub fn vp8l_subtract_green_from_blue_and_red_c(argb_data: &mut [u32], num_pixels: usize) {
     for p in &mut argb_data[..num_pixels] {
         let argb = *p as i32;
         let green = (argb >> 8) & 0xff;
@@ -1197,6 +1206,15 @@ pub fn vp8l_subtract_green_from_blue_and_red(argb_data: &mut [u32], num_pixels: 
         let new_b = (((argb & 0xff) - green) & 0xff) as u32;
         *p = (argb as u32 & 0xff00_ff00) | (new_r << 16) | new_b;
     }
+}
+
+#[inline]
+pub fn vp8l_subtract_green_from_blue_and_red(argb_data: &mut [u32], num_pixels: usize) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::lossless_enc_neon::vp8l_subtract_green_from_blue_and_red(argb_data, num_pixels);
+    }
+    vp8l_subtract_green_from_blue_and_red_c(argb_data, num_pixels)
 }
 
 // C: src/dsp/lossless_enc.c:472 (`U32ToS8`)
@@ -1207,7 +1225,7 @@ fn u32_to_s8(v: u32) -> i8 {
 
 /// `VP8LTransformColor_C`.
 // C: src/dsp/lossless_enc.c:474
-pub fn vp8l_transform_color(m: &Multipliers, data: &mut [u32], num_pixels: usize) {
+pub fn vp8l_transform_color_c(m: &Multipliers, data: &mut [u32], num_pixels: usize) {
     for p in &mut data[..num_pixels] {
         let argb = *p;
         let green = u32_to_s8(argb >> 8);
@@ -1221,6 +1239,15 @@ pub fn vp8l_transform_color(m: &Multipliers, data: &mut [u32], num_pixels: usize
         new_blue &= 0xff;
         *p = (argb & 0xff00_ff00) | ((new_red as u32) << 16) | (new_blue as u32);
     }
+}
+
+#[inline]
+pub fn vp8l_transform_color(m: &Multipliers, data: &mut [u32], num_pixels: usize) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::lossless_enc_neon::vp8l_transform_color(m, data, num_pixels);
+    }
+    vp8l_transform_color_c(m, data, num_pixels)
 }
 
 // C: src/dsp/lossless_enc.c:492 (`TransformColorRed`)

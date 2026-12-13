@@ -125,7 +125,7 @@ fn premultiply(x: u8, m: u32) -> u8 {
 }
 
 // C: src/dsp/alpha_processing.c:205 (ApplyAlphaMultiply_C; `WebPApplyAlphaMultiply`)
-pub fn webp_apply_alpha_multiply(
+pub fn webp_apply_alpha_multiply_c(
     rgba: &mut [u8],
     alpha_first: bool,
     w: usize,
@@ -151,6 +151,21 @@ pub fn webp_apply_alpha_multiply(
         }
         base += stride;
     }
+}
+
+#[inline]
+pub fn webp_apply_alpha_multiply(
+    rgba: &mut [u8],
+    alpha_first: bool,
+    w: usize,
+    h: usize,
+    stride: usize,
+) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::alpha_processing_neon::webp_apply_alpha_multiply(rgba, alpha_first, w, h, stride);
+    }
+    webp_apply_alpha_multiply_c(rgba, alpha_first, w, h, stride)
 }
 
 // rgbA4444
@@ -211,7 +226,7 @@ pub fn webp_apply_alpha_multiply4444(rgba4444: &mut [u8], w: usize, h: usize, st
 // C: src/dsp/alpha_processing.c:282 (DispatchAlpha_C; `WebPDispatchAlpha`). Writes `alpha` into every 4th
 // byte of `dst`. Returns true if some alpha value is not 0xff (NB: the opposite sense of
 // `webp_extract_alpha`).
-pub fn webp_dispatch_alpha(
+pub fn webp_dispatch_alpha_c(
     alpha: &[u8],
     alpha_stride: usize,
     width: usize,
@@ -233,9 +248,25 @@ pub fn webp_dispatch_alpha(
     alpha_mask != 0xff
 }
 
+#[inline]
+pub fn webp_dispatch_alpha(
+    alpha: &[u8],
+    alpha_stride: usize,
+    width: usize,
+    height: usize,
+    dst: &mut [u8],
+    dst_stride: usize,
+) -> bool {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::alpha_processing_neon::webp_dispatch_alpha(alpha, alpha_stride, width, height, dst, dst_stride);
+    }
+    webp_dispatch_alpha_c(alpha, alpha_stride, width, height, dst, dst_stride)
+}
+
 // C: src/dsp/alpha_processing.c:300 (DispatchAlphaToGreen_C; `WebPDispatchAlphaToGreen`).
 // `dst_stride` is in `uint32_t` units.
-pub fn webp_dispatch_alpha_to_green(
+pub fn webp_dispatch_alpha_to_green_c(
     alpha: &[u8],
     alpha_stride: usize,
     width: usize,
@@ -253,9 +284,25 @@ pub fn webp_dispatch_alpha_to_green(
     }
 }
 
+#[inline]
+pub fn webp_dispatch_alpha_to_green(
+    alpha: &[u8],
+    alpha_stride: usize,
+    width: usize,
+    height: usize,
+    dst: &mut [u32],
+    dst_stride: usize,
+) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::alpha_processing_neon::webp_dispatch_alpha_to_green(alpha, alpha_stride, width, height, dst, dst_stride);
+    }
+    webp_dispatch_alpha_to_green_c(alpha, alpha_stride, width, height, dst, dst_stride)
+}
+
 // C: src/dsp/alpha_processing.c:313 (ExtractAlpha_C; `WebPExtractAlpha`). Reads every 4th byte of `argb`.
 // Returns true if all the alpha values are 0xff (NB: the opposite sense of `webp_dispatch_alpha`).
-pub fn webp_extract_alpha(
+pub fn webp_extract_alpha_c(
     argb: &[u8],
     argb_stride: usize,
     width: usize,
@@ -277,11 +324,36 @@ pub fn webp_extract_alpha(
     alpha_mask == 0xff
 }
 
+#[inline]
+pub fn webp_extract_alpha(
+    argb: &[u8],
+    argb_stride: usize,
+    width: usize,
+    height: usize,
+    alpha: &mut [u8],
+    alpha_stride: usize,
+) -> bool {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::alpha_processing_neon::webp_extract_alpha(argb, argb_stride, width, height, alpha, alpha_stride);
+    }
+    webp_extract_alpha_c(argb, argb_stride, width, height, alpha, alpha_stride)
+}
+
 // C: src/dsp/alpha_processing.c:330 (ExtractGreen_C; `WebPExtractGreen`)
-pub fn webp_extract_green(argb: &[u32], alpha: &mut [u8], size: usize) {
+pub fn webp_extract_green_c(argb: &[u32], alpha: &mut [u8], size: usize) {
     for i in 0..size {
         alpha[i] = (argb[i] >> 8) as u8;
     }
+}
+
+#[inline]
+pub fn webp_extract_green(argb: &[u32], alpha: &mut [u8], size: usize) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::alpha_processing_neon::webp_extract_green(argb, alpha, size);
+    }
+    webp_extract_green_c(argb, alpha, size)
 }
 
 // ---- Detection / replacement ----

@@ -123,15 +123,26 @@ fn shard(k: usize, n: usize) {
     println!("dec_idec_mutated shard {k}/{n}: {cases} differential cases matched ({oks} OK, {errors} error statuses)");
 }
 
+/// Mutated/truncated streams carry out-of-contract coefficients, where the C NEON build differs from the scalar C
+/// (see simd_neon_dec.rs). Compare each Rust path with the matching C build: scalar Rust vs scalar C by default,
+/// Rust NEON vs C NEON under `simd`.
+fn matching_build<R>(f: impl FnOnce() -> R) -> R {
+    if cfg!(feature = "simd") {
+        f()
+    } else {
+        webp::dsp::cpu::with_simd_disabled(f)
+    }
+}
+
 #[test]
 fn dec_idec_mutated_shard0() {
-    shard(0, 3);
+    matching_build(|| shard(0, 3));
 }
 #[test]
 fn dec_idec_mutated_shard1() {
-    shard(1, 3);
+    matching_build(|| shard(1, 3));
 }
 #[test]
 fn dec_idec_mutated_shard2() {
-    shard(2, 3);
+    matching_build(|| shard(2, 3));
 }

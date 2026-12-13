@@ -452,7 +452,14 @@ fn dsp_pixel_convert_argb_rgb_to_yuv_rows() {
                     width as i32,
                 )
             };
-            webp_convert_rgba32_to_uv(&acc, &mut ur, &mut vr, width);
+            // Inputs include full-range u16 values: the C NEON version multiplies them as int16 (wrapping above
+            // 32767) where the C scalar uses int, so each Rust path is compared to the matching C build.
+            let run = |ur: &mut Vec<u8>, vr: &mut Vec<u8>| webp_convert_rgba32_to_uv(&acc, ur, vr, width);
+            if cfg!(feature = "simd") {
+                run(&mut ur, &mut vr);
+            } else {
+                webp::dsp::cpu::with_simd_disabled(|| run(&mut ur, &mut vr));
+            }
             assert_eq!(uc, ur, "rgba32->u width {width}");
             assert_eq!(vc, vr, "rgba32->v width {width}");
             cases += 2;

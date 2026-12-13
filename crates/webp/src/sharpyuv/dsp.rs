@@ -1,7 +1,9 @@
 // Port of sharpyuv/sharpyuv_dsp.c (and sharpyuv_dsp.h, sharpyuv_cpu.c/.h).
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 //! Scalar (`_C`) kernels of the sharp-YUV conversion. The C function-pointer table
-//! (`SharpYuvInitDsp`, `SharpYuvGetCPUInfo`) becomes plain functions: there is no CPU dispatch.
+//! (`SharpYuvInitDsp`, `SharpYuvGetCPUInfo`) becomes plain functions: each public kernel is a wrapper that
+//! routes to `sharpyuv_neon` when `dsp::cpu::have_neon()` (same dispatch as the rest of the port) and otherwise
+//! runs the `*_c` scalar.
 //!
 //! Buffers that C addresses by pointer into larger allocations are passed as sub-slices.
 
@@ -64,7 +66,7 @@ pub fn sharp_yuv_convert_component(r: i32, g: i32, b: i32, coeffs: &[i32; 4], sf
 
 /// C: `SharpYuvUpdateY_C`. `ref_` and `src` are read, `dst` is updated; returns the sum of |ref - src|.
 // C: sharpyuv_dsp.c:23
-pub fn sharp_yuv_update_y(
+pub fn sharp_yuv_update_y_c(
     ref_: &[u16],
     src: &[u16],
     dst: &mut [u16],
@@ -82,18 +84,42 @@ pub fn sharp_yuv_update_y(
     diff
 }
 
+#[inline]
+pub fn sharp_yuv_update_y(
+    ref_: &[u16],
+    src: &[u16],
+    dst: &mut [u16],
+    len: i32,
+    bit_depth: i32,
+) -> u64 {
+    #[cfg(target_arch = "aarch64")]
+    if crate::dsp::cpu::have_neon() {
+        return super::sharpyuv_neon::sharp_yuv_update_y(ref_, src, dst, len, bit_depth);
+    }
+    sharp_yuv_update_y_c(ref_, src, dst, len, bit_depth)
+}
+
 /// C: `SharpYuvUpdateRGB_C`.
 // C: sharpyuv_dsp.c:37
-pub fn sharp_yuv_update_rgb(ref_: &[i16], src: &[i16], dst: &mut [i16], len: i32) {
+pub fn sharp_yuv_update_rgb_c(ref_: &[i16], src: &[i16], dst: &mut [i16], len: i32) {
     for i in 0..len.max(0) as usize {
         let diff_uv = i32::from(ref_[i]) - i32::from(src[i]);
         dst[i] = sharp_yuv_clip_s16(i32::from(dst[i]).wrapping_add(diff_uv));
     }
 }
 
+#[inline]
+pub fn sharp_yuv_update_rgb(ref_: &[i16], src: &[i16], dst: &mut [i16], len: i32) {
+    #[cfg(target_arch = "aarch64")]
+    if crate::dsp::cpu::have_neon() {
+        return super::sharpyuv_neon::sharp_yuv_update_rgb(ref_, src, dst, len);
+    }
+    sharp_yuv_update_rgb_c(ref_, src, dst, len)
+}
+
 /// C: `SharpYuvFilterRow_C`. Reads `len + 1` entries of `a` and `b`, writes `2 * len` of `out`.
 // C: sharpyuv_dsp.c:45
-pub fn sharp_yuv_filter_row(
+pub fn sharp_yuv_filter_row_c(
     a: &[i16],
     b: &[i16],
     len: i32,
@@ -112,10 +138,26 @@ pub fn sharp_yuv_filter_row(
     }
 }
 
+#[inline]
+pub fn sharp_yuv_filter_row(
+    a: &[i16],
+    b: &[i16],
+    len: i32,
+    best_y: &[u16],
+    out: &mut [u16],
+    bit_depth: i32,
+) {
+    #[cfg(target_arch = "aarch64")]
+    if crate::dsp::cpu::have_neon() {
+        return super::sharpyuv_neon::sharp_yuv_filter_row(a, b, len, best_y, out, bit_depth);
+    }
+    sharp_yuv_filter_row_c(a, b, len, best_y, out, bit_depth)
+}
+
 /// C: `SharpYuvConvertRowY_C`. `y_out` holds bytes (8 bit) or native-endian `u16` pairs (> 8 bit).
 // C: sharpyuv_dsp.c:58
 #[allow(clippy::too_many_arguments)]
-pub fn sharp_yuv_convert_row_y(
+pub fn sharp_yuv_convert_row_y_c(
     best_y: &[u16],
     best_uv: &[i16],
     width: i32,
@@ -142,10 +184,47 @@ pub fn sharp_yuv_convert_row_y(
     }
 }
 
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn sharp_yuv_convert_row_y(
+    best_y: &[u16],
+    best_uv: &[i16],
+    width: i32,
+    uv_w: i32,
+    coeffs: &[i32; 4],
+    sfix: i32,
+    yuv_bit_depth: i32,
+    y_out: &mut [u8],
+) {
+    #[cfg(target_arch = "aarch64")]
+    if crate::dsp::cpu::have_neon() {
+        return super::sharpyuv_neon::sharp_yuv_convert_row_y(
+            best_y,
+            best_uv,
+            width,
+            uv_w,
+            coeffs,
+            sfix,
+            yuv_bit_depth,
+            y_out,
+        );
+    }
+    sharp_yuv_convert_row_y_c(
+        best_y,
+        best_uv,
+        width,
+        uv_w,
+        coeffs,
+        sfix,
+        yuv_bit_depth,
+        y_out,
+    )
+}
+
 /// C: `SharpYuvConvertRowUV_C`.
 // C: sharpyuv_dsp.c:80
 #[allow(clippy::too_many_arguments)]
-pub fn sharp_yuv_convert_row_uv(
+pub fn sharp_yuv_convert_row_uv_c(
     best_uv: &[i16],
     uv_w: i32,
     coeffs_u: &[i32; 4],
@@ -171,6 +250,43 @@ pub fn sharp_yuv_convert_row_uv(
             v_out[2 * i..2 * i + 2].copy_from_slice(&sharp_yuv_clip16(v, yuv_max).to_ne_bytes());
         }
     }
+}
+
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn sharp_yuv_convert_row_uv(
+    best_uv: &[i16],
+    uv_w: i32,
+    coeffs_u: &[i32; 4],
+    coeffs_v: &[i32; 4],
+    sfix: i32,
+    yuv_bit_depth: i32,
+    u_out: &mut [u8],
+    v_out: &mut [u8],
+) {
+    #[cfg(target_arch = "aarch64")]
+    if crate::dsp::cpu::have_neon() {
+        return super::sharpyuv_neon::sharp_yuv_convert_row_uv(
+            best_uv,
+            uv_w,
+            coeffs_u,
+            coeffs_v,
+            sfix,
+            yuv_bit_depth,
+            u_out,
+            v_out,
+        );
+    }
+    sharp_yuv_convert_row_uv_c(
+        best_uv,
+        uv_w,
+        coeffs_u,
+        coeffs_v,
+        sfix,
+        yuv_bit_depth,
+        u_out,
+        v_out,
+    )
 }
 
 // C: sharpyuv_dsp.c:103
@@ -270,13 +386,22 @@ fn update_chroma_c(
 
 /// C: `SharpYuvUpdateW709_C`.
 // C: sharpyuv_dsp.c:157
-pub fn sharp_yuv_update_w709(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i32) {
+pub fn sharp_yuv_update_w709_c(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i32) {
     update_w_c(src, dst, w, bit_depth, K_SHARP_YUV_TRANSFER_FUNCTION_BT709);
+}
+
+#[inline]
+pub fn sharp_yuv_update_w709(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i32) {
+    #[cfg(target_arch = "aarch64")]
+    if crate::dsp::cpu::have_neon() {
+        return super::sharpyuv_neon::sharp_yuv_update_w709(src, dst, w, bit_depth);
+    }
+    sharp_yuv_update_w709_c(src, dst, w, bit_depth)
 }
 
 /// C: `SharpYuvUpdateChroma709_C`.
 // C: sharpyuv_dsp.c:162
-pub fn sharp_yuv_update_chroma709(
+pub fn sharp_yuv_update_chroma709_c(
     src1: &[u16],
     src2: &[u16],
     dst: &mut [i16],
@@ -293,15 +418,39 @@ pub fn sharp_yuv_update_chroma709(
     );
 }
 
+#[inline]
+pub fn sharp_yuv_update_chroma709(
+    src1: &[u16],
+    src2: &[u16],
+    dst: &mut [i16],
+    uv_w: i32,
+    bit_depth: i32,
+) {
+    #[cfg(target_arch = "aarch64")]
+    if crate::dsp::cpu::have_neon() {
+        return super::sharpyuv_neon::sharp_yuv_update_chroma709(src1, src2, dst, uv_w, bit_depth);
+    }
+    sharp_yuv_update_chroma709_c(src1, src2, dst, uv_w, bit_depth)
+}
+
 /// C: `SharpYuvUpdateWSrgb_C`.
 // C: sharpyuv_dsp.c:168
-pub fn sharp_yuv_update_w_srgb(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i32) {
+pub fn sharp_yuv_update_w_srgb_c(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i32) {
     update_w_c(src, dst, w, bit_depth, K_SHARP_YUV_TRANSFER_FUNCTION_SRGB);
+}
+
+#[inline]
+pub fn sharp_yuv_update_w_srgb(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i32) {
+    #[cfg(target_arch = "aarch64")]
+    if crate::dsp::cpu::have_neon() {
+        return super::sharpyuv_neon::sharp_yuv_update_w_srgb(src, dst, w, bit_depth);
+    }
+    sharp_yuv_update_w_srgb_c(src, dst, w, bit_depth)
 }
 
 /// C: `SharpYuvUpdateChromaSrgb_C`.
 // C: sharpyuv_dsp.c:173
-pub fn sharp_yuv_update_chroma_srgb(
+pub fn sharp_yuv_update_chroma_srgb_c(
     src1: &[u16],
     src2: &[u16],
     dst: &mut [i16],
@@ -316,4 +465,21 @@ pub fn sharp_yuv_update_chroma_srgb(
         bit_depth,
         K_SHARP_YUV_TRANSFER_FUNCTION_SRGB,
     );
+}
+
+#[inline]
+pub fn sharp_yuv_update_chroma_srgb(
+    src1: &[u16],
+    src2: &[u16],
+    dst: &mut [i16],
+    uv_w: i32,
+    bit_depth: i32,
+) {
+    #[cfg(target_arch = "aarch64")]
+    if crate::dsp::cpu::have_neon() {
+        return super::sharpyuv_neon::sharp_yuv_update_chroma_srgb(
+            src1, src2, dst, uv_w, bit_depth,
+        );
+    }
+    sharp_yuv_update_chroma_srgb_c(src1, src2, dst, uv_w, bit_depth)
 }
