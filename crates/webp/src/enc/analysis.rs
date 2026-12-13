@@ -527,8 +527,8 @@ impl AnalysisSideResult {
         let mb0 = (start_row * enc.mb_w) as usize;
         let mb1 = (end_row * enc.mb_w) as usize;
         enc.mb_info[mb0..mb1].copy_from_slice(&self.mb_info);
-        let p0 = enc.preds_origin() + (start_row * 4 * enc.preds_w) as usize;
-        let p1 = (enc.preds_origin() + (end_row * 4 * enc.preds_w) as usize).min(enc.preds.len());
+        let p0 = (enc.preds_origin() + (start_row * 4 * enc.preds_w) as usize).min(enc.preds.len());
+        let p1 = (enc.preds_origin() + (end_row * 4 * enc.preds_w) as usize).clamp(p0, enc.preds.len());
         enc.preds[p0..p1].copy_from_slice(&self.preds);
     }
 }
@@ -557,8 +557,8 @@ fn run_side_analysis(slot: &Mutex<Option<AnalysisSideResult>>, job: &AnalysisSid
     if ok {
         let mb0 = (job.start_row * enc.mb_w) as usize;
         let mb1 = (job.end_row * enc.mb_w) as usize;
-        let p0 = enc.preds_origin() + (job.start_row * 4 * enc.preds_w) as usize;
-        let p1 = (enc.preds_origin() + (job.end_row * 4 * enc.preds_w) as usize).min(enc.preds.len());
+        let p0 = (enc.preds_origin() + (job.start_row * 4 * enc.preds_w) as usize).min(enc.preds.len());
+        let p1 = (enc.preds_origin() + (job.end_row * 4 * enc.preds_w) as usize).clamp(p0, enc.preds.len());
         *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(AnalysisSideResult {
             alphas: sj.alphas,
             alpha: sj.alpha,
