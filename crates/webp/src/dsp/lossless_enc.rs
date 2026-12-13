@@ -1034,9 +1034,23 @@ impl Default for BitEntropy {
     }
 }
 
+/// `vp8l_combined_shannon_entropy`: runtime-dispatched (C `VP8LEncDspInit`); scalar fallback is `vp8l_combined_shannon_entropy_c`.
+pub fn vp8l_combined_shannon_entropy(x: &[u32; 256], y: &[u32; 256]) -> u64 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_enc_avx2::vp8l_combined_shannon_entropy(x, y);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_enc_sse2::vp8l_combined_shannon_entropy(x, y);
+        }
+    }
+    vp8l_combined_shannon_entropy_c(x, y)
+}
+
 /// Combined Shannon entropy for distribution {X} and {X+Y}.
 // C: src/dsp/lossless_enc.c:319 (`CombinedShannonEntropy_C`)
-pub fn vp8l_combined_shannon_entropy(x: &[u32; 256], y: &[u32; 256]) -> u64 {
+pub fn vp8l_combined_shannon_entropy_c(x: &[u32; 256], y: &[u32; 256]) -> u64 {
     let mut retval = 0u64;
     let mut sum_x = 0u32;
     let mut sum_xy = 0u32;
@@ -1187,9 +1201,26 @@ pub fn vp8l_get_combined_entropy_unrefined(
 
 // ---------------------------------------------------------------------------------------------------------------
 
+/// `vp8l_subtract_green_from_blue_and_red`: runtime-dispatched (C `VP8LEncDspInit`); scalar fallback is `vp8l_subtract_green_from_blue_and_red_c`.
+pub fn vp8l_subtract_green_from_blue_and_red(argb_data: &mut [u32], num_pixels: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_enc_avx2::vp8l_subtract_green_from_blue_and_red(argb_data, num_pixels);
+        }
+        if super::cpu::have_sse4_1() {
+            return super::lossless_enc_sse41::vp8l_subtract_green_from_blue_and_red(argb_data, num_pixels);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_enc_sse2::vp8l_subtract_green_from_blue_and_red(argb_data, num_pixels);
+        }
+    }
+    vp8l_subtract_green_from_blue_and_red_c(argb_data, num_pixels)
+}
+
 /// `VP8LSubtractGreenFromBlueAndRed_C`.
 // C: src/dsp/lossless_enc.c:457
-pub fn vp8l_subtract_green_from_blue_and_red(argb_data: &mut [u32], num_pixels: usize) {
+pub fn vp8l_subtract_green_from_blue_and_red_c(argb_data: &mut [u32], num_pixels: usize) {
     for p in &mut argb_data[..num_pixels] {
         let argb = *p as i32;
         let green = (argb >> 8) & 0xff;
@@ -1205,9 +1236,23 @@ fn u32_to_s8(v: u32) -> i8 {
     (v & 0xff) as u8 as i8
 }
 
+/// `vp8l_transform_color`: runtime-dispatched (C `VP8LEncDspInit`); scalar fallback is `vp8l_transform_color_c`.
+pub fn vp8l_transform_color(m: &Multipliers, data: &mut [u32], num_pixels: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_enc_avx2::vp8l_transform_color(m, data, num_pixels);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_enc_sse2::vp8l_transform_color(m, data, num_pixels);
+        }
+    }
+    vp8l_transform_color_c(m, data, num_pixels)
+}
+
 /// `VP8LTransformColor_C`.
 // C: src/dsp/lossless_enc.c:474
-pub fn vp8l_transform_color(m: &Multipliers, data: &mut [u32], num_pixels: usize) {
+pub fn vp8l_transform_color_c(m: &Multipliers, data: &mut [u32], num_pixels: usize) {
     for p in &mut data[..num_pixels] {
         let argb = *p;
         let green = u32_to_s8(argb >> 8);
@@ -1243,9 +1288,26 @@ fn transform_color_blue(green_to_blue: u8, red_to_blue: u8, argb: u32) -> u8 {
     (new_blue & 0xff) as u8
 }
 
+/// `vp8l_collect_color_red_transforms`: runtime-dispatched (C `VP8LEncDspInit`); scalar fallback is `vp8l_collect_color_red_transforms_c`.
+pub fn vp8l_collect_color_red_transforms(argb: &[u32], stride: usize, tile_width: usize, tile_height: usize, green_to_red: i32, histo: &mut [u32]) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_enc_avx2::vp8l_collect_color_red_transforms(argb, stride, tile_width, tile_height, green_to_red, histo);
+        }
+        if super::cpu::have_sse4_1() {
+            return super::lossless_enc_sse41::vp8l_collect_color_red_transforms(argb, stride, tile_width, tile_height, green_to_red, histo);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_enc_sse2::vp8l_collect_color_red_transforms(argb, stride, tile_width, tile_height, green_to_red, histo);
+        }
+    }
+    vp8l_collect_color_red_transforms_c(argb, stride, tile_width, tile_height, green_to_red, histo)
+}
+
 /// `VP8LCollectColorRedTransforms_C`. `argb[0]` is the top-left pixel of the tile; `histo` has 256 entries.
 // C: src/dsp/lossless_enc.c:511
-pub fn vp8l_collect_color_red_transforms(
+pub fn vp8l_collect_color_red_transforms_c(
     argb: &[u32],
     stride: usize,
     tile_width: usize,
@@ -1263,9 +1325,26 @@ pub fn vp8l_collect_color_red_transforms(
     }
 }
 
+/// `vp8l_collect_color_blue_transforms`: runtime-dispatched (C `VP8LEncDspInit`); scalar fallback is `vp8l_collect_color_blue_transforms_c`.
+pub fn vp8l_collect_color_blue_transforms(argb: &[u32], stride: usize, tile_width: usize, tile_height: usize, green_to_blue: i32, red_to_blue: i32, histo: &mut [u32]) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_enc_avx2::vp8l_collect_color_blue_transforms(argb, stride, tile_width, tile_height, green_to_blue, red_to_blue, histo);
+        }
+        if super::cpu::have_sse4_1() {
+            return super::lossless_enc_sse41::vp8l_collect_color_blue_transforms(argb, stride, tile_width, tile_height, green_to_blue, red_to_blue, histo);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_enc_sse2::vp8l_collect_color_blue_transforms(argb, stride, tile_width, tile_height, green_to_blue, red_to_blue, histo);
+        }
+    }
+    vp8l_collect_color_blue_transforms_c(argb, stride, tile_width, tile_height, green_to_blue, red_to_blue, histo)
+}
+
 /// `VP8LCollectColorBlueTransforms_C`. `argb[0]` is the top-left pixel of the tile; `histo` has 256 entries.
 // C: src/dsp/lossless_enc.c:524
-pub fn vp8l_collect_color_blue_transforms(
+pub fn vp8l_collect_color_blue_transforms_c(
     argb: &[u32],
     stride: usize,
     tile_width: usize,
@@ -1287,9 +1366,23 @@ pub fn vp8l_collect_color_blue_transforms(
 
 // ---------------------------------------------------------------------------------------------------------------
 
+/// `vp8l_vector_mismatch`: runtime-dispatched (C `VP8LEncDspInit`); scalar fallback is `vp8l_vector_mismatch_c`.
+pub fn vp8l_vector_mismatch(array1: &[u32], array2: &[u32], length: usize) -> usize {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_enc_avx2::vp8l_vector_mismatch(array1, array2, length);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_enc_sse2::vp8l_vector_mismatch(array1, array2, length);
+        }
+    }
+    vp8l_vector_mismatch_c(array1, array2, length)
+}
+
 /// `VP8LVectorMismatch` (`VectorMismatch_C`): first index (< `length`) where the arrays differ, else `length`.
 // C: src/dsp/lossless_enc.c:540
-pub fn vp8l_vector_mismatch(array1: &[u32], array2: &[u32], length: usize) -> usize {
+pub fn vp8l_vector_mismatch_c(array1: &[u32], array2: &[u32], length: usize) -> usize {
     let mut match_len = 0usize;
     while match_len < length && array1[match_len] == array2[match_len] {
         match_len += 1;
@@ -1297,9 +1390,23 @@ pub fn vp8l_vector_mismatch(array1: &[u32], array2: &[u32], length: usize) -> us
     match_len
 }
 
+/// `vp8l_bundle_color_map`: runtime-dispatched (C `VP8LEncDspInit`); scalar fallback is `vp8l_bundle_color_map_c`.
+pub fn vp8l_bundle_color_map(row: &[u8], width: usize, xbits: i32, dst: &mut [u32]) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_enc_avx2::vp8l_bundle_color_map(row, width, xbits, dst);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_enc_sse2::vp8l_bundle_color_map(row, width, xbits, dst);
+        }
+    }
+    vp8l_bundle_color_map_c(row, width, xbits, dst)
+}
+
 /// Bundles multiple (1, 2, 4 or 8) pixels into a single pixel. `xbits` in `0..=3` (C: UB above 3).
 // C: src/dsp/lossless_enc.c:551 (`VP8LBundleColorMap_C`)
-pub fn vp8l_bundle_color_map(row: &[u8], width: usize, xbits: i32, dst: &mut [u32]) {
+pub fn vp8l_bundle_color_map_c(row: &[u8], width: usize, xbits: i32, dst: &mut [u32]) {
     if xbits > 0 {
         debug_assert!(xbits <= 3);
         let bit_depth = 1usize << (3 - xbits);
@@ -1322,9 +1429,20 @@ pub fn vp8l_bundle_color_map(row: &[u8], width: usize, xbits: i32, dst: &mut [u3
 
 // ---------------------------------------------------------------------------------------------------------------
 
+/// `vp8l_extra_cost`: runtime-dispatched (C `VP8LEncDspInit`); scalar fallback is `vp8l_extra_cost_c`.
+pub fn vp8l_extra_cost(population: &[u32], length: usize) -> u32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse4_1() {
+            return super::lossless_enc_sse41::vp8l_extra_cost(population, length);
+        }
+    }
+    vp8l_extra_cost_c(population, length)
+}
+
 /// `VP8LExtraCost` (`ExtraCost_C`). `length` must be even.
 // C: src/dsp/lossless_enc.c:573
-pub fn vp8l_extra_cost(population: &[u32], length: usize) -> u32 {
+pub fn vp8l_extra_cost_c(population: &[u32], length: usize) -> u32 {
     debug_assert!(length.is_multiple_of(2));
     let mut cost = population[4].wrapping_add(population[5]);
     let mut i = 2usize;
@@ -1339,17 +1457,45 @@ pub fn vp8l_extra_cost(population: &[u32], length: usize) -> u32 {
 
 // ---------------------------------------------------------------------------------------------------------------
 
+/// `vp8l_add_vector`: runtime-dispatched (C `VP8LEncDspInit`); scalar fallback is `vp8l_add_vector_c`.
+pub fn vp8l_add_vector(a: &[u32], b: &[u32], out: &mut [u32], size: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_enc_avx2::vp8l_add_vector(a, b, out, size);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_enc_sse2::vp8l_add_vector(a, b, out, size);
+        }
+    }
+    vp8l_add_vector_c(a, b, out, size)
+}
+
 /// `VP8LAddVector` (`AddVector_C`): `out[i] = a[i] + b[i]` (wrapping) for `i < size`.
 // C: src/dsp/lossless_enc.c:585
-pub fn vp8l_add_vector(a: &[u32], b: &[u32], out: &mut [u32], size: usize) {
+pub fn vp8l_add_vector_c(a: &[u32], b: &[u32], out: &mut [u32], size: usize) {
     for i in 0..size {
         out[i] = a[i].wrapping_add(b[i]);
     }
 }
 
+/// `vp8l_add_vector_eq`: runtime-dispatched (C `VP8LEncDspInit`); scalar fallback is `vp8l_add_vector_eq_c`.
+pub fn vp8l_add_vector_eq(a: &[u32], out: &mut [u32], size: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_enc_avx2::vp8l_add_vector_eq(a, out, size);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_enc_sse2::vp8l_add_vector_eq(a, out, size);
+        }
+    }
+    vp8l_add_vector_eq_c(a, out, size)
+}
+
 /// `VP8LAddVectorEq` (`AddVectorEq_C`): `out[i] += a[i]` (wrapping) for `i < size`.
 // C: src/dsp/lossless_enc.c:592
-pub fn vp8l_add_vector_eq(a: &[u32], out: &mut [u32], size: usize) {
+pub fn vp8l_add_vector_eq_c(a: &[u32], out: &mut [u32], size: usize) {
     for i in 0..size {
         out[i] = out[i].wrapping_add(a[i]);
     }
@@ -1423,10 +1569,24 @@ generate_predictor_sub!(predictor_sub11, vp8l_predictor11);
 generate_predictor_sub!(predictor_sub12, vp8l_predictor12);
 generate_predictor_sub!(predictor_sub13, vp8l_predictor13);
 
+/// `vp8l_predictor_sub`: runtime-dispatched (C `VP8LEncDspInit`); scalar fallback is `vp8l_predictor_sub_c`.
+pub fn vp8l_predictor_sub(mode: usize, inp: &[u32], in_pos: usize, upper: &[u32], upper_pos: usize, num_pixels: usize, out: &mut [u32]) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_enc_avx2::vp8l_predictor_sub(mode, inp, in_pos, upper, upper_pos, num_pixels, out);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_enc_sse2::vp8l_predictor_sub(mode, inp, in_pos, upper, upper_pos, num_pixels, out);
+        }
+    }
+    vp8l_predictor_sub_c(mode, inp, in_pos, upper, upper_pos, num_pixels, out)
+}
+
 /// `VP8LPredictorsSub[mode]` (== `VP8LPredictorsSub_C[mode]`); modes 14 and 15 are the padding sentinels
 /// (`PredictorSub0`).
 // C: src/dsp/lossless_enc.c:690
-pub fn vp8l_predictor_sub(
+pub fn vp8l_predictor_sub_c(
     mode: usize,
     inp: &[u32],
     in_pos: usize,
