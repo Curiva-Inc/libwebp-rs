@@ -9,3 +9,7 @@ publish = false
 [dependencies]
 webp = { path = "../webp" }
 webp-oracle = { path = "../webp-oracle" }
+webp-imageio = { path = "../webp-imageio", features = ["oracle-codecs"] }
+
+[dev-dependencies]
+jpeg-encoder = "0.7.1"
