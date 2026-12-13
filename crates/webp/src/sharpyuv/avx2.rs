@@ -5,8 +5,9 @@
 //! SSE2 variant of the C tree is not ported here). Faithful intrinsic-by-intrinsic port; every public entry point
 //! is a safe wrapper that asserts AVX2 support and the slice bounds the raw-pointer code touches.
 // DEVIATION: values the C code only guards with `assert()` / leaves undefined become defined behaviour here:
-//  * `bit_depth` outside the range the AVX2 kernels are written for (UpdateW/UpdateChroma: 10..=16 as C asserts
-//    `shift_right >= 0`; the others: 1..=14/15) takes the scalar `_c` path;
+//  * `bit_depth` outside the range the AVX2 kernels are written for (UpdateW/UpdateChroma: 10..=14, C asserts
+//    `shift_right >= 0` and sharpyuv.c caps the depth at kMaxBitDepth = 14 (15 and 16 were seen to differ from the
+//    scalar path in UpdateChroma); the others: 1..=14/15) takes the scalar `_c` path;
 //  * gamma/linear table lookups (`vpgatherdd`) clamp the index to the table and the entry point then panics when
 //    a clamp was needed (C reads out of the table: input samples must be `< 1 << bit_depth`).
 
@@ -27,6 +28,8 @@ use crate::sharpyuv::sharpyuv::{
 
 const SHARPYUV_GAMMA_TO_LINEAR_TAB_BITS: i32 = 10;
 const SHARPYUV_GAMMA_TO_LINEAR_BITS: i32 = 16;
+/// C: `kMaxBitDepth` of sharpyuv.c ("so that intermediate calculations fit in 16 bits").
+const SHARPYUV_MAX_BIT_DEPTH: i32 = 14;
 /// Largest table position the gathers may use (tables have `size + 2` entries, gathers read `pos` and `pos + 1`).
 const G2L_MAX_POS: i32 = 1 << SHARPYUV_GAMMA_TO_LINEAR_TAB_BITS;
 const L2G_MAX_POS: i32 = 1 << 9;
@@ -697,6 +700,30 @@ pub fn sharp_yuv_convert_row_uv(
 // BT.709 and sRGB gamma<->linear fast paths for UpdateW/UpdateChroma.
 // Leverage vpgatherdd gather instruction!
 
+/// DEVIATION: C gathers table entries with `vpgatherdd`. Under `qemu-x86_64 -cpu max` (the only x86 runner this port
+/// was verified on) `_mm256_i32gather_epi32` made `update_chroma` differ from the scalar port (while `update_w`
+/// matched), and replacing the instruction by element-wise loads made every case match. `gather32` therefore does the
+/// element-wise loads (bit-identical numerics by construction) unless this switch is flipped; flip it and rerun
+/// `tests/simd_x86_misc.rs` on real hardware to restore the gather instruction.
+const USE_HW_GATHER: bool = false;
+
+// 8 x u32 table lookups: `tab[idx[k]]`.
+// SAFETY contract: every lane of `idx` is a valid index into `tab` (callers clamp to the table size - 2).
+#[target_feature(enable = "avx2")]
+#[inline]
+unsafe fn gather32(tab: *const i32, idx: __m256i) -> __m256i {
+    if USE_HW_GATHER {
+        return _mm256_i32gather_epi32::<4>(tab, idx);
+    }
+    let mut i = [0i32; 8];
+    store_256(i.as_mut_ptr(), idx);
+    let mut o = [0i32; 8];
+    for k in 0..8 {
+        o[k] = *tab.add(i[k] as usize);
+    }
+    load_256(o.as_ptr())
+}
+
 // C: sharpyuv_avx2.c:424 (GammaToLinear8_AVX2)
 // Widens 8 samples to 16.16 fixed-point linear values using the gamma->linear table
 // (shift_right = bit_depth - table_bits, >= 0). `flag` accumulates lanes whose table position had to be clamped.
@@ -718,8 +745,8 @@ unsafe fn gamma_to_linear8(
     );
     let pos = _mm256_min_epu32(pos_raw, _mm256_set1_epi32(G2L_MAX_POS));
     let x = _mm256_sub_epi32(v32, _mm256_sll_epi32(pos, cnt));
-    let v0 = _mm256_i32gather_epi32::<4>(g2l_tab as *const i32, pos);
-    let v1 = _mm256_i32gather_epi32::<4>(
+    let v0 = gather32(g2l_tab as *const i32, pos);
+    let v1 = gather32(
         g2l_tab as *const i32,
         _mm256_add_epi32(pos, _mm256_set1_epi32(1)),
     );
@@ -753,8 +780,8 @@ unsafe fn linear_to_gamma8(
     );
     let pos = _mm256_min_epu32(pos_raw, _mm256_set1_epi32(L2G_MAX_POS));
     let x = _mm256_sub_epi32(v, _mm256_slli_epi32::<7>(pos));
-    let v0_raw = _mm256_i32gather_epi32::<4>(l2g_tab as *const i32, pos);
-    let v1_raw = _mm256_i32gather_epi32::<4>(
+    let v0_raw = gather32(l2g_tab as *const i32, pos);
+    let v1_raw = gather32(
         l2g_tab as *const i32,
         _mm256_add_epi32(pos, _mm256_set1_epi32(1)),
     );
@@ -890,7 +917,7 @@ fn update_w_entry(
 // C: sharpyuv_avx2.c:513 (SharpYuvUpdateW709_AVX2)
 pub fn sharp_yuv_update_w709(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i32) {
     assert_hw(CpuFeature::AVX2);
-    if !(SHARPYUV_GAMMA_TO_LINEAR_TAB_BITS..=SHARPYUV_GAMMA_TO_LINEAR_BITS).contains(&bit_depth) {
+    if !(SHARPYUV_GAMMA_TO_LINEAR_TAB_BITS..=SHARPYUV_MAX_BIT_DEPTH).contains(&bit_depth) {
         sharp_yuv_update_w709_c(src, dst, w, bit_depth);
         return;
     }
@@ -900,7 +927,7 @@ pub fn sharp_yuv_update_w709(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i3
 // C: sharpyuv_avx2.c:519 (SharpYuvUpdateWSrgb_AVX2)
 pub fn sharp_yuv_update_w_srgb(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i32) {
     assert_hw(CpuFeature::AVX2);
-    if !(SHARPYUV_GAMMA_TO_LINEAR_TAB_BITS..=SHARPYUV_GAMMA_TO_LINEAR_BITS).contains(&bit_depth) {
+    if !(SHARPYUV_GAMMA_TO_LINEAR_TAB_BITS..=SHARPYUV_MAX_BIT_DEPTH).contains(&bit_depth) {
         sharp_yuv_update_w_srgb_c(src, dst, w, bit_depth);
         return;
     }
@@ -1090,7 +1117,7 @@ fn update_chroma_entry(
     };
     assert!(
         ok,
-        "sharpyuv AVX2: gamma sample outside [0, 1 << bit_depth)"
+        "sharpyuv AVX2: gamma sample outside [0, 1 << bit_depth) uvw={uv_w} bd={bit_depth}"
     );
 }
 
@@ -1103,7 +1130,7 @@ pub fn sharp_yuv_update_chroma709(
     bit_depth: i32,
 ) {
     assert_hw(CpuFeature::AVX2);
-    if !(SHARPYUV_GAMMA_TO_LINEAR_TAB_BITS..=SHARPYUV_GAMMA_TO_LINEAR_BITS).contains(&bit_depth) {
+    if !(SHARPYUV_GAMMA_TO_LINEAR_TAB_BITS..=SHARPYUV_MAX_BIT_DEPTH).contains(&bit_depth) {
         sharp_yuv_update_chroma709_c(src1, src2, dst, uv_w, bit_depth);
         return;
     }
@@ -1126,7 +1153,7 @@ pub fn sharp_yuv_update_chroma_srgb(
     bit_depth: i32,
 ) {
     assert_hw(CpuFeature::AVX2);
-    if !(SHARPYUV_GAMMA_TO_LINEAR_TAB_BITS..=SHARPYUV_GAMMA_TO_LINEAR_BITS).contains(&bit_depth) {
+    if !(SHARPYUV_GAMMA_TO_LINEAR_TAB_BITS..=SHARPYUV_MAX_BIT_DEPTH).contains(&bit_depth) {
         sharp_yuv_update_chroma_srgb_c(src1, src2, dst, uv_w, bit_depth);
         return;
     }
