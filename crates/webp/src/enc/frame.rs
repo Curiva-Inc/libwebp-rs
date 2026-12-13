@@ -11,9 +11,7 @@ pub const VP8_CAT5: [u8; 5] = [180, 157, 141, 134, 130];
 /// C: `VP8Cat6`.
 pub const VP8_CAT6: [u8; 11] = [254, 254, 243, 230, 196, 177, 153, 140, 133, 130, 129];
 
-use crate::dsp::cost::{
-    set_residual_coeffs, vp8_bit_cost, VP8Residual, NUM_BANDS, NUM_CTX, NUM_PROBAS, VP8_ENC_BANDS,
-};
+use crate::dsp::cost::{vp8_bit_cost, NUM_BANDS, NUM_CTX, NUM_PROBAS, VP8_ENC_BANDS};
 use crate::dsp::enc::{vp8_sse16x16, vp8_sse8x8};
 use crate::types::{
     EncodingError, CHUNK_HEADER_SIZE, RIFF_HEADER_SIZE, VP8_FRAME_HEADER_SIZE,
@@ -21,24 +19,24 @@ use crate::types::{
 };
 use crate::utils::bit_writer::VP8BitWriter;
 
-use super::cost::{vp8_calculate_level_costs, vp8_record_coeffs};
-use super::filter::{
-    vp8_adjust_filter_strength, vp8_init_filter, vp8_store_filter_stats,
+use super::cost::{
+    vp8_calculate_level_costs, vp8_init_residual, vp8_record_coeffs, vp8_set_residual_coeffs,
+    VP8Residual,
 };
+use super::filter::{vp8_adjust_filter_strength, vp8_init_filter, vp8_store_filter_stats};
 use super::iterator::{
     vp8_iterator_bytes_to_nz, vp8_iterator_export, vp8_iterator_import, vp8_iterator_init,
     vp8_iterator_next, vp8_iterator_nz_to_bytes, vp8_iterator_progress, vp8_iterator_save_boundary,
 };
-use super::picture::WebPPicture;
 use super::quant::{vp8_decimate, vp8_set_segment_params};
 use super::syntax::vp8_enc_free_bit_writers;
 use super::token::{
-    flatten_coeffs, vp8_emit_tokens, vp8_estimate_token_size, vp8_record_coeff_tokens, VP8TBuffer,
+    flatten_coeffs, vp8_emit_tokens, vp8_estimate_token_size, vp8_record_coeff_tokens,
 };
 use super::tree::{VP8_COEFFS_PROBA0, VP8_COEFFS_UPDATE_PROBA};
 use super::vp8i::{
     VP8EncIterator, VP8EncProba, VP8Encoder, VP8ModeScore, VP8RDLevel, NUM_MB_SEGMENTS, NUM_TYPES,
-    U_OFF_ENC, V_OFF_ENC, Y_OFF_ENC,
+    U_OFF_ENC, V_OFF_ENC, Y_OFF_ENC, YUV_SIZE_ENC,
 };
 use super::webp::webp_report_progress;
 
@@ -289,10 +287,11 @@ fn set_segment_probas(enc: &mut VP8Encoder) {
 // Coefficient coding
 
 // C: frame_enc.c PutCoeffs
-fn put_coeffs(bw: &mut VP8BitWriter, ctx: usize, res: &VP8Residual) -> i32 {
+fn put_coeffs(bw: &mut VP8BitWriter, ctx: usize, res: &VP8Residual, proba: &VP8EncProba) -> i32 {
+    let prob = &proba.coeffs[res.coeff_type as usize];
     let mut n = res.first as usize;
     // should be prob[VP8EncBands[n]], but it's equivalent for n=0 or 1
-    let mut p: &[u8; NUM_PROBAS] = &res.prob[n][ctx];
+    let mut p: &[u8; NUM_PROBAS] = &prob[n][ctx];
     if bw.put_bit((res.last >= 0) as i32, p[0] as i32) == 0 {
         return 0;
     }
@@ -303,11 +302,11 @@ fn put_coeffs(bw: &mut VP8BitWriter, ctx: usize, res: &VP8Residual) -> i32 {
         let sign = (c < 0) as i32;
         let mut v = if sign != 0 { -c } else { c };
         if bw.put_bit((v != 0) as i32, p[1] as i32) == 0 {
-            p = &res.prob[VP8_ENC_BANDS[n] as usize][0];
+            p = &prob[VP8_ENC_BANDS[n] as usize][0];
             continue;
         }
         if bw.put_bit((v > 1) as i32, p[2] as i32) == 0 {
-            p = &res.prob[VP8_ENC_BANDS[n] as usize][1];
+            p = &prob[VP8_ENC_BANDS[n] as usize][1];
         } else {
             if bw.put_bit((v > 4) as i32, p[3] as i32) == 0 {
                 if bw.put_bit((v != 2) as i32, p[4] as i32) != 0 {
@@ -359,7 +358,7 @@ fn put_coeffs(bw: &mut VP8BitWriter, ctx: usize, res: &VP8Residual) -> i32 {
                     mask >>= 1;
                 }
             }
-            p = &res.prob[VP8_ENC_BANDS[n] as usize][2];
+            p = &prob[VP8_ENC_BANDS[n] as usize][2];
         }
         bw.put_bit_uniform(sign);
         if n == 16 || bw.put_bit((n as i32 <= res.last) as i32, p[0] as i32) == 0 {
@@ -369,51 +368,37 @@ fn put_coeffs(bw: &mut VP8BitWriter, ctx: usize, res: &VP8Residual) -> i32 {
     1
 }
 
-// C: cost_enc.c VP8InitResidual, as a macro so the borrows of `proba.coeffs` / `proba.level_cost` stay disjoint
-// from `proba.stats`.
-macro_rules! init_residual {
-    ($proba:expr, $first:expr, $ty:expr) => {
-        VP8Residual {
-            first: $first,
-            last: -1,
-            coeffs: &[],
-            coeff_type: $ty as i32,
-            prob: &$proba.coeffs[$ty],
-            costs: &$proba.level_cost[$ty],
-        }
-    };
-}
-
 // C: frame_enc.c CodeResiduals
 fn code_residuals(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeScore) {
-    let i16_ = it.mb().type_ == 1;
-    let segment = it.mb().segment as usize;
-    let part = (it.y & (enc.num_parts - 1)) as usize; // C: it->bw = &enc->parts[it->y & (num_parts - 1)]
+    let mb = enc.mb_info[it.mb];
+    let i16_ = mb.type_ == 1;
+    let segment = mb.segment as usize;
 
-    vp8_iterator_nz_to_bytes(it);
+    vp8_iterator_nz_to_bytes(enc, it);
 
+    // C: bw = it->bw = &enc->parts[it->y & (num_parts - 1)]
+    let bw = &mut enc.parts[it.bw_index(enc.num_parts)];
     let proba = &enc.proba;
-    let bw = &mut enc.parts[part];
 
     let pos1 = bw.bit_pos();
     let mut res;
     if i16_ {
-        res = init_residual!(proba, 0, 1usize);
-        set_residual_coeffs(&rd.y_dc_levels, &mut res);
-        let r = put_coeffs(bw, (it.top_nz[8] + it.left_nz[8]) as usize, &res);
+        res = vp8_init_residual(0, 1);
+        vp8_set_residual_coeffs(&rd.y_dc_levels, &mut res);
+        let r = put_coeffs(bw, (it.top_nz[8] + it.left_nz[8]) as usize, &res, proba);
         it.top_nz[8] = r;
         it.left_nz[8] = r;
-        res = init_residual!(proba, 1, 0usize);
+        res = vp8_init_residual(1, 0);
     } else {
-        res = init_residual!(proba, 0, 3usize);
+        res = vp8_init_residual(0, 3);
     }
 
     // luma-AC
     for y in 0..4usize {
         for x in 0..4usize {
             let ctx = (it.top_nz[x] + it.left_nz[y]) as usize;
-            set_residual_coeffs(&rd.y_ac_levels[(x + y * 4) * 16..], &mut res);
-            let r = put_coeffs(bw, ctx, &res);
+            vp8_set_residual_coeffs(&rd.y_ac_levels[(x + y * 4) * 16..], &mut res);
+            let r = put_coeffs(bw, ctx, &res, proba);
             it.top_nz[x] = r;
             it.left_nz[y] = r;
         }
@@ -421,13 +406,13 @@ fn code_residuals(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeSco
     let pos2 = bw.bit_pos();
 
     // U/V
-    res = init_residual!(proba, 0, 2usize);
+    res = vp8_init_residual(0, 2);
     for ch in [0usize, 2] {
         for y in 0..2usize {
             for x in 0..2usize {
                 let ctx = (it.top_nz[4 + ch + x] + it.left_nz[4 + ch + y]) as usize;
-                set_residual_coeffs(&rd.uv_levels[(ch * 2 + x + y * 2) * 16..], &mut res);
-                let r = put_coeffs(bw, ctx, &res);
+                vp8_set_residual_coeffs(&rd.uv_levels[(ch * 2 + x + y * 2) * 16..], &mut res);
+                let r = put_coeffs(bw, ctx, &res, proba);
                 it.top_nz[4 + ch + x] = r;
                 it.left_nz[4 + ch + y] = r;
             }
@@ -438,55 +423,53 @@ fn code_residuals(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeSco
     it.uv_bits = pos3.wrapping_sub(pos2);
     it.bit_count[segment][i16_ as usize] += it.luma_bits;
     it.bit_count[segment][2] += it.uv_bits;
-    vp8_iterator_bytes_to_nz(it);
+    vp8_iterator_bytes_to_nz(enc, it);
 }
 
 // C: frame_enc.c RecordResiduals - same as CodeResiduals, but doesn't actually write anything. Instead, it
 // just records the event distribution.
 fn record_residuals(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeScore) {
-    vp8_iterator_nz_to_bytes(it);
+    vp8_iterator_nz_to_bytes(enc, it);
 
-    let proba = &mut enc.proba;
     let mut res;
-    if it.mb().type_ == 1 {
+    if enc.mb_info[it.mb].type_ == 1 {
         // i16x16
-        res = init_residual!(proba, 0, 1usize);
-        set_residual_coeffs(&rd.y_dc_levels, &mut res);
-        let r = vp8_record_coeffs((it.top_nz[8] + it.left_nz[8]) as usize, &res, &mut proba.stats[1]);
+        res = vp8_init_residual(0, 1);
+        vp8_set_residual_coeffs(&rd.y_dc_levels, &mut res);
+        let r = vp8_record_coeffs((it.top_nz[8] + it.left_nz[8]) as usize, &res, &mut enc.proba);
         it.top_nz[8] = r;
         it.left_nz[8] = r;
-        res = init_residual!(proba, 1, 0usize);
+        res = vp8_init_residual(1, 0);
     } else {
-        res = init_residual!(proba, 0, 3usize);
+        res = vp8_init_residual(0, 3);
     }
-    let ty = res.coeff_type as usize;
 
     // luma-AC
     for y in 0..4usize {
         for x in 0..4usize {
             let ctx = (it.top_nz[x] + it.left_nz[y]) as usize;
-            set_residual_coeffs(&rd.y_ac_levels[(x + y * 4) * 16..], &mut res);
-            let r = vp8_record_coeffs(ctx, &res, &mut proba.stats[ty]);
+            vp8_set_residual_coeffs(&rd.y_ac_levels[(x + y * 4) * 16..], &mut res);
+            let r = vp8_record_coeffs(ctx, &res, &mut enc.proba);
             it.top_nz[x] = r;
             it.left_nz[y] = r;
         }
     }
 
     // U/V
-    res = init_residual!(proba, 0, 2usize);
+    res = vp8_init_residual(0, 2);
     for ch in [0usize, 2] {
         for y in 0..2usize {
             for x in 0..2usize {
                 let ctx = (it.top_nz[4 + ch + x] + it.left_nz[4 + ch + y]) as usize;
-                set_residual_coeffs(&rd.uv_levels[(ch * 2 + x + y * 2) * 16..], &mut res);
-                let r = vp8_record_coeffs(ctx, &res, &mut proba.stats[2]);
+                vp8_set_residual_coeffs(&rd.uv_levels[(ch * 2 + x + y * 2) * 16..], &mut res);
+                let r = vp8_record_coeffs(ctx, &res, &mut enc.proba);
                 it.top_nz[4 + ch + x] = r;
                 it.left_nz[4 + ch + y] = r;
             }
         }
     }
 
-    vp8_iterator_bytes_to_nz(it);
+    vp8_iterator_bytes_to_nz(enc, it);
 }
 
 //------------------------------------------------------------------------------
@@ -494,50 +477,49 @@ fn record_residuals(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeS
 
 // C: frame_enc.c RecordTokens
 fn record_tokens(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeScore) -> bool {
-    vp8_iterator_nz_to_bytes(it);
-    let proba = &mut enc.proba;
+    vp8_iterator_nz_to_bytes(enc, it);
+    let stats = &mut enc.proba.stats;
     let tokens = &mut enc.tokens;
     let mut res;
-    if it.mb().type_ == 1 {
+    if enc.mb_info[it.mb].type_ == 1 {
         // i16x16
         let ctx = (it.top_nz[8] + it.left_nz[8]) as usize;
-        res = init_residual!(proba, 0, 1usize);
-        set_residual_coeffs(&rd.y_dc_levels, &mut res);
-        let r = vp8_record_coeff_tokens(ctx, &res, &mut proba.stats[1], tokens);
+        res = vp8_init_residual(0, 1);
+        vp8_set_residual_coeffs(&rd.y_dc_levels, &mut res);
+        let r = vp8_record_coeff_tokens(ctx, &res, &mut stats[1], tokens);
         it.top_nz[8] = r;
         it.left_nz[8] = r;
-        res = init_residual!(proba, 1, 0usize);
+        res = vp8_init_residual(1, 0);
     } else {
-        res = init_residual!(proba, 0, 3usize);
+        res = vp8_init_residual(0, 3);
     }
-    let ty = res.coeff_type as usize;
 
     // luma-AC
     for y in 0..4usize {
         for x in 0..4usize {
             let ctx = (it.top_nz[x] + it.left_nz[y]) as usize;
-            set_residual_coeffs(&rd.y_ac_levels[(x + y * 4) * 16..], &mut res);
-            let r = vp8_record_coeff_tokens(ctx, &res, &mut proba.stats[ty], tokens);
+            vp8_set_residual_coeffs(&rd.y_ac_levels[(x + y * 4) * 16..], &mut res);
+            let r = vp8_record_coeff_tokens(ctx, &res, &mut stats[res.coeff_type as usize], tokens);
             it.top_nz[x] = r;
             it.left_nz[y] = r;
         }
     }
 
     // U/V
-    res = init_residual!(proba, 0, 2usize);
+    res = vp8_init_residual(0, 2);
     for ch in [0usize, 2] {
         for y in 0..2usize {
             for x in 0..2usize {
                 let ctx = (it.top_nz[4 + ch + x] + it.left_nz[4 + ch + y]) as usize;
-                set_residual_coeffs(&rd.uv_levels[(ch * 2 + x + y * 2) * 16..], &mut res);
-                let r = vp8_record_coeff_tokens(ctx, &res, &mut proba.stats[2], tokens);
+                vp8_set_residual_coeffs(&rd.uv_levels[(ch * 2 + x + y * 2) * 16..], &mut res);
+                let r = vp8_record_coeff_tokens(ctx, &res, &mut stats[2], tokens);
                 it.top_nz[4 + ch + x] = r;
                 it.left_nz[4 + ch + y] = r;
             }
         }
     }
-    vp8_iterator_bytes_to_nz(it);
-    !tokens.error
+    vp8_iterator_bytes_to_nz(enc, it);
+    !enc.tokens.error
 }
 
 //------------------------------------------------------------------------------
@@ -554,7 +536,8 @@ fn reset_sse(enc: &mut VP8Encoder) {
 
 // C: frame_enc.c StoreSSE
 fn store_sse(enc: &mut VP8Encoder, it: &VP8EncIterator) {
-    let (yin, yout) = (it.yuv_in(), it.yuv_out());
+    let yin = &it.yuv_mem[..YUV_SIZE_ENC];
+    let yout = &it.yuv_mem[it.yuv_out..it.yuv_out + YUV_SIZE_ENC];
     // Note: not totally accurate at boundary. And doesn't include in-loop filter.
     enc.sse[0] = enc.sse[0].wrapping_add(vp8_sse16x16(&yin[Y_OFF_ENC..], &yout[Y_OFF_ENC..]) as i64 as u64);
     enc.sse[1] = enc.sse[1].wrapping_add(vp8_sse8x8(&yin[U_OFF_ENC..], &yout[U_OFF_ENC..]) as i64 as u64);
@@ -564,7 +547,7 @@ fn store_sse(enc: &mut VP8Encoder, it: &VP8EncIterator) {
 
 // C: frame_enc.c StoreSideInfo
 fn store_side_info(enc: &mut VP8Encoder, it: &VP8EncIterator) {
-    let mb = *it.mb();
+    let mb = enc.mb_info[it.mb];
 
     if enc.pic.stats.is_some() {
         store_sse(enc, it);
@@ -581,7 +564,7 @@ fn store_side_info(enc: &mut VP8Encoder, it: &VP8EncIterator) {
             3 => enc.dqm[mb.segment as usize].quant as u8,
             4 => {
                 if mb.type_ == 1 {
-                    it.preds()[0]
+                    enc.preds[it.preds]
                 } else {
                     0xff
                 }
@@ -651,19 +634,20 @@ fn one_stat_pass(
     let mut distortion: u64 = 0;
     let pixel_count = nb_mbs as i64 as u64 * 384;
 
-    let mut it = vp8_iterator_init(enc);
+    let mut it = VP8EncIterator::default();
+    vp8_iterator_init(enc, &mut it);
     set_loop_params(enc, s.q);
     loop {
         let mut info = VP8ModeScore::default();
-        vp8_iterator_import(enc, &mut it, None);
+        vp8_iterator_import(enc, &mut it, false);
         if vp8_decimate(enc, &mut it, &mut info, rd_opt) != 0 {
             // Just record the number of skips and act like skip_proba is not used.
             enc.proba.nb_skip += 1;
         }
         record_residuals(enc, &mut it, &info);
-        size = size.wrapping_add((info.R + info.H) as u64);
-        p0 = p0.wrapping_add(info.H as u64);
-        distortion = distortion.wrapping_add(info.D as u64);
+        size = size.wrapping_add((info.r + info.h) as u64);
+        p0 = p0.wrapping_add(info.h as u64);
+        distortion = distortion.wrapping_add(info.d as u64);
         if percent_delta != 0 && !vp8_iterator_progress(enc, &it, percent_delta) {
             return false;
         }
@@ -797,7 +781,7 @@ fn post_loop_finalize(enc: &mut VP8Encoder, it: &mut VP8EncIterator, ok: bool) -
                 }
             }
         }
-        vp8_adjust_filter_strength(enc, it); // ...and store filter stats.
+        vp8_adjust_filter_strength(enc); // ...and store filter stats.
     } else {
         // Something bad happened -> need to do some memory cleanup.
         vp8_enc_free_bit_writers(enc);
@@ -810,12 +794,12 @@ fn post_loop_finalize(enc: &mut VP8Encoder, it: &mut VP8EncIterator, ok: bool) -
 //  VP8EncLoop(): does the final bitstream coding.
 
 // C: frame_enc.c ResetAfterSkip
-fn reset_after_skip(it: &mut VP8EncIterator) {
-    if it.mb().type_ == 1 {
-        *it.nz_mut() = 0; // reset all predictors
+fn reset_after_skip(enc: &mut VP8Encoder, it: &mut VP8EncIterator) {
+    if enc.mb_info[it.mb].type_ == 1 {
+        enc.nz[it.nz] = 0; // reset all predictors
         it.left_nz[8] = 0;
     } else {
-        *it.nz_mut() &= 1 << 24; // preserve the dc_nz bit
+        enc.nz[it.nz] &= 1 << 24; // preserve the dc_nz bit
     }
 }
 
@@ -830,14 +814,15 @@ pub fn vp8_enc_loop(enc: &mut VP8Encoder) -> bool {
         return false;
     }
 
-    let mut it = vp8_iterator_init(enc);
-    vp8_init_filter(enc, &mut it);
+    let mut it = VP8EncIterator::default();
+    vp8_iterator_init(enc, &mut it);
+    vp8_init_filter(enc);
     loop {
         let mut info = VP8ModeScore::default();
         let dont_use_skip = enc.proba.use_skip_proba == 0;
         let rd_opt = enc.rd_opt_level;
 
-        vp8_iterator_import(enc, &mut it, None);
+        vp8_iterator_import(enc, &mut it, false);
         // Warning! order is important: first call VP8Decimate() and *then* decide how to code the skip decision
         // if there's one.
         if vp8_decimate(enc, &mut it, &mut info, rd_opt) == 0 || dont_use_skip {
@@ -850,7 +835,7 @@ pub fn vp8_enc_loop(enc: &mut VP8Encoder) -> bool {
             }
         } else {
             // reset predictors after a skip
-            reset_after_skip(&mut it);
+            reset_after_skip(enc, &mut it);
         }
         store_side_info(enc, &it);
         vp8_store_filter_stats(enc, &mut it);
@@ -896,7 +881,7 @@ pub fn vp8_enc_token_loop(enc: &mut VP8Encoder) -> bool {
     debug_assert!(num_pass_left > 0);
 
     // C declares `it` once; it is (re)initialised at the top of every pass and used after the loop.
-    let mut it = vp8_iterator_init(enc);
+    let mut it = VP8EncIterator::default();
     while ok && num_pass_left > 0 {
         num_pass_left -= 1;
         let is_last_pass = (stats.dq as f64).abs() <= DQ_LIMIT
@@ -908,16 +893,16 @@ pub fn vp8_enc_token_loop(enc: &mut VP8Encoder) -> bool {
         // The final number of passes is not trivial to know in advance.
         let pass_progress = remaining_progress / (2 + num_pass_left);
         remaining_progress -= pass_progress;
-        it = vp8_iterator_init(enc);
+        vp8_iterator_init(enc, &mut it);
         set_loop_params(enc, stats.q);
         if is_last_pass {
             reset_token_stats(enc);
-            vp8_init_filter(enc, &mut it); // don't collect stats until last pass (too costly)
+            vp8_init_filter(enc); // don't collect stats until last pass (too costly)
         }
         enc.tokens.clear();
         loop {
             let mut info = VP8ModeScore::default();
-            vp8_iterator_import(enc, &mut it, None);
+            vp8_iterator_import(enc, &mut it, false);
             cnt -= 1;
             if cnt < 0 {
                 finalize_token_probas(&mut enc.proba);
@@ -930,8 +915,8 @@ pub fn vp8_enc_token_loop(enc: &mut VP8Encoder) -> bool {
                 enc.pic.set_error(EncodingError::OutOfMemory);
                 break;
             }
-            size_p0 = size_p0.wrapping_add(info.H as u64);
-            distortion = distortion.wrapping_add(info.D as u64);
+            size_p0 = size_p0.wrapping_add(info.h as u64);
+            distortion = distortion.wrapping_add(info.d as u64);
             if is_last_pass {
                 store_side_info(enc, &it);
                 vp8_store_filter_stats(enc, &mut it);

@@ -13,6 +13,9 @@ use super::vp8i::{
     YUV_SIZE_ENC,
 };
 
+/// `it->yuv_in` is offset 0 of `it.yuv_mem`.
+const Y_IN_OFF: usize = 0;
+
 /// This table gives, for a given sharpness, the filtering strength to be used (at least) in order to filter a
 /// given edge step delta (brute-force constructed in C).
 const MAX_DELTA_SIZE: usize = 64;
@@ -60,20 +63,23 @@ fn get_ilevel(sharpness: i32, level: i32) -> i32 {
     level
 }
 
-/// C: filter_enc.c `DoFilter`, on explicit buffers: `yuv_out` / `yuv_out2` are the `YUV_SIZE_ENC`-byte
-/// macroblock work areas (`it->yuv_out` / `it->yuv_out2`), `sharpness` is `config->filter_sharpness` and
-/// `simple` is `filter_hdr.simple`.
-pub fn do_filter(sharpness: i32, simple: i32, yuv_out: &[u8], yuv_out2: &mut [u8], level: i32) {
+/// C: filter_enc.c `DoFilter`, on the iterator's `yuv_mem`: `out` / `out2` are the offsets of `it->yuv_out` /
+/// `it->yuv_out2` (two `YUV_SIZE_ENC`-byte work areas), `sharpness` is `config->filter_sharpness` and `simple`
+/// is `filter_hdr.simple`.
+pub fn do_filter(sharpness: i32, simple: i32, mem: &mut [u8], out: usize, out2: usize, level: i32) {
     let ilevel = get_ilevel(sharpness, level);
     let limit = 2 * level + ilevel;
 
     // copy current block to yuv_out2
-    yuv_out2[..YUV_SIZE_ENC].copy_from_slice(&yuv_out[..YUV_SIZE_ENC]);
+    mem.copy_within(out..out + YUV_SIZE_ENC, out2);
 
+    let y_dst = out2 + Y_OFF_ENC;
+    let u_dst = out2 + U_OFF_ENC;
+    let v_dst = out2 + V_OFF_ENC;
     if simple == 1 {
         // simple
-        vp8_simple_hfilter16i(yuv_out2, Y_OFF_ENC, BPS, limit);
-        vp8_simple_vfilter16i(yuv_out2, Y_OFF_ENC, BPS, limit);
+        vp8_simple_hfilter16i(mem, y_dst, BPS, limit);
+        vp8_simple_vfilter16i(mem, y_dst, BPS, limit);
     } else {
         // complex
         let hev_thresh = if level >= 40 {
@@ -83,33 +89,36 @@ pub fn do_filter(sharpness: i32, simple: i32, yuv_out: &[u8], yuv_out2: &mut [u8
         } else {
             0
         };
-        // y, u and v live in the same buffer; the dsp helpers take separate slices for u/v, so work on copies
-        // of the (disjoint) u and v areas and copy them back.
-        vp8_hfilter16i(yuv_out2, Y_OFF_ENC, BPS, limit, ilevel, hev_thresh);
-        filter8i_pair(yuv_out2, limit, ilevel, hev_thresh, true);
-        vp8_vfilter16i(yuv_out2, Y_OFF_ENC, BPS, limit, ilevel, hev_thresh);
-        filter8i_pair(yuv_out2, limit, ilevel, hev_thresh, false);
+        vp8_hfilter16i(mem, y_dst, BPS, limit, ilevel, hev_thresh);
+        filter8i_pair(mem, u_dst, v_dst, limit, ilevel, hev_thresh, true);
+        vp8_vfilter16i(mem, y_dst, BPS, limit, ilevel, hev_thresh);
+        filter8i_pair(mem, u_dst, v_dst, limit, ilevel, hev_thresh, false);
     }
 }
 
-// Runs VP8HFilter8i (horizontal=true) / VP8VFilter8i on the U and V areas of `buf`. The C code passes two
-// pointers into the same buffer; the Rust dsp API takes two slices, so we split the buffer: U/V areas are
-// disjoint (U_OFF_ENC..U_OFF_ENC+8 per row vs V_OFF_ENC..V_OFF_ENC+8) and only touch their own 8 columns, with
-// reads limited to those columns (the filters read +-4 rows/columns inside the 8x8 block; the 8x8 block's
-// neighbouring samples are in the same plane block). We therefore filter copies.
-fn filter8i_pair(buf: &mut [u8], limit: i32, ilevel: i32, hev_thresh: i32, horizontal: bool) {
-    // Copy of each 8x8 block with the same stride so that offsets are identical.
+// Runs VP8HFilter8i (horizontal) / VP8VFilter8i on the U and V 8x8 areas of `buf`. C passes two pointers into
+// the same buffer; the dsp port takes two slices, so run the filter on two copies and copy back each 8x8 area
+// (the filters only read/write inside their own 8x8 block).
+fn filter8i_pair(
+    buf: &mut [u8],
+    u_dst: usize,
+    v_dst: usize,
+    limit: i32,
+    ilevel: i32,
+    hev_thresh: i32,
+    horizontal: bool,
+) {
     let mut u = buf.to_vec();
     let mut v = buf.to_vec();
     if horizontal {
-        vp8_hfilter8i(&mut u, U_OFF_ENC, &mut v, V_OFF_ENC, BPS, limit, ilevel, hev_thresh);
+        vp8_hfilter8i(&mut u, u_dst, &mut v, v_dst, BPS, limit, ilevel, hev_thresh);
     } else {
-        vp8_vfilter8i(&mut u, U_OFF_ENC, &mut v, V_OFF_ENC, BPS, limit, ilevel, hev_thresh);
+        vp8_vfilter8i(&mut u, u_dst, &mut v, v_dst, BPS, limit, ilevel, hev_thresh);
     }
     for y in 0..8 {
-        let uo = U_OFF_ENC + y * BPS;
+        let uo = u_dst + y * BPS;
         buf[uo..uo + 8].copy_from_slice(&u[uo..uo + 8]);
-        let vo = V_OFF_ENC + y * BPS;
+        let vo = v_dst + y * BPS;
         buf[vo..vo + 8].copy_from_slice(&v[vo..vo + 8]);
     }
 }
@@ -167,20 +176,20 @@ fn get_mb_ssim(yuv1: &[u8], yuv2: &[u8]) -> f64 {
 // Exposed APIs: Encoder should call the following 3 functions to adjust loop filter strength
 
 /// C: `VP8InitFilter`.
-pub fn vp8_init_filter(enc: &mut VP8Encoder, it: &mut VP8EncIterator) {
-    if let Some(lf) = it.lf_stats.as_mut() {
+pub fn vp8_init_filter(enc: &mut VP8Encoder) {
+    if let Some(lf) = enc.lf_stats.as_mut() {
         for s in 0..NUM_MB_SEGMENTS {
             for i in 0..MAX_LF_LEVELS {
                 lf[s][i] = 0.0;
             }
         }
     }
-    let _ = enc;
 }
 
 /// C: `VP8StoreFilterStats`.
 pub fn vp8_store_filter_stats(enc: &mut VP8Encoder, it: &mut VP8EncIterator) {
-    let s = it.mb().segment as usize;
+    let mb = enc.mb_info[it.mb];
+    let s = mb.segment as usize;
     let level0 = enc.dqm[s].fstrength;
 
     // explore +/-quant range of values around level0
@@ -188,18 +197,18 @@ pub fn vp8_store_filter_stats(enc: &mut VP8Encoder, it: &mut VP8EncIterator) {
     let delta_max = enc.dqm[s].quant;
     let step_size = if delta_max - delta_min >= 4 { 4 } else { 1 };
 
-    if it.lf_stats.is_none() {
+    if enc.lf_stats.is_none() {
         return;
     }
 
     // NOTE: Currently we are applying filter only across the sublock edges.
-    if it.mb().type_ == 1 && it.mb().skip != 0 {
+    if mb.type_ == 1 && mb.skip != 0 {
         return;
     }
 
     // Always try filter level zero
-    let ssim0 = get_mb_ssim(it.yuv_in(), it.yuv_out());
-    it.lf_stats.as_mut().unwrap()[s][0] += ssim0;
+    let ssim0 = get_mb_ssim(&it.yuv_mem[Y_IN_OFF..], &it.yuv_mem[it.yuv_out..]);
+    enc.lf_stats.as_mut().unwrap()[s][0] += ssim0;
 
     let sharpness = enc.config.filter_sharpness;
     let simple = enc.filter_hdr.simple;
@@ -210,19 +219,16 @@ pub fn vp8_store_filter_stats(enc: &mut VP8Encoder, it: &mut VP8EncIterator) {
             d += step_size;
             continue;
         }
-        let ssim = {
-            let (yuv_in, yuv_out, yuv_out2) = it.yuv_in_out_out2();
-            do_filter(sharpness, simple, yuv_out, yuv_out2, level);
-            get_mb_ssim(yuv_in, yuv_out2)
-        };
-        it.lf_stats.as_mut().unwrap()[s][level as usize] += ssim;
+        do_filter(sharpness, simple, &mut it.yuv_mem, it.yuv_out, it.yuv_out2, level);
+        let ssim = get_mb_ssim(&it.yuv_mem[Y_IN_OFF..], &it.yuv_mem[it.yuv_out2..]);
+        enc.lf_stats.as_mut().unwrap()[s][level as usize] += ssim;
         d += step_size;
     }
 }
 
 /// C: `VP8AdjustFilterStrength`.
-pub fn vp8_adjust_filter_strength(enc: &mut VP8Encoder, it: &mut VP8EncIterator) {
-    if let Some(lf) = it.lf_stats.as_ref() {
+pub fn vp8_adjust_filter_strength(enc: &mut VP8Encoder) {
+    if let Some(lf) = enc.lf_stats.as_ref() {
         for s in 0..NUM_MB_SEGMENTS {
             let mut best_level = 0;
             // Improvement over filter level 0 should be at least 1e-5 (relatively)
