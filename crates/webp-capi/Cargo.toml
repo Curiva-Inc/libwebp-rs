@@ -1,0 +1,17 @@
+[package]
+name = "webp-capi"
+description = "The libwebp C ABI (decode.h, encode.h, mux.h, demux.h) exported over the Rust port, so C programs can link libwebp_rs instead of libwebp."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "webp_rs"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+webp = { path = "../webp" }
+
+[dev-dependencies]
+webp-difftest = { path = "../webp-difftest" }
