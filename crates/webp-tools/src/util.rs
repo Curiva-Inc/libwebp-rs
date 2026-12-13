@@ -17,7 +17,7 @@ fn strtoul(v: &str, base: u32) -> (u64, bool) {
         i += 1;
     }
     let mut base = base;
-    let has_hex_prefix = i + 2 < b.len() + 0
+    let has_hex_prefix = i + 2 < b.len()
         && b[i] == b'0'
         && (b[i + 1] == b'x' || b[i + 1] == b'X')
         && b[i + 2].is_ascii_hexdigit();
@@ -166,6 +166,11 @@ pub fn read_file(ctx: &mut Ctx, name: &str) -> Option<Vec<u8>> {
         return Some(std::mem::take(&mut ctx.stdin));
     }
     match std::fs::read(name) {
+        // fread(buf, 0, 1, f) == 1 is false in C: an empty file is reported as a read failure.
+        Ok(d) if d.is_empty() => {
+            err!(ctx, "Could not read 0 bytes of data from file {}\n", name);
+            None
+        }
         Ok(d) => Some(d),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound || e.kind() == std::io::ErrorKind::PermissionDenied => {
             err!(ctx, "cannot open input file '{}'\n", name);
