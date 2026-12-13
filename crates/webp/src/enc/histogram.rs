@@ -7,6 +7,7 @@
 //! DEVIATION: `VP8LGetHistoImageSymbols` takes `pic: &mut EncProgress` (error code, progress hook and the
 //! `percent` store) instead of `(const WebPPicture*, int* percent)`; the allocation-failure paths cannot occur.
 //! Histograms live in `Box`es so that the pointer swaps of the C (`HistogramSwap`) are `mem::swap`s.
+#![allow(clippy::needless_range_loop)] // C-shaped index loops are kept so the port stays diffable against the C
 
 use super::backward_references::{
     EncProgress, PixOrCopy, VP8LBackwardRefs, VP8LRefsCursor, ENC_ERROR_OUT_OF_MEMORY,
@@ -70,7 +71,11 @@ pub struct VP8LHistogramSet {
 pub fn vp8l_histogram_num_codes(palette_code_bits: i32) -> i32 {
     NUM_LITERAL_CODES as i32
         + NUM_LENGTH_CODES as i32
-        + if palette_code_bits > 0 { 1 << palette_code_bits } else { 0 }
+        + if palette_code_bits > 0 {
+            1 << palette_code_bits
+        } else {
+            0
+        }
 }
 
 /// Two distinct mutable elements of a slice.
@@ -154,7 +159,11 @@ impl VP8LHistogram {
 }
 
 // C: histogram_enc.c:98 (`VP8LHistogramCreate`)
-pub fn vp8l_histogram_create(h: &mut VP8LHistogram, refs: &VP8LBackwardRefs, palette_code_bits: i32) {
+pub fn vp8l_histogram_create(
+    h: &mut VP8LHistogram,
+    refs: &VP8LBackwardRefs,
+    palette_code_bits: i32,
+) {
     if palette_code_bits >= 0 {
         h.palette_code_bits = palette_code_bits;
     }
@@ -181,8 +190,14 @@ pub fn vp8l_allocate_histogram(cache_bits: i32) -> Box<VP8LHistogram> {
 
 // C: histogram_enc.c:158 (`VP8LAllocateHistogramSet`)
 pub fn vp8l_allocate_histogram_set(size: i32, cache_bits: i32) -> VP8LHistogramSet {
-    let histograms = (0..size).map(|_| vp8l_allocate_histogram(cache_bits)).collect();
-    VP8LHistogramSet { size, max_size: size, histograms }
+    let histograms = (0..size)
+        .map(|_| vp8l_allocate_histogram(cache_bits))
+        .collect();
+    VP8LHistogramSet {
+        size,
+        max_size: size,
+        histograms,
+    }
 }
 
 // C: histogram_enc.c:176 (`VP8LHistogramSetClear`): zero every histogram (all of the struct, so
@@ -263,8 +278,7 @@ pub fn vp8l_histogram_store_refs(
 // C: histogram_enc.c:247 (`BitsEntropyRefine`)
 #[inline]
 fn bits_entropy_refine(entropy: &BitEntropy) -> u64 {
-    let mix: u64;
-    if entropy.nonzeros < 5 {
+    let mix: u64 = if entropy.nonzeros < 5 {
         if entropy.nonzeros <= 1 {
             return 0;
         }
@@ -275,12 +289,16 @@ fn bits_entropy_refine(entropy: &BitEntropy) -> u64 {
                 .wrapping_add(entropy.entropy);
             return div_round(a as i64, 100) as u64;
         }
-        mix = if entropy.nonzeros == 3 { 950 } else { 700 };
+        if entropy.nonzeros == 3 {
+            950
+        } else {
+            700
+        }
     } else {
-        mix = 627;
-    }
-    let mut min_limit =
-        ((2u32.wrapping_mul(entropy.sum)).wrapping_sub(entropy.max_val) as u64) << LOG_2_PRECISION_BITS;
+        627
+    };
+    let mut min_limit = ((2u32.wrapping_mul(entropy.sum)).wrapping_sub(entropy.max_val) as u64)
+        << LOG_2_PRECISION_BITS;
     min_limit = div_round(
         mix.wrapping_mul(min_limit)
             .wrapping_add((1000 - mix).wrapping_mul(entropy.entropy)) as i64,
@@ -312,7 +330,8 @@ fn final_huffman_cost(stats: &Streaks) -> u64 {
     let retval = initial_huffman_cost();
     let mut retval_extra: u32 = stats.counts[0]
         .wrapping_mul(1600)
-        .wrapping_add(240i32.wrapping_mul(stats.streaks[0][1])) as u32;
+        .wrapping_add(240i32.wrapping_mul(stats.streaks[0][1]))
+        as u32;
     retval_extra = retval_extra.wrapping_add(
         stats.counts[1]
             .wrapping_mul(2640)
@@ -530,7 +549,11 @@ fn histogram_add_eval(
 }
 
 // C: histogram_enc.c:509 (`HistogramAddEval`) with `out == b`.
-fn histogram_add_eval_inplace(a: &VP8LHistogram, b: &mut VP8LHistogram, mut cost_threshold: i64) -> bool {
+fn histogram_add_eval_inplace(
+    a: &VP8LHistogram,
+    b: &mut VP8LHistogram,
+    mut cost_threshold: i64,
+) -> bool {
     let sum_cost = a.bit_cost.wrapping_add(b.bit_cost);
     let mut bit_cost = 0u64;
     let mut costs = [0u64; 5];
@@ -620,7 +643,12 @@ fn compute_histogram_cost(h: &mut VP8LHistogram) {
         };
         let mut trivial = h.trivial_symbol[i];
         let mut used = h.is_used[i];
-        let c = population_cost(population, population.len(), Some(&mut trivial), Some(&mut used));
+        let c = population_cost(
+            population,
+            population.len(),
+            Some(&mut trivial),
+            Some(&mut used),
+        );
         h.trivial_symbol[i] = trivial;
         h.is_used[i] = used;
         h.costs[i] = c;
@@ -658,7 +686,7 @@ fn get_histo_bin_index(h: &VP8LHistogram, c: &DominantCostRange, low_effort: boo
 }
 
 // C: histogram_enc.c:629 (`HistogramBuild`)
-fn histogram_build(
+pub fn histogram_build(
     xsize: i32,
     histo_bits: i32,
     backward_refs: &VP8LBackwardRefs,
@@ -684,7 +712,7 @@ fn histogram_build(
 }
 
 // C: histogram_enc.c:652 (`HistogramAnalyzeInPlace`)
-fn histogram_analyze_in_place(image_histo: &mut VP8LHistogramSet) {
+pub fn histogram_analyze_in_place(image_histo: &mut VP8LHistogramSet) {
     let mut write_idx = 0usize;
     for i in 0..image_histo.max_size as usize {
         let histo = &mut image_histo.histograms[i];
@@ -751,8 +779,10 @@ fn histogram_combine_entropy_bin(
         } else {
             // try to merge #idx into #first (both share the same bin_id)
             let bit_cost = image_histo.histograms[idx as usize].bit_cost;
-            let bit_cost_thresh =
-                -div_round((bit_cost as i64).wrapping_mul(combine_cost_factor as i64), 100);
+            let bit_cost_thresh = -div_round(
+                (bit_cost as i64).wrapping_mul(combine_cost_factor as i64),
+                100,
+            );
             let merged = histogram_add_eval(
                 &image_histo.histograms[first as usize],
                 &image_histo.histograms[idx as usize],
@@ -873,7 +903,13 @@ fn histo_queue_update_pair(
 ) -> bool {
     let sum_cost = h1.bit_cost.wrapping_add(h2.bit_cost) as i64;
     saturate_add(sum_cost as u64, &mut cost_threshold);
-    if !get_combined_histogram_entropy(h1, h2, cost_threshold, &mut pair.cost_combo, &mut pair.costs) {
+    if !get_combined_histogram_entropy(
+        h1,
+        h2,
+        cost_threshold,
+        &mut pair.cost_combo,
+        &mut pair.costs,
+    ) {
         return false;
     }
     pair.cost_diff = (pair.cost_combo as i64).wrapping_sub(sum_cost);
@@ -917,7 +953,7 @@ fn histo_queue_push(
 // ---------------------------------------------------------------------------------------------------------------
 
 // C: histogram_enc.c:937 (`HistogramCombineGreedy`)
-fn histogram_combine_greedy(image_histo: &mut VP8LHistogramSet) -> bool {
+pub fn histogram_combine_greedy(image_histo: &mut VP8LHistogramSet) -> bool {
     let image_histo_size = image_histo.size;
     debug_assert!(image_histo_size <= MAX_HISTO_GREEDY);
     let mut histo_queue = HistoQueue::new(image_histo_size * image_histo_size);
@@ -935,7 +971,11 @@ fn histogram_combine_greedy(image_histo: &mut VP8LHistogramSet) -> bool {
         {
             let (h2, h1) = two_mut(&mut image_histo.histograms, idx2 as usize, idx1 as usize);
             histogram_add_inplace(h2, h1);
-            update_histogram_cost(histo_queue.queue[0].cost_combo, &histo_queue.queue[0].costs, h1);
+            update_histogram_cost(
+                histo_queue.queue[0].cost_combo,
+                &histo_queue.queue[0].costs,
+                h1,
+            );
         }
 
         // Remove merged histogram.
@@ -966,7 +1006,10 @@ fn histogram_combine_greedy(image_histo: &mut VP8LHistogramSet) -> bool {
 }
 
 // C: histogram_enc.c:1009 (`HistogramCombineStochastic`). Returns (ok, do_greedy).
-fn histogram_combine_stochastic(image_histo: &mut VP8LHistogramSet, min_cluster_size: i32) -> (bool, bool) {
+pub fn histogram_combine_stochastic(
+    image_histo: &mut VP8LHistogramSet,
+    min_cluster_size: i32,
+) -> (bool, bool) {
     let mut seed = 1u32;
     let mut tries_with_no_success = 0;
     let outer_iters = image_histo.size;
@@ -990,11 +1033,13 @@ fn histogram_combine_stochastic(image_histo: &mut VP8LHistogramSet, min_cluster_
         if !(tries_with_no_success < num_tries_no_success) {
             break;
         }
-        let this_iter = iter;
         iter += 1;
-        let _ = this_iter;
 
-        let mut best_cost = if histo_queue.size == 0 { 0 } else { histo_queue.queue[0].cost_diff };
+        let mut best_cost = if histo_queue.size == 0 {
+            0
+        } else {
+            histo_queue.queue[0].cost_diff
+        };
         let rand_range = ((image_histo.size - 1) * image_histo.size) as u32;
         // (image_histo->size) / 2 was chosen empirically.
         let num_tries = image_histo.size / 2;
@@ -1004,13 +1049,11 @@ fn histogram_combine_stochastic(image_histo: &mut VP8LHistogramSet, min_cluster_
         while image_histo.size >= 2 && j < num_tries {
             // Choose two different histograms at random and try to combine them.
             let tmp = my_rand(&mut seed) % rand_range;
-            let mut idx1 = tmp / (image_histo.size - 1) as u32;
+            let idx1 = tmp / (image_histo.size - 1) as u32;
             let mut idx2 = tmp % (image_histo.size - 1) as u32;
             if idx2 >= idx1 {
                 idx2 += 1;
             }
-            // (idx1/idx2 are not reordered here; `HistoQueuePush` orders them.)
-            let _ = &mut idx1;
 
             // Calculate cost reduction on combination.
             let curr_cost = histo_queue_push(
@@ -1040,9 +1083,17 @@ fn histogram_combine_stochastic(image_histo: &mut VP8LHistogramSet, min_cluster_
         debug_assert!(best_idx1 < best_idx2);
         // Merge the histograms and remove best_idx2 from the queue.
         {
-            let (h2, h1) = two_mut(&mut image_histo.histograms, best_idx2 as usize, best_idx1 as usize);
+            let (h2, h1) = two_mut(
+                &mut image_histo.histograms,
+                best_idx2 as usize,
+                best_idx1 as usize,
+            );
             histogram_add_inplace(h2, h1);
-            update_histogram_cost(histo_queue.queue[0].cost_combo, &histo_queue.queue[0].costs, h1);
+            update_histogram_cost(
+                histo_queue.queue[0].cost_combo,
+                &histo_queue.queue[0].costs,
+                h1,
+            );
         }
         histogram_set_remove_histogram(image_histo, best_idx2);
         // Parse the queue and update each pair that deals with best_idx1, best_idx2 or image_histo_size.
@@ -1062,9 +1113,13 @@ fn histogram_combine_stochastic(image_histo: &mut VP8LHistogramSet, min_cluster_
                 histo_queue_fix_pair(best_idx2, best_idx1, &mut histo_queue.queue[j]);
                 // Re-evaluate the cost of an updated pair.
                 let mut pp = histo_queue.queue[j];
+                // DEVIATION: the C `HistogramSetRemoveHistogram` copies the last pointer into the removed slot
+                // and leaves it in place, so a stale index equal to the new `size` still reads the object now
+                // at `best_idx2`; with moved (boxed) histograms that slot holds the removed one instead.
+                let at = |i: i32| if i == image_histo.size { best_idx2 } else { i } as usize;
                 let ok = histo_queue_update_pair(
-                    &image_histo.histograms[pp.idx1 as usize],
-                    &image_histo.histograms[pp.idx2 as usize],
+                    &image_histo.histograms[at(pp.idx1)],
+                    &image_histo.histograms[at(pp.idx2)],
                     0,
                     &mut pp,
                 );
@@ -1220,7 +1275,6 @@ pub fn vp8l_get_histo_image_symbols(
     let mut image_histo = vp8l_allocate_histogram_set(image_histo_raw_size, cache_bits);
     let entropy_combine_num_bins = if low_effort { NUM_PARTITIONS } else { BIN_SIZE };
     *image_histo_out = None;
-    let _ = ENC_ERROR_OUT_OF_MEMORY;
 
     // Construct the histograms directly into image_histo and analyze in-place.
     histogram_build(xsize, histogram_bits, refs, &mut image_histo);
@@ -1245,11 +1299,10 @@ pub fn vp8l_get_histo_image_symbols(
     // Don't combine the histograms using stochastic and greedy heuristics for low-effort compression mode.
     if !low_effort || !entropy_combine {
         // cubic ramp between 1 and MAX_HISTO_GREEDY:
-        let threshold_size = (1
-            + div_round(
-                (quality * quality * quality * (MAX_HISTO_GREEDY - 1)) as i64,
-                100 * 100 * 100,
-            )) as i32;
+        let threshold_size = (1 + div_round(
+            (quality * quality * quality * (MAX_HISTO_GREEDY - 1)) as i64,
+            100 * 100 * 100,
+        )) as i32;
         let (ok, do_greedy) = histogram_combine_stochastic(&mut image_histo, threshold_size);
         if !ok {
             pic.set_error(ENC_ERROR_OUT_OF_MEMORY);
@@ -1265,7 +1318,8 @@ pub fn vp8l_get_histo_image_symbols(
     // HistogramRemapStreaming().
     if image_histo.size >= 2 && image_histo.size <= 8 {
         let k = image_histo.size;
-        let himg_overhead: u64 = ((if k == 2 { 33 } else { 48 + 3 * k }) as u64) << LOG_2_PRECISION_BITS;
+        let himg_overhead: u64 =
+            ((if k == 2 { 33 } else { 48 + 3 * k }) as u64) << LOG_2_PRECISION_BITS;
         if k == 2 {
             let (h1, h0) = two_mut(&mut image_histo.histograms, 1, 0);
             if histogram_add_eval_inplace(h1, h0, himg_overhead as i64) {
@@ -1295,7 +1349,10 @@ pub fn vp8l_get_histo_image_symbols(
         histogram_copy(&image_histo.histograms[i], &mut out_histo.histograms[i]);
     }
     if out_size == 1 {
-        for s in histogram_symbols.iter_mut().take(image_histo_raw_size as usize) {
+        for s in histogram_symbols
+            .iter_mut()
+            .take(image_histo_raw_size as usize)
+        {
             *s = 0;
         }
     } else {
