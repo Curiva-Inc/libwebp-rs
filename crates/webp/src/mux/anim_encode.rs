@@ -19,15 +19,16 @@ use crate::dec::buffer::{WebPDecoderConfig, WebPRGBABuffer, MODE_BGRA};
 use crate::dec::webp::{webp_decode, webp_get_features, webp_init_decoder_config};
 use crate::enc::config::{webp_validate_config, WebPConfig};
 use crate::enc::picture::{
-    webp_picture_alloc, webp_picture_free, webp_picture_init, webp_validate_allocated_picture,
-    WebPMemoryWriter, WebPPicture, validate_allocated_picture_error,
+    validate_allocated_picture_error, webp_picture_alloc, webp_picture_free, webp_picture_init,
+    webp_validate_allocated_picture, WebPMemoryWriter, WebPPicture,
 };
 use crate::enc::picture_csp::webp_picture_yuva_to_argb;
 use crate::enc::picture_rescale::{webp_picture_copy, webp_picture_view};
 use crate::enc::webp::webp_encode;
 use crate::mux::muxedit::{
-    webp_mux_assemble, webp_mux_new, webp_mux_push_frame, webp_mux_set_animation_params,
-    webp_mux_set_canvas_size, webp_mux_set_chunk, webp_mux_delete_chunk, webp_mux_set_image,
+    webp_mux_assemble, webp_mux_delete_chunk, webp_mux_new, webp_mux_push_frame,
+    webp_mux_set_animation_params, webp_mux_set_canvas_size, webp_mux_set_chunk,
+    webp_mux_set_image,
 };
 use crate::mux::muxinternal::{
     webp_data_copy, WebPChunkId, WebPData, WebPMux, WebPMuxAnimBlend, WebPMuxAnimDispose,
@@ -36,7 +37,7 @@ use crate::mux::muxinternal::{
 use crate::mux::muxread::{
     webp_mux_create, webp_mux_get_canvas_size, webp_mux_get_chunk, webp_mux_get_frame,
 };
-use crate::types::{EncodingError, MAX_DURATION, MAX_IMAGE_AREA, VP8StatusCode};
+use crate::types::{EncodingError, VP8StatusCode, MAX_DURATION, MAX_IMAGE_AREA};
 use crate::utils::misc::{webp_copy_pixels, webp_get_color_palette};
 use crate::utils::palette::PaletteImage;
 
@@ -157,7 +158,10 @@ fn sanitize_encoder_options(enc_options: &mut WebPAnimEncoderOptions) {
     if enc_options.kmin >= enc_options.kmax {
         enc_options.kmin = enc_options.kmax - 1;
         if print_warning {
-            eprintln!("WARNING: Setting kmin = {}, so that kmin < kmax.", enc_options.kmin);
+            eprintln!(
+                "WARNING: Setting kmin = {}, so that kmin < kmax.",
+                enc_options.kmin
+            );
         }
     } else {
         let kmin_limit = enc_options.kmax / 2 + 1;
@@ -448,7 +452,11 @@ fn minimize_change_rectangle(
     quality: f32,
 ) {
     let max_allowed_diff_lossy = quality_to_max_diff(quality);
-    let max_allowed_diff = if is_lossless { 0 } else { max_allowed_diff_lossy };
+    let max_allowed_diff = if is_lossless {
+        0
+    } else {
+        max_allowed_diff_lossy
+    };
     let (sstride, dstride) = (src.argb_stride as usize, dst.argb_stride as usize);
 
     debug_assert!(src.width == dst.width && src.height == dst.height);
@@ -466,7 +474,14 @@ fn minimize_change_rectangle(
             let so = rect.y_offset as usize * sstride + i as usize;
             let d_o = rect.y_offset as usize * dstride + i as usize;
             if compare_pixels(
-                &src.argb, so, sstride, &dst.argb, d_o, dstride, rect.height, max_allowed_diff,
+                &src.argb,
+                so,
+                sstride,
+                &dst.argb,
+                d_o,
+                dstride,
+                rect.height,
+                max_allowed_diff,
                 is_lossless,
             ) {
                 rect.width -= 1; // Redundant column.
@@ -486,7 +501,14 @@ fn minimize_change_rectangle(
             let so = rect.y_offset as usize * sstride + i as usize;
             let d_o = rect.y_offset as usize * dstride + i as usize;
             if compare_pixels(
-                &src.argb, so, sstride, &dst.argb, d_o, dstride, rect.height, max_allowed_diff,
+                &src.argb,
+                so,
+                sstride,
+                &dst.argb,
+                d_o,
+                dstride,
+                rect.height,
+                max_allowed_diff,
                 is_lossless,
             ) {
                 rect.width -= 1; // Redundant column.
@@ -505,7 +527,15 @@ fn minimize_change_rectangle(
             let so = j as usize * sstride + rect.x_offset as usize;
             let d_o = j as usize * dstride + rect.x_offset as usize;
             if compare_pixels(
-                &src.argb, so, 1, &dst.argb, d_o, 1, rect.width, max_allowed_diff, is_lossless,
+                &src.argb,
+                so,
+                1,
+                &dst.argb,
+                d_o,
+                1,
+                rect.width,
+                max_allowed_diff,
+                is_lossless,
             ) {
                 rect.height -= 1; // Redundant row.
                 rect.y_offset += 1;
@@ -524,7 +554,15 @@ fn minimize_change_rectangle(
             let so = j as usize * sstride + rect.x_offset as usize;
             let d_o = j as usize * dstride + rect.x_offset as usize;
             if compare_pixels(
-                &src.argb, so, 1, &dst.argb, d_o, 1, rect.width, max_allowed_diff, is_lossless,
+                &src.argb,
+                so,
+                1,
+                &dst.argb,
+                d_o,
+                1,
+                rect.width,
+                max_allowed_diff,
+                is_lossless,
             ) {
                 rect.height -= 1; // Redundant row.
             } else {
@@ -750,7 +788,11 @@ fn rect_area(rect: &FrameRectangle) -> usize {
 }
 
 /// C: `IsLosslessBlendingPossible`.
-fn is_lossless_blending_possible(src: &WebPPicture, dst: &WebPPicture, rect: &FrameRectangle) -> bool {
+fn is_lossless_blending_possible(
+    src: &WebPPicture,
+    dst: &WebPPicture,
+    rect: &FrameRectangle,
+) -> bool {
     debug_assert!(src.width == dst.width && src.height == dst.height);
     for j in rect.y_offset..rect.y_offset + rect.height {
         for i in rect.x_offset..rect.x_offset + rect.width {
@@ -780,7 +822,9 @@ fn is_lossy_blending_possible(
             let src_pixel = src.argb[j as usize * src.argb_stride as usize + i as usize];
             let dst_pixel = dst.argb[j as usize * dst.argb_stride as usize + i as usize];
             let dst_alpha = dst_pixel >> 24;
-            if dst_alpha != 0xff && !pixels_are_similar(src_pixel, dst_pixel, max_allowed_diff_lossy) {
+            if dst_alpha != 0xff
+                && !pixels_are_similar(src_pixel, dst_pixel, max_allowed_diff_lossy)
+            {
                 return false;
             }
         }
@@ -952,9 +996,13 @@ fn encode_candidate(
     };
     candidate.info.duration = 0; // Set in next call to WebPAnimEncoderAdd().
 
-    let Some(mut sub_frame) =
-        webp_picture_view(canvas, rect.x_offset, rect.y_offset, rect.width, rect.height)
-    else {
+    let Some(mut sub_frame) = webp_picture_view(
+        canvas,
+        rect.x_offset,
+        rect.y_offset,
+        rect.width,
+        rect.height,
+    ) else {
         return EncodingError::InvalidConfiguration;
     };
 
@@ -1100,7 +1148,11 @@ impl WebPAnimEncoder {
 
         self.copy_current_canvas(curr);
         let use_blending_ll = !is_key_frame
-            && is_lossless_blending_possible(canvas_carryover, &self.curr_canvas_copy, &params.rect_ll);
+            && is_lossless_blending_possible(
+                canvas_carryover,
+                &self.curr_canvas_copy,
+                &params.rect_ll,
+            );
         let use_blending_lossy = !is_key_frame
             && is_lossy_blending_possible(
                 canvas_carryover,
@@ -1221,7 +1273,10 @@ impl WebPAnimEncoder {
         let prev_idx = self.frame_idx(position);
         debug_assert!(self.count >= 1);
 
-        let new_duration = self.encoded_frames[prev_idx].sub_frame.duration.wrapping_add(duration);
+        let new_duration = self.encoded_frames[prev_idx]
+            .sub_frame
+            .duration
+            .wrapping_add(duration);
         if new_duration >= MAX_DURATION as i32 {
             // Special case. Separate out previous frame from earlier merged frames to avoid overflow. We add a
             // 1x1 transparent frame for the previous frame, with blending on.
@@ -1232,15 +1287,16 @@ impl WebPAnimEncoder {
                 height: 1,
             };
             const LOSSLESS_1X1_BYTES: [u8; 28] = [
-                0x52, 0x49, 0x46, 0x46, 0x14, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38,
-                0x4c, 0x08, 0x00, 0x00, 0x00, 0x2f, 0x00, 0x00, 0x00, 0x10, 0x88, 0x88, 0x08,
+                0x52, 0x49, 0x46, 0x46, 0x14, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50,
+                0x38, 0x4c, 0x08, 0x00, 0x00, 0x00, 0x2f, 0x00, 0x00, 0x00, 0x10, 0x88, 0x88, 0x08,
             ];
             const LOSSY_1X1_BYTES: [u8; 72] = [
-                0x52, 0x49, 0x46, 0x46, 0x40, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38,
-                0x58, 0x0a, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                0x41, 0x4c, 0x50, 0x48, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x56, 0x50, 0x38, 0x20, 0x18,
-                0x00, 0x00, 0x00, 0x30, 0x01, 0x00, 0x9d, 0x01, 0x2a, 0x01, 0x00, 0x01, 0x00, 0x02, 0x00,
-                0x34, 0x25, 0xa4, 0x00, 0x03, 0x70, 0x00, 0xfe, 0xfb, 0xfd, 0x50, 0x00,
+                0x52, 0x49, 0x46, 0x46, 0x40, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50,
+                0x38, 0x58, 0x0a, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x41, 0x4c, 0x50, 0x48, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x56, 0x50,
+                0x38, 0x20, 0x18, 0x00, 0x00, 0x00, 0x30, 0x01, 0x00, 0x9d, 0x01, 0x2a, 0x01, 0x00,
+                0x01, 0x00, 0x02, 0x00, 0x34, 0x25, 0xa4, 0x00, 0x03, 0x70, 0x00, 0xfe, 0xfb, 0xfd,
+                0x50, 0x00,
             ];
             let lossless_1x1 = WebPData::new(LOSSLESS_1X1_BYTES.to_vec());
             let lossy_1x1 = WebPData::new(LOSSY_1X1_BYTES.to_vec());
@@ -1255,7 +1311,11 @@ impl WebPAnimEncoder {
             curr_enc_frame.sub_frame.blend_method = WebPMuxAnimBlend::BLEND;
             curr_enc_frame.sub_frame.duration = duration;
             if !webp_data_copy(
-                if can_use_lossless { &lossless_1x1 } else { &lossy_1x1 },
+                if can_use_lossless {
+                    &lossless_1x1
+                } else {
+                    &lossy_1x1
+                },
                 &mut curr_enc_frame.sub_frame.bitstream,
             ) {
                 return false;
@@ -1322,7 +1382,11 @@ impl WebPAnimEncoder {
         config_ll.lossless = 1;
         config_lossy.lossless = 0;
         self.last_config = *config;
-        self.last_config_reversed = if config.lossless != 0 { config_lossy } else { config_ll };
+        self.last_config_reversed = if config.lossless != 0 {
+            config_lossy
+        } else {
+            config_ll
+        };
         *frame_skipped = false;
 
         'end: {
@@ -1359,7 +1423,11 @@ impl WebPAnimEncoder {
                         break 'end;
                     }
                 };
-                dispose_frame_rectangle(WebPMuxAnimDispose::BACKGROUND, &self.prev_rect, &mut disposed);
+                dispose_frame_rectangle(
+                    WebPMuxAnimDispose::BACKGROUND,
+                    &self.prev_rect,
+                    &mut disposed,
+                );
 
                 if !get_sub_rects(
                     &disposed,
@@ -1380,7 +1448,8 @@ impl WebPAnimEncoder {
                     dispose_bg_params.should_try = true;
                     dispose_none_params.should_try = true;
                 } else if (is_lossless
-                    && rect_area(&dispose_bg_params.rect_ll) < rect_area(&dispose_none_params.rect_ll))
+                    && rect_area(&dispose_bg_params.rect_ll)
+                        < rect_area(&dispose_none_params.rect_ll))
                     || (!is_lossless
                         && rect_area(&dispose_bg_params.rect_lossy)
                             < rect_area(&dispose_none_params.rect_lossy))
@@ -1600,13 +1669,20 @@ impl WebPAnimEncoder {
                     // encoding a next frame's candidate.
                     let prev_dispose_method = self.get_previous_dispose_method();
                     debug_assert!(
-                        prev_dispose_method == WebPMuxAnimDispose::NONE || !self.prev_candidate_undecided
+                        prev_dispose_method == WebPMuxAnimDispose::NONE
+                            || !self.prev_candidate_undecided
                     );
-                    dispose_frame_rectangle(prev_dispose_method, &self.prev_rect, &mut self.canvas_carryover);
+                    dispose_frame_rectangle(
+                        prev_dispose_method,
+                        &self.prev_rect,
+                        &mut self.canvas_carryover,
+                    );
 
                     // The pixels outside the current frame rectangle are not carried over. Focus on the
                     // current frame rectangle (views of 'curr' and 'canvas_carryover' in C).
-                    if !view_is_valid(curr, &curr_rect) || !view_is_valid(&self.canvas_carryover, &curr_rect) {
+                    if !view_is_valid(curr, &curr_rect)
+                        || !view_is_valid(&self.canvas_carryover, &curr_rect)
+                    {
                         error_code = EncodingError::InvalidConfiguration;
                         break 'end;
                     }
@@ -1634,7 +1710,8 @@ impl WebPAnimEncoder {
                         for y in 0..rh {
                             let s = (ry + y) * curr_stride + rx;
                             let d = (ry + y) * carry_stride + rx;
-                            self.canvas_carryover.argb[d..d + rw].copy_from_slice(&curr.argb[s..s + rw]);
+                            self.canvas_carryover.argb[d..d + rw]
+                                .copy_from_slice(&curr.argb[s..s + rw]);
                         }
                     }
                 }
@@ -1692,7 +1769,11 @@ impl WebPAnimEncoder {
         while self.flush_count > 0 {
             let idx = self.frame_idx(0);
             let curr = &self.encoded_frames[idx];
-            let info = if curr.is_key_frame { &curr.key_frame } else { &curr.sub_frame };
+            let info = if curr.is_key_frame {
+                &curr.key_frame
+            } else {
+                &curr.sub_frame
+            };
             let err = webp_mux_push_frame(&mut self.mux, info, true);
             if err != WebPMuxError::Ok {
                 self.mark_error2("ERROR adding frame. WebPMuxError", err as i32);
@@ -1900,14 +1981,19 @@ impl WebPAnimEncoder {
             for x in 0..w {
                 let o = y * stride + x * 4;
                 let px = u32::from_le_bytes([buf[o], buf[o + 1], buf[o + 2], buf[o + 3]]);
-                canvas.argb[(rect.y_offset as usize + y) * cstride + rect.x_offset as usize + x] = px;
+                canvas.argb[(rect.y_offset as usize + y) * cstride + rect.x_offset as usize + x] =
+                    px;
             }
         }
         true
     }
 
     /// C: `FrameToFullCanvas`.
-    fn frame_to_full_canvas(&mut self, frame: &WebPMuxFrameInfo, full_image: &mut WebPData) -> bool {
+    fn frame_to_full_canvas(
+        &mut self,
+        frame: &WebPMuxFrameInfo,
+        full_image: &mut WebPData,
+    ) -> bool {
         let last_config = self.last_config;
         let last_config_reversed = self.last_config_reversed;
         let allow_mixed = self.options.allow_mixed != 0;
@@ -1995,7 +2081,8 @@ impl WebPAnimEncoder {
 
         if !self.got_null_frame && self.in_frame_count > 1 && self.count > 0 {
             // Set duration of the last frame to be avg of durations of previous frames.
-            let delta_time = (self.prev_timestamp as u32).wrapping_sub(self.first_timestamp as u32) as f64;
+            let delta_time =
+                (self.prev_timestamp as u32).wrapping_sub(self.first_timestamp as u32) as f64;
             let average_duration = (delta_time / ((self.in_frame_count - 1) as f64)) as i32;
             if !self.increase_previous_duration(average_duration) {
                 self.mark_error("ERROR assembling: Out of memory");
@@ -2011,7 +2098,8 @@ impl WebPAnimEncoder {
 
         // Set definitive canvas size.
         let err = (|| {
-            let err = webp_mux_set_canvas_size(&mut self.mux, self.canvas_width, self.canvas_height);
+            let err =
+                webp_mux_set_canvas_size(&mut self.mux, self.canvas_width, self.canvas_height);
             if err != WebPMuxError::Ok {
                 return err;
             }
@@ -2043,7 +2131,12 @@ impl WebPAnimEncoder {
     }
 
     /// C: `WebPAnimEncoderSetChunk`.
-    pub fn set_chunk(&mut self, fourcc: &[u8; 4], chunk_data: &WebPData, copy_data: bool) -> WebPMuxError {
+    pub fn set_chunk(
+        &mut self,
+        fourcc: &[u8; 4],
+        chunk_data: &WebPData,
+        copy_data: bool,
+    ) -> WebPMuxError {
         webp_mux_set_chunk(&mut self.mux, fourcc, chunk_data, copy_data)
     }
 
@@ -2060,7 +2153,8 @@ impl WebPAnimEncoder {
 
 /// C: `KeyFramePenalty`: the penalty incurred if we encode given frame as a keyframe instead of a subframe.
 fn key_frame_penalty(encoded_frame: &EncodedFrame) -> i64 {
-    encoded_frame.key_frame.bitstream.size() as i64 - encoded_frame.sub_frame.bitstream.size() as i64
+    encoded_frame.key_frame.bitstream.size() as i64
+        - encoded_frame.sub_frame.bitstream.size() as i64
 }
 
 /// C: `CopyIdenticalPixels`: copies the pixels that are identical in `a` and `b` to `dst`.
@@ -2096,7 +2190,10 @@ pub fn webp_anim_encoder_add(
 }
 
 /// C: `WebPAnimEncoderAssemble`.
-pub fn webp_anim_encoder_assemble(enc: Option<&mut WebPAnimEncoder>, webp_data: Option<&mut WebPData>) -> bool {
+pub fn webp_anim_encoder_assemble(
+    enc: Option<&mut WebPAnimEncoder>,
+    webp_data: Option<&mut WebPData>,
+) -> bool {
     let Some(enc) = enc else {
         return false;
     };

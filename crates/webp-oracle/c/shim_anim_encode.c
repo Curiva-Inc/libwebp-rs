@@ -172,3 +172,22 @@ int shim_anim_encode_run(const int32_t* sc, size_t nwords, const uint8_t* blob, 
   *out_len = s.out_len;
   return s.overflow ? -2 : 0;
 }
+
+// WebPAnimEncoderRefineRect (src/mux/animi.h) on two RGBA pictures imported as ARGB. rect = {x, y, w, h}
+// in/out. Returns the function's return value (0/1), or -1 if an import failed.
+#include "src/mux/animi.h"
+int shim_anim_refine_rect(const uint8_t* prev_rgba, const uint8_t* curr_rgba, int w, int h, int is_lossless,
+                          float quality, int32_t* rect) {
+  WebPPicture a, b;
+  int ret;
+  WebPPictureInit(&a); WebPPictureInit(&b);
+  a.width = b.width = w; a.height = b.height = h;
+  a.use_argb = b.use_argb = 1;
+  if (!WebPPictureImportRGBA(&a, prev_rgba, w * 4) || !WebPPictureImportRGBA(&b, curr_rgba, w * 4)) {
+    WebPPictureFree(&a); WebPPictureFree(&b);
+    return -1;
+  }
+  ret = WebPAnimEncoderRefineRect(&a, &b, is_lossless, quality, &rect[0], &rect[1], &rect[2], &rect[3]);
+  WebPPictureFree(&a); WebPPictureFree(&b);
+  return ret;
+}
