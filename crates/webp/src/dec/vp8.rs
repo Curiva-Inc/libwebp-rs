@@ -114,15 +114,15 @@ fn parse_segment_header(
         if br.get_value(1) != 0 {
             // update data
             hdr.absolute_delta = br.get_value(1) as i32;
-            for s in 0..NUM_MB_SEGMENTS {
-                hdr.quantizer[s] = if br.get_value(1) != 0 {
+            for q in hdr.quantizer.iter_mut() {
+                *q = if br.get_value(1) != 0 {
                     br.get_signed_value(7) as i8
                 } else {
                     0
                 };
             }
-            for s in 0..NUM_MB_SEGMENTS {
-                hdr.filter_strength[s] = if br.get_value(1) != 0 {
+            for f in hdr.filter_strength.iter_mut() {
+                *f = if br.get_value(1) != 0 {
                     br.get_signed_value(6) as i8
                 } else {
                     0
@@ -130,8 +130,8 @@ fn parse_segment_header(
             }
         }
         if hdr.update_map != 0 {
-            for s in 0..MB_FEATURE_TREE_PROBS {
-                proba.segments[s] = if br.get_value(1) != 0 {
+            for s in proba.segments.iter_mut() {
+                *s = if br.get_value(1) != 0 {
                     br.get_value(8) as u8
                 } else {
                     255
@@ -160,14 +160,14 @@ fn parse_partitions<'a>(dec: &mut VP8Decoder<'a>, buf: &'a [u8]) -> VP8StatusCod
     }
     let mut part_start = last_part * 3;
     size_left -= last_part * 3;
-    for p in 0..last_part {
+    for part in dec.parts.iter_mut().take(last_part) {
         let mut psize =
             buf[sz] as usize | ((buf[sz + 1] as usize) << 8) | ((buf[sz + 2] as usize) << 16);
         if psize > size_left {
             psize = size_left;
         }
         let (r, ok) = VP8BitReader::init(&buf[part_start..part_start + psize]);
-        dec.parts[p] = r;
+        *part = r;
         if !ok {
             return VP8StatusCode::BitstreamError;
         }
@@ -199,14 +199,14 @@ fn parse_filter_header(br: &mut VP8BitReader, dec: &mut VP8Decoder) -> bool {
     hdr.use_lf_delta = br.get_value(1) as i32;
     if hdr.use_lf_delta != 0 && br.get_value(1) != 0 {
         // update lf-delta?
-        for i in 0..NUM_REF_LF_DELTAS {
+        for d in hdr.ref_lf_delta.iter_mut() {
             if br.get_value(1) != 0 {
-                hdr.ref_lf_delta[i] = br.get_signed_value(6);
+                *d = br.get_signed_value(6);
             }
         }
-        for i in 0..NUM_MODE_LF_DELTAS {
+        for d in hdr.mode_lf_delta.iter_mut() {
             if br.get_value(1) != 0 {
-                hdr.mode_lf_delta[i] = br.get_signed_value(6);
+                *d = br.get_signed_value(6);
             }
         }
     }
@@ -395,7 +395,7 @@ fn get_large_value(br: &mut VP8BitReader, p: &VP8ProbaArray) -> i32 {
         let cat = (2 * bit1 + bit0) as usize;
         let mut t = 0;
         for &tab in K_CAT3456[cat] {
-            t += t + br.get_bit(tab as i32);
+            t = 2 * t + br.get_bit(tab as i32);
         }
         v = t + 3 + (8 << cat);
     }

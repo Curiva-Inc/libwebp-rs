@@ -56,19 +56,18 @@ pub fn vp8_parse_quant(dec: &mut VP8Decoder) {
 
     let hdr = dec.segment_hdr;
     for i in 0..NUM_MB_SEGMENTS {
-        let q;
-        if hdr.use_segment != 0 {
+        let q = if hdr.use_segment != 0 {
             let mut qq = hdr.quantizer[i] as i32;
             if hdr.absolute_delta == 0 {
                 qq += base_q0;
             }
-            q = qq;
+            qq
         } else if i > 0 {
             dec.dqm[i] = dec.dqm[0];
             continue;
         } else {
-            q = base_q0;
-        }
+            base_q0
+        };
         let m = &mut dec.dqm[i];
         m.y1_mat[0] = K_DC_TABLE[clip(q + dqy1_dc, 127) as usize] as i32;
         m.y1_mat[1] = K_AC_TABLE[clip(q, 127) as usize] as i32;

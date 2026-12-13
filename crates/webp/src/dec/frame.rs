@@ -306,8 +306,7 @@ fn precompute_filter_strengths(dec: &mut VP8Decoder) {
             } else {
                 base_level = hdr.level;
             }
-            for i4x4 in 0..=1usize {
-                let info = &mut dec.fstrengths[s][i4x4];
+            for (i4x4, info) in dec.fstrengths[s].iter_mut().enumerate() {
                 let mut level = base_level;
                 if hdr.use_lf_delta != 0 {
                     level += hdr.ref_lf_delta[0];
@@ -381,8 +380,7 @@ pub fn vp8_init_dithering(options: Option<&VP8DitheringOptions>, dec: &mut VP8De
         };
         if f > 0 {
             let mut all_amp = 0;
-            for s in 0..NUM_MB_SEGMENTS {
-                let dqm = &mut dec.dqm[s];
+            for dqm in dec.dqm.iter_mut() {
                 if dqm.uv_quant < DITHER_AMP_TAB_SIZE {
                     let idx = if dqm.uv_quant < 0 { 0 } else { dqm.uv_quant } as usize;
                     dqm.dither = (f * K_QUANT_TO_DITHER_AMP[idx] as i32) >> 3;

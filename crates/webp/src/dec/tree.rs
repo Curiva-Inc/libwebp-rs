@@ -525,8 +525,8 @@ fn parse_intra_mode(br: &mut VP8BitReader, dec: &mut VP8Decoder, mb_x: usize) {
         left.fill(ymode);
     } else {
         let mut mo = 0usize;
-        for y in 0..4 {
-            let mut ymode = left[y];
+        for left_y in left.iter_mut() {
+            let mut ymode = *left_y;
             for x in 0..4 {
                 let prob = &K_BMODES_PROBA[top[x] as usize][ymode as usize];
                 // Hardcoded tree parsing
@@ -557,7 +557,7 @@ fn parse_intra_mode(br: &mut VP8BitReader, dec: &mut VP8Decoder, mb_x: usize) {
             }
             block.imodes[mo..mo + 4].copy_from_slice(top);
             mo += 4;
-            left[y] = ymode;
+            *left_y = ymode;
         }
     }
     // Hardcoded UVMode decision tree
