@@ -22,3 +22,5 @@ pub mod token;
 pub mod tree;
 pub mod vp8l;
 pub mod webp;
+pub mod vp8i;
+pub mod vp8li;
