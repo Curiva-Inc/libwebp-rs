@@ -6,7 +6,10 @@
 //! DEVIATION: `WebPDecode*Into` take `&mut [u8]` (the bytes are decoded into an internal buffer and copied
 //! out on success); the `WebPDecode*` allocating variants return owned `Vec`s.
 use crate::dec::buffer::*;
-use crate::dec::io::{VP8Io, VP8InitIo, WebPDecParams};
+use crate::dec::frame::{vp8_init_dithering, VP8DitheringOptions};
+use crate::dec::io::{VP8InitIo, VP8Io, VP8IoHooks, WebPDecParams};
+use crate::dec::vp8::{vp8_decode, vp8_get_headers};
+use crate::dec::vp8i::VP8Decoder;
 use crate::types::*;
 use crate::utils::misc::{get_le24, get_le32};
 use crate::utils::rescaler::webp_rescaler_get_scaled_dimensions;
@@ -486,7 +489,7 @@ pub fn webp_io_init_from_options(options: Option<&WebPDecoderOptions>, io: &mut 
 // ---- "Into" decoding variants ----
 
 // C: src/dec/webp_dec.c:DecodeInto
-fn decode_into(data: &[u8], params: &mut WebPDecParams) -> VP8StatusCode {
+fn decode_into<'a>(data: &'a [u8], params: &mut WebPDecParams) -> VP8StatusCode {
     let mut headers = WebPHeaderStructure::new(data);
     headers.have_all_data = true;
     let status = webp_parse_headers(&mut headers); // Process Pre-VP8 chunks.
@@ -517,8 +520,40 @@ fn decode_into(data: &[u8], params: &mut WebPDecParams) -> VP8StatusCode {
     status
 }
 
-fn decode_lossy(_headers: &WebPHeaderStructure, _io: &mut VP8Io, _params: &mut WebPDecParams) -> VP8StatusCode {
-    VP8StatusCode::UnsupportedFeature // TODO: wired once port/dec-vp8 lands (vp8_get_headers / vp8_decode)
+fn decode_lossy<'a>(
+    headers: &WebPHeaderStructure<'a>,
+    io: &mut VP8Io<'a>,
+    params: &mut WebPDecParams,
+) -> VP8StatusCode {
+    let mut dec = VP8Decoder::new();
+    dec.alpha_data = headers.alpha_data;
+
+    // Decode bitstream header, update io.width/io.height.
+    let status;
+    if !vp8_get_headers(&mut dec, io) {
+        status = dec.status; // An error occurred. Grab error status.
+    } else {
+        // Allocate/check output buffers.
+        let mut st = webp_allocate_dec_buffer(io.width, io.height, params.options, params.output);
+        if st == VP8StatusCode::Ok {
+            // dec.mt_method = VP8GetThreadMethod(..) is 0: threads are not ported.
+            let dopts = params.options.map(|o| VP8DitheringOptions {
+                dithering_strength: o.dithering_strength,
+                alpha_dithering_strength: o.alpha_dithering_strength,
+            });
+            vp8_init_dithering(dopts.as_ref(), &mut dec);
+            // The hooks are `params` itself (WebPInitCustomIo).
+            let ok = {
+                let hooks: &mut dyn VP8IoHooks = params;
+                vp8_decode(&mut dec, io, hooks)
+            };
+            if !ok {
+                st = if params.status != VP8StatusCode::Ok { params.status } else { dec.status };
+            }
+        }
+        status = st;
+    }
+    status
 }
 
 fn decode_lossless(_io: &mut VP8Io, _params: &mut WebPDecParams) -> VP8StatusCode {
