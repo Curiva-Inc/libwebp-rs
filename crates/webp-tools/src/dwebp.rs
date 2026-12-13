@@ -89,22 +89,23 @@ fn allocate_external_buffer(config: &mut WebPDecoderConfig, format: F, use_exter
         let uv_stride = ((w + 1) / 2 + 13) as usize;
         let hh = h.max(0) as usize;
         let y_size = stride * hh;
-        let uv_size = uv_stride * ((hh + 1) / 2);
-        let mut yuva = WebPYUVABuffer::default();
-        yuva.y = vec![0u8; y_size];
-        yuva.y_stride = stride as i32;
-        yuva.y_size = y_size;
-        if has_alpha {
-            yuva.a = vec![0u8; y_size];
-            yuva.a_stride = stride as i32;
-            yuva.a_size = y_size;
-        }
-        yuva.u = vec![0u8; uv_size];
-        yuva.u_stride = uv_stride as i32;
-        yuva.u_size = uv_size;
-        yuva.v = vec![0u8; uv_size];
-        yuva.v_stride = uv_stride as i32;
-        yuva.v_size = uv_size;
+        let uv_size = uv_stride * hh.div_ceil(2);
+        let a_plane = if has_alpha { vec![0u8; y_size] } else { Vec::new() };
+        let yuva = WebPYUVABuffer {
+            y: vec![0u8; y_size],
+            y_stride: stride as i32,
+            y_size,
+            a: a_plane,
+            a_stride: if has_alpha { stride as i32 } else { 0 },
+            a_size: if has_alpha { y_size } else { 0 },
+            u: vec![0u8; uv_size],
+            u_stride: uv_stride as i32,
+            u_size: uv_size,
+            v: vec![0u8; uv_size],
+            v_stride: uv_stride as i32,
+            v_size: uv_size,
+            ..Default::default()
+        };
         output.yuva = yuva;
     }
     output.is_external_memory = use_external_memory;

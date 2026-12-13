@@ -376,7 +376,7 @@ fn parse_bgcolor_args(args: &str) -> Option<u32> {
     let mut v = [0u32; 4];
     for (i, slot) in v.iter_mut().enumerate() {
         if i > 0 {
-            if pos >= b.len() || b[pos] != b',' as u8 {
+            if pos >= b.len() || b[pos] != b',' {
                 return None;
             }
             pos += 1;
@@ -664,11 +664,9 @@ fn validate_config(ctx: &mut Ctx, config: &Config) -> bool {
         err!(ctx, "ERROR: No feature specified.\n");
         return false;
     }
-    if config.input.is_none() {
-        if config.action_type != Action::Set || config.type_ != Feature::Anmf {
-            err!(ctx, "ERROR: No input file specified.\n");
-            return false;
-        }
+    if config.input.is_none() && (config.action_type != Action::Set || config.type_ != Feature::Anmf) {
+        err!(ctx, "ERROR: No input file specified.\n");
+        return false;
     }
     if config.output.is_none() && config.action_type != Action::Info {
         err!(ctx, "ERROR: No output file specified.\n");
@@ -744,14 +742,14 @@ fn process(ctx: &mut Ctx, config: &Config) -> bool {
         Action::Get => {
             let Some(m) = create_mux(ctx, input) else { return false };
             match config.type_ {
-                Feature::Anmf => return get_frame(ctx, &m, config),
+                Feature::Anmf => get_frame(ctx, &m, config),
                 Feature::Iccp | Feature::Exif | Feature::Xmp => {
                     let mut chunk = WebPData::default();
                     let e = webp_mux_get_chunk(&m, fourcc_of(config.type_), &mut chunk);
                     if e != WebPMuxError::Ok {
                         fail!("ERROR ({}): Could not get the {}.\n", error_string(e), description_of(config.type_));
                     }
-                    return write_data(ctx, output, &chunk);
+                    write_data(ctx, output, &chunk)
                 }
                 _ => fail!("ERROR: Invalid feature for action 'get'.\n"),
             }
@@ -763,8 +761,7 @@ fn process(ctx: &mut Ctx, config: &Config) -> bool {
                     let Some(mut m) = webp_mux_new() else {
                         fail!("ERROR ({}): Could not allocate a mux object.\n", error_string(WebPMuxError::MemoryError));
                     };
-                    for i in 0..config.arg_count as usize {
-                        let a = &config.args[i];
+                    for (i, a) in config.args.iter().enumerate().take(config.arg_count as usize) {
                         match a.subtype {
                             SubType::Bgcolor => {
                                 let Some(bg) = parse_bgcolor_args(a.params.as_deref().unwrap_or("")) else {
@@ -870,9 +867,9 @@ fn process(ctx: &mut Ctx, config: &Config) -> bool {
             }
             let Some(mut new_mux) = duplicate_mux_header(ctx, &m) else { return true };
             let mut durations = vec![-1i32; num_frames as usize];
-            for i in 0..config.arg_count as usize {
+            for arg in config.args.iter().take(config.arg_count as usize) {
                 let mut args = [0i32; 3];
-                let nb_args = get_ints(ctx, config.args[i].params.as_deref().unwrap_or(""), 10, 3, &mut args);
+                let nb_args = get_ints(ctx, arg.params.as_deref().unwrap_or(""), 10, 3, &mut args);
                 if nb_args < 1 {
                     return false;
                 }

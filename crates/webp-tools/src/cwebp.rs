@@ -108,15 +108,15 @@ fn print_byte_count(ctx: &mut Ctx, bytes: &[i32; 4], total_size: i32, totals: Op
 
 fn print_percents(ctx: &mut Ctx, counts: &[i32; 4]) {
     let total = counts[0] + counts[1] + counts[2] + counts[3];
-    for s in 0..4 {
-        err!(ctx, "|     {:3}%", (100. * counts[s] as f64 / total as f64 + 0.5) as i32);
+    for c in counts {
+        err!(ctx, "|     {:3}%", (100. * *c as f64 / total as f64 + 0.5) as i32);
     }
     err!(ctx, "| {:7}\n", total);
 }
 
 fn print_values(ctx: &mut Ctx, values: &[i32; 4]) {
-    for s in 0..4 {
-        err!(ctx, "| {:7} ", values[s]);
+    for v in values {
+        err!(ctx, "| {:7} ", v);
     }
     err!(ctx, "|\n");
 }
