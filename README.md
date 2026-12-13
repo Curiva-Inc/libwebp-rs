@@ -12,6 +12,7 @@ claim below is "N cases matched", never "identical".
 | Area | State | Checked against the C by |
 |---|---|---|
 | Utilities, DSP (scalar paths) | done | per-function tests against the C internals |
+| Threading (`WebPWorker`, `use_threads`, `thread_level`) | done; the `io->put` hook runs on the calling thread | pixels / bytes vs the C built with pthreads, and vs single-threaded output |
 | Decoder: lossy, lossy+alpha, lossless | done | pixels, status, size for all colourspaces and many option sets |
 | Incremental decoder (`idec`) | done | per-chunk status, `last_y`, bytes, under many feed patterns, truncation, mutation |
 | Animated decode (`anim_decode`), demux | done | frames compared |
@@ -24,8 +25,7 @@ claim below is "N cases matched", never "identical".
 
 ## Known gaps (honest list)
 
-- **Not ported:** SIMD code paths (only the scalar C is ported), multithreading (options are accepted and
-  ignored), `anim_dump`, `anim_diff`, `gif2webp`, `vwebp`, WIC (Windows-only) image I/O.
+- **Not ported:** SIMD code paths (only the scalar C is ported), WIC (Windows-only) image I/O.
 - **JPEG input is not bit-exact with libjpeg:** the `jpeg-decoder` crate differs from libjpeg's IDCT and
   upsampling; 4.45% of pixels differ by at most 3 per channel on our test set. `cwebp` fed JPEG may therefore
   produce different WebP bytes than the C tool.

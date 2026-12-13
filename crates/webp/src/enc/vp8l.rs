@@ -2,10 +2,11 @@
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 //! Main entry of the lossless (VP8L) encoder.
 //!
-//! DEVIATIONS (see also vp8li.rs): the `(pic, percent)` pair is an [`EncProgress`]; the stream is encoded on
-//! the calling thread only (`thread_level` is ignored: the best-of selection of the main/side split is the same
-//! as the sequential first-strict-minimum); `WebPPicture::error_code` is only written back when the call
-//! returns.
+//! DEVIATIONS (see also vp8li.rs): the `(pic, percent)` pair is an [`EncProgress`];
+//! `WebPPicture::error_code` is only written back when the call returns. With `thread_level > 0` the side
+//! thread's [`vp8l_encode_stream`] job owns copies of everything it reads (config, the ARGB plane of the "side
+//! picture" and a side encoder it builds itself) and returns its bit writer, stats and error code through a
+//! mutex-protected slot, exactly the data the C hands back through `params_side` / `picture_side`.
 #![allow(clippy::needless_range_loop)]
 #![allow(clippy::too_many_arguments)]
 
@@ -40,6 +41,8 @@ use crate::types::{
     VP8L_MAGIC_BYTE, VP8L_SIGNATURE_SIZE, VP8L_VERSION, VP8L_VERSION_BITS,
 };
 use crate::utils::bit_writer::VP8LBitWriter;
+use crate::utils::thread::{webp_get_worker_interface, WebPWorker};
+use std::sync::{Arc, Mutex};
 use crate::utils::huffman_encode::{
     vp8l_create_compressed_huffman_tree, vp8l_create_huffman_tree, HuffmanTree, HuffmanTreeCode,
     HuffmanTreeToken,
@@ -2120,6 +2123,94 @@ fn encode_stream_hook(
     prog.is_ok()
 }
 
+/// Everything the side thread of [`vp8l_encode_stream`] reads (all owned, the job is `'static`).
+struct SideJob {
+    config: WebPConfig,
+    width: i32,
+    height: i32,
+    argb: Vec<u32>,
+    argb_stride: i32,
+    histo_bits: i32,
+    predictor_transform_bits: i32,
+    cross_color_transform_bits: i32,
+    palette_size: i32,
+    palette: [u32; MAX_PALETTE_SIZE],
+    palette_sorted: [u32; MAX_PALETTE_SIZE],
+    crunch_configs: [CrunchConfig; CRUNCH_CONFIGS_MAX],
+    num_crunch_configs: usize,
+    red_and_blue_transformed_always_zero: bool,
+    stats: Option<WebPAuxStats>,
+    bw: VP8LBitWriter,
+}
+
+/// What the side thread hands back (C: `bw_side`, `stats_side`, `picture_side.error_code`).
+struct SideStream {
+    bw: VP8LBitWriter,
+    stats: Option<WebPAuxStats>,
+    error_code: i32,
+}
+
+impl Default for SideStream {
+    fn default() -> Self {
+        SideStream {
+            bw: VP8LBitWriter::init(0).0,
+            stats: None,
+            error_code: 0,
+        }
+    }
+}
+
+/// C: `EncodeStreamHook` run on the side thread with `params_side` (the side picture is a copy of the main one).
+fn run_side_job(slot: &Mutex<SideStream>, job: &SideJob) -> bool {
+    let mut bw = VP8LBitWriter {
+        bits: job.bw.bits,
+        used: job.bw.used,
+        buf: job.bw.buf.clone(),
+        cur: job.bw.cur,
+        error: job.bw.error,
+    };
+    let side_pic = WebPPicture {
+        use_argb: 1,
+        width: job.width,
+        height: job.height,
+        argb: job.argb.clone(),
+        argb_stride: job.argb_stride,
+        progress_hook: None, // Progress hook is not thread-safe.
+        ..Default::default()
+    };
+    let mut prog = EncProgress::default();
+    let mut stats = job.stats;
+    let mut enc_side = vp8l_encoder_new(&job.config, &side_pic);
+    let ok = if !encoder_init(&mut enc_side) {
+        prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+        false
+    } else {
+        // Copy the values that were computed for the main encoder.
+        enc_side.histo_bits = job.histo_bits;
+        enc_side.predictor_transform_bits = job.predictor_transform_bits;
+        enc_side.cross_color_transform_bits = job.cross_color_transform_bits;
+        enc_side.palette_size = job.palette_size;
+        enc_side.palette = job.palette;
+        enc_side.palette_sorted = job.palette_sorted;
+        encode_stream_hook(
+            &job.config,
+            &side_pic,
+            &mut bw,
+            &mut enc_side,
+            &job.crunch_configs,
+            job.num_crunch_configs,
+            job.red_and_blue_transformed_always_zero,
+            &mut stats,
+            &mut prog,
+        )
+    };
+    let mut s = slot.lock().unwrap_or_else(|e| e.into_inner());
+    s.bw = bw;
+    s.stats = stats;
+    s.error_code = prog.error_code;
+    ok
+}
+
 /// C: vp8l_enc.c:1732 `VP8LEncodeStream`: encodes the main image stream using the supplied bit writer.
 /// Returns false in case of error (stored in `picture.error_code`).
 pub fn vp8l_encode_stream(
@@ -2143,19 +2234,104 @@ pub fn vp8l_encode_stream(
                     break 'body;
                 }
             };
-            // DEVIATION: threads are not ported: every config is run by the main encoder in order.
-            let ok_main = encode_stream_hook(
-                config,
-                pic,
-                bw_main,
-                &mut enc_main,
-                &crunch_configs,
-                num_crunch_configs_main,
-                red_and_blue_transformed_always_zero,
-                &mut stats,
-                &mut prog,
-            );
-            let _ = ok_main;
+            // Split the configs between the main and side threads (if any).
+            let mut num_crunch_configs_main = num_crunch_configs_main;
+            let mut num_crunch_configs_side = 0;
+            let mut side_configs = [CrunchConfig::default(); CRUNCH_CONFIGS_MAX];
+            if config.thread_level > 0 {
+                num_crunch_configs_side = num_crunch_configs_main / 2;
+                for idx in 0..num_crunch_configs_side {
+                    side_configs[idx] =
+                        crunch_configs[num_crunch_configs_main - num_crunch_configs_side + idx];
+                }
+            }
+            num_crunch_configs_main -= num_crunch_configs_side;
+
+            let wi = webp_get_worker_interface();
+            let mut worker_side = WebPWorker::new();
+            let side_slot = Arc::new(Mutex::new(SideStream::default()));
+            let mut side_ok = true;
+            'launch: {
+                if num_crunch_configs_side != 0 {
+                    // Create the side parameters: a side picture (the error_code is not thread-safe), a side
+                    // bit writer (a clone of the main one) and, in the job, a side encoder.
+                    let (mut bw_side, ok) = VP8LBitWriter::init(0);
+                    if !ok || !bw_main.clone_into_writer(&mut bw_side) {
+                        prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+                        side_ok = false;
+                        break 'launch;
+                    }
+                    let side = SideJob {
+                        config: *config,
+                        width: pic.width,
+                        height: pic.height,
+                        argb: pic.argb.clone(),
+                        argb_stride: pic.argb_stride,
+                        histo_bits: enc_main.histo_bits,
+                        predictor_transform_bits: enc_main.predictor_transform_bits,
+                        cross_color_transform_bits: enc_main.cross_color_transform_bits,
+                        palette_size: enc_main.palette_size,
+                        palette: enc_main.palette,
+                        palette_sorted: enc_main.palette_sorted,
+                        crunch_configs: side_configs,
+                        num_crunch_configs: num_crunch_configs_side,
+                        red_and_blue_transformed_always_zero,
+                        // C: `memcpy(&stats_side, picture->stats)` at launch time
+                        stats,
+                        bw: bw_side,
+                    };
+                    wi.init(&mut worker_side);
+                    let slot = Arc::clone(&side_slot);
+                    worker_side.hook = Some(Box::new(move || run_side_job(&slot, &side)));
+                    // Start the second thread if needed.
+                    if !wi.reset(&mut worker_side) {
+                        prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+                        side_ok = false;
+                        break 'launch;
+                    }
+                    wi.launch(&mut worker_side);
+                }
+            }
+            if side_ok {
+                // Execute the main thread (same call as the C worker_main hook).
+                let main_pic = pic;
+                let enc_ref = &mut enc_main;
+                let stats_ref = &mut stats;
+                let prog_ref = &mut prog;
+                let crunch_ref = &crunch_configs;
+                let bw_ref: &mut VP8LBitWriter = bw_main;
+                // `Execute` runs the hook on this thread: a scoped closure over local borrows cannot be a
+                // `'static` worker hook, so the main job is called directly (identical to Execute + Sync).
+                let ok_main = encode_stream_hook(
+                    config,
+                    main_pic,
+                    bw_ref,
+                    enc_ref,
+                    crunch_ref,
+                    num_crunch_configs_main,
+                    red_and_blue_transformed_always_zero,
+                    stats_ref,
+                    prog_ref,
+                );
+                if num_crunch_configs_side != 0 {
+                    // Wait for the second thread.
+                    let ok_side = wi.sync(&mut worker_side);
+                    wi.end(&mut worker_side);
+                    let mut side = side_slot.lock().unwrap_or_else(|e| e.into_inner());
+                    if !ok_main || !ok_side {
+                        if prog.error_code == 0 {
+                            prog.set_error(side.error_code);
+                        }
+                    } else if side.bw.num_bytes() < bw_main.num_bytes() {
+                        VP8LBitWriter::swap(bw_main, &mut side.bw);
+                        if stats.is_some() {
+                            stats = side.stats;
+                        }
+                    }
+                }
+            } else {
+                wi.end(&mut worker_side);
+            }
         }
     }
     picture.stats = stats;

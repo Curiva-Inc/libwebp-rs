@@ -6,7 +6,7 @@
 //! DEVIATION: `WebPDecode*Into` take `&mut [u8]` (the bytes are decoded into an internal buffer and copied
 //! out on success); the `WebPDecode*` allocating variants return owned `Vec`s.
 use crate::dec::buffer::*;
-use crate::dec::frame::{vp8_init_dithering, VP8DitheringOptions};
+use crate::dec::frame::{vp8_get_thread_method, vp8_init_dithering, VP8DitheringOptions};
 use crate::dec::io::{VP8InitIo, VP8Io, VP8IoHooks, WebPDecParams};
 use crate::dec::vp8::{vp8_decode, vp8_get_headers, vp8_get_info};
 use crate::dec::vp8i::VP8Decoder;
@@ -529,7 +529,12 @@ fn decode_lossy<'a>(
         // Allocate/check output buffers.
         let mut st = webp_allocate_dec_buffer(io.width, io.height, params.options, params.output);
         if st == VP8StatusCode::Ok {
-            // dec.mt_method = VP8GetThreadMethod(..) is 0: threads are not ported.
+            // This change must be done before calling VP8Decode()
+            dec.mt_method = vp8_get_thread_method(
+                params.options.is_some_and(|o| o.use_threads != 0),
+                io.width,
+                io.height,
+            );
             let dopts = params.options.map(|o| VP8DitheringOptions {
                 dithering_strength: o.dithering_strength,
                 alpha_dithering_strength: o.alpha_dithering_strength,

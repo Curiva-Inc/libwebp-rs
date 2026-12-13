@@ -476,7 +476,10 @@ pub struct VP8Encoder<'a> {
     /// non-empty if transparency is present (C: non-NULL `alpha_data`)
     pub alpha_data: Vec<u8>,
     pub alpha_data_size: u32,
-    // C: `WebPWorker alpha_worker` is not ported (threads are not ported, see PORTING.md).
+    /// C: `WebPWorker alpha_worker`
+    pub alpha_worker: crate::utils::thread::WebPWorker,
+    /// the worker's output (see enc/alpha.rs)
+    pub alpha_result: Option<std::sync::Arc<std::sync::Mutex<super::alpha::AlphaJobResult>>>,
     /// quantization info (one set of DC/AC dequant factor per segment)
     pub dqm: [VP8SegmentInfo; NUM_MB_SEGMENTS],
     /// nominal quantizer value. Only used for relative coding of segments' quant.

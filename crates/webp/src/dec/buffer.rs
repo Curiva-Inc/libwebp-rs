@@ -79,7 +79,7 @@ pub struct WebPBitstreamFeatures {
     pub format: i32,
 }
 
-/// `WebPDecoderOptions` (all `int` as in C; `use_threads` accepted and ignored).
+/// `WebPDecoderOptions` (all `int` as in C; `use_threads` selects the multi-threaded lossy decode, see dec/frame.rs).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WebPDecoderOptions {
     pub bypass_filtering: i32,
