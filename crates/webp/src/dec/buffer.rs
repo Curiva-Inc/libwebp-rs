@@ -278,10 +278,12 @@ fn allocate_buffer(buffer: &mut WebPDecBuffer) -> VP8StatusCode {
         }
         let alloc = |n: u64| -> Option<Vec<u8>> {
             let n = usize::try_from(n).ok()?;
-            let mut v: Vec<u8> = Vec::new();
-            v.try_reserve_exact(n).ok()?;
-            v.resize(n, 0);
-            Some(v)
+            // Probe feasibility without touching pages (C: malloc), then take zeroed (calloc-backed) memory.
+            Vec::<u8>::new().try_reserve_exact(n).ok()?;
+            let mut probe: Vec<u8> = Vec::new();
+            probe.try_reserve_exact(n).ok()?;
+            drop(probe);
+            Some(vec![0u8; n])
         };
         if !webp_is_rgb_mode(mode) {
             let (Some(y), Some(u), Some(v), Some(a)) =
