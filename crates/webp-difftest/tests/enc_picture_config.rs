@@ -81,9 +81,9 @@ fn enc_picture_config_presets() {
 fn enc_picture_config_lossless_presets() {
     let mut n = 0;
     for level in -2..=12 {
-        for pi in 0..6 {
+        for &preset in PRESETS.iter() {
             let mut c = WebPConfig::zeroed();
-            assert!(webp_config_preset(&mut c, PRESETS[pi], 60.0));
+            assert!(webp_config_preset(&mut c, preset, 60.0));
             let arr = cfg_to_arr(&c);
             let ok = webp_config_lossless_preset(&mut c, level);
             let mut out = [0i32; 29];

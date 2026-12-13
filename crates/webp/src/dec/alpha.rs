@@ -6,12 +6,12 @@
 //! DEVIATIONS: (1) `dec->alpha_plane` is moved into `ALPHDecoder::output` while the alpha decoder object
 //! exists and moved back at the end of every [`vp8_decompress_alpha_rows`] call; `prev_line` is an offset into
 //! `output` (negative when it points before the window after a shift). (2) The returned row pointer is an
-//! index into `dec.alpha_plane`. (3) `VP8LGetWindowRows` is a private copy here.
+//! index into `dec.alpha_plane`. (3) `VP8LGetWindowRows` / `VP8LShiftWindowBuffer` are the ones of `dec::vp8l`.
 use crate::dec::io::VP8Io;
 use crate::dec::vp8::vp8_set_error;
 use crate::dec::vp8i::VP8Decoder;
 use crate::dec::vp8l;
-use crate::dec::vp8li::{VP8LDecoder, NUM_ARGB_CACHE_ROWS};
+use crate::dec::vp8li::VP8LDecoder;
 use crate::dsp::filters::{webp_unfilter, WEBP_FILTER_LAST};
 use crate::types::*;
 use crate::utils::quant_levels_dec::webp_dequantize_levels;
@@ -64,36 +64,6 @@ impl ALPHDecoder {
 /// C: `GetAlphaWindowRowOffset`: pixel offset of image row `row` relative to the window start.
 pub fn get_alpha_window_row_offset(alph_dec: &ALPHDecoder, row: i32) -> isize {
     (row as isize - alph_dec.output_start_row as isize) * alph_dec.width as isize
-}
-
-// C: src/dec/vp8l_dec.c:VP8LGetWindowRows
-fn vp8l_get_window_rows(width: i32, height: i32, max_history_rows: i32) -> i32 {
-    let max_length_rows = (MAX_LENGTH + width - 1) / width + 1;
-    let min_rows = max_history_rows + NUM_ARGB_CACHE_ROWS + max_length_rows + 2;
-    let num_window_rows = 2 * min_rows;
-    num_window_rows.min(height)
-}
-
-// C: src/dec/vp8l_dec.c:VP8LShiftWindowBuffer (elem_size == 1)
-fn vp8l_shift_window_buffer(
-    data: &mut [u8],
-    width: i32,
-    min_keep_row: i32,
-    src_offset: isize,
-    window_start_row: &mut i32,
-) -> isize {
-    let shift_rows = min_keep_row - *window_start_row;
-    if shift_rows <= 0 {
-        return 0;
-    }
-    let shift_pixels = shift_rows as isize * width as isize;
-    let copy_pixels = src_offset - shift_pixels;
-    if copy_pixels > 0 {
-        let (s, n) = (shift_pixels as usize, copy_pixels as usize);
-        data.copy_within(s..s + n, 0);
-    }
-    *window_start_row += shift_rows;
-    shift_pixels
 }
 
 // C: src/dec/alpha_dec.c:ALPHInit
@@ -155,7 +125,7 @@ pub fn webp_get_alpha_window_rows(dec: &VP8Decoder, io: &VP8Io) -> i32 {
     if dec.alpha_dithering > 0 {
         height
     } else {
-        vp8l_get_window_rows(width, height, 25)
+        vp8l::vp8l_get_window_rows(width, height, 25)
     }
 }
 
@@ -177,7 +147,7 @@ pub fn webp_shift_alpha_window(alph_dec: &mut ALPHDecoder, current_end_row: i32,
         return;
     }
     let src_offset = get_alpha_window_row_offset(alph_dec, current_end_row);
-    let shift_pixels = vp8l_shift_window_buffer(
+    let shift_pixels = vp8l::vp8l_shift_window_buffer(
         &mut alph_dec.output,
         width,
         min_keep_row,
@@ -265,7 +235,11 @@ pub fn vp8_decompress_alpha_rows(
     }
 
     if !dec.is_alpha_decoded {
-        let alpha_data = dec.alpha_data.unwrap_or(&[]);
+        let alpha_arc = dec.alpha_bytes.clone();
+        let alpha_data: &[u8] = match &alpha_arc {
+            Some(a) => &a[..],
+            None => dec.alpha_data.unwrap_or(&[]),
+        };
         let mut ad = match dec.alph_dec.take() {
             Some(ad) => ad,
             None => {

@@ -128,6 +128,7 @@ fn edgy_bytes(rng: &mut Rng, n: usize, kind: u32) -> Vec<u8> {
 }
 
 /// Runs the whole import/export pipeline in lockstep; returns number of lockstep checks.
+#[allow(clippy::too_many_arguments)]
 fn run_pipeline(
     rng: &mut Rng,
     sw: i32,

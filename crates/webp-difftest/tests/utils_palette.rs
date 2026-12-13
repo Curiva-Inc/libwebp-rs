@@ -66,9 +66,8 @@ fn make_pic(rng: &mut Rng, ncolors: usize, w: i32, h: i32, kind: u32) -> Pic {
             1 => (rng.range(256) << 24) | 0x00ff_ffff,
             2 => {
                 0xff00_0000
-                    | (rng.range(8) * 0x20) << 16
-                    | (rng.range(8) * 0x20) << 8
-                    | rng.range(8) * 0x20
+                    | ((rng.range(8) * 0x20) << 16)
+                    | (rng.range(8) * 0x20) << 8 | (rng.range(8) * 0x20)
             }
             _ => (rng.next() as u32) & 0xff00_00ff,
         };
@@ -348,12 +347,12 @@ fn utils_palette_sort_edge_cases() {
         (pic, sorted)
     };
     let gray: Vec<u32> = (0..40u32)
-        .map(|i| 0xff00_0000 | (i * 6) * 0x010101)
+        .map(|i| 0xff00_0000 | ((i * 6) * 0x01_0101))
         .collect();
     let with_zero: Vec<u32> = std::iter::once(0)
-        .chain((1..30u32).map(|i| 0xff00_0000 | i * 0x03_0507))
+        .chain((1..30u32).map(|i| 0xff00_0000 | (i * 0x03_0507)))
         .collect();
-    let alpha_ramp: Vec<u32> = (0..64u32).map(|i| (i * 4) << 24 | 0x00_1020_30).collect();
+    let alpha_ramp: Vec<u32> = (0..64u32).map(|i| ((i * 4) << 24) | 0x0010_2030).collect();
     let single = vec![0x1234_5678u32];
     let two = vec![0, 0xffff_ffff];
     for colors in [gray, with_zero, alpha_ramp, single, two] {

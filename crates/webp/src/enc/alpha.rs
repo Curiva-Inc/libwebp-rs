@@ -3,11 +3,16 @@
 //! Alpha plane encoding for the lossy (VP8) path: quantization, prediction filter selection and the ALPH
 //! payload (header byte + raw or VP8L-coded plane).
 //!
-//! DEVIATIONS: threads are not ported (`thread_level` is ignored; `VP8EncStartAlpha` always runs the job
-//! inline, which yields the same bytes). [`encode_alpha`] takes the picture and the `enc->sse[3]` slot instead
+//! DEVIATIONS: with `thread_level > 0` the alpha job runs on a worker thread that owns a copy of the alpha plane and
+//! of the few config values it reads and reports its results ([`AlphaJobResult`]: the ALPH bytes, `sse[3]`, the
+//! stats and the error code) which `VP8EncFinishAlpha` merges into the encoder/picture (the C shares `enc`).
+//! [`encode_alpha`] takes the picture and the `enc->sse[3]` slot instead
 //! of the whole `VP8Encoder`; the `VP8EncInitAlpha` / `VP8EncStartAlpha` / `VP8EncFinishAlpha` /
 //! `VP8EncDeleteAlpha` entry points take the encoder.
 use super::config::WebPConfig;
+use super::webp::webp_report_progress;
+use crate::utils::thread::webp_get_worker_interface;
+use std::sync::{Arc, Mutex};
 use super::picture::{
     webp_picture_alloc, webp_picture_free, webp_picture_init, WebPAuxStats, WebPPicture,
 };
@@ -441,31 +446,161 @@ fn compress_alpha_job(enc: &mut super::vp8i::VP8Encoder) -> bool {
     true
 }
 
+/// What the alpha worker hands back (C: the fields of `enc` / `enc->pic` the job writes).
+#[derive(Default)]
+pub struct AlphaJobResult {
+    alpha_data: Vec<u8>,
+    sse3: u64,
+    stats: Option<WebPAuxStats>,
+    error: Option<EncodingError>,
+    ok: bool,
+}
+
+/// C: CompressAlphaJob, on the worker: everything it reads is moved in (`pic_a` is a copy of the alpha plane).
+fn compress_alpha_job_owned(
+    result: &Mutex<AlphaJobResult>,
+    pic_a: &[u8],
+    (width, height, a_stride): (i32, i32, i32),
+    stats: Option<WebPAuxStats>,
+    sse3: u64,
+    config: (i32, i32, i32, i32),
+) -> bool {
+    let (alpha_quality, alpha_compression, alpha_filtering, method) = config;
+    let mut pic = WebPPicture {
+        width,
+        height,
+        a: pic_a.to_vec(),
+        a_stride,
+        stats,
+        ..Default::default()
+    };
+    let mut sse3 = sse3;
+    let filter = match alpha_filtering {
+        0 => WEBP_FILTER_NONE,
+        1 => WEBP_FILTER_FAST,
+        _ => WEBP_FILTER_BEST,
+    };
+    let mut ok = false;
+    let mut data = Vec::new();
+    if let Some(d) = encode_alpha(
+        &mut pic,
+        &mut sse3,
+        alpha_quality,
+        alpha_compression,
+        filter,
+        method, // effort_level
+    ) {
+        if d.len() != (d.len() as u32) as usize {
+            // Soundness check.
+            pic.set_error(EncodingError::FileTooBig);
+        } else {
+            data = d;
+            ok = true;
+        }
+    }
+    let mut r = result.lock().unwrap_or_else(|e| e.into_inner());
+    r.alpha_data = data;
+    r.sse3 = sse3;
+    r.stats = pic.stats;
+    r.error = (pic.error_code != EncodingError::Ok).then_some(pic.error_code);
+    r.ok = ok;
+    ok
+}
+
 /// C: VP8EncInitAlpha.
 pub fn vp8_enc_init_alpha(enc: &mut super::vp8i::VP8Encoder) {
     enc.has_alpha = webp_picture_has_transparency(enc.pic) as i32;
     enc.alpha_data = Vec::new();
     enc.alpha_data_size = 0;
+    if enc.thread_level > 0 {
+        webp_get_worker_interface().init(&mut enc.alpha_worker);
+    }
 }
 
-/// C: VP8EncStartAlpha. The job always runs inline (threads are not ported).
+/// C: VP8EncStartAlpha.
 pub fn vp8_enc_start_alpha(enc: &mut super::vp8i::VP8Encoder) -> bool {
     if enc.has_alpha != 0 {
-        return compress_alpha_job(enc);
+        if enc.thread_level > 0 {
+            let wi = webp_get_worker_interface();
+            // Makes sure worker is good to go.
+            if !wi.reset(&mut enc.alpha_worker) {
+                return enc.pic.set_error(EncodingError::OutOfMemory);
+            }
+            let result = Arc::new(Mutex::new(AlphaJobResult::default()));
+            let job_result = Arc::clone(&result);
+            let pic_a = enc.pic.a.clone();
+            let dims = (enc.pic.width, enc.pic.height, enc.pic.a_stride);
+            let stats = enc.pic.stats;
+            let sse3 = enc.sse[3];
+            let cfg = (
+                enc.config.alpha_quality,
+                enc.config.alpha_compression,
+                enc.config.alpha_filtering,
+                enc.config.method,
+            );
+            enc.alpha_result = Some(result);
+            enc.alpha_worker.hook = Some(Box::new(move || {
+                compress_alpha_job_owned(&job_result, &pic_a, dims, stats, sse3, cfg)
+            }));
+            wi.launch(&mut enc.alpha_worker);
+            return true;
+        }
+        return compress_alpha_job(enc); // just do the job right away
     }
     true
 }
 
 /// C: VP8EncFinishAlpha.
 pub fn vp8_enc_finish_alpha(enc: &mut super::vp8i::VP8Encoder) -> bool {
+    if enc.has_alpha != 0 && enc.thread_level > 0 {
+        let ok = webp_get_worker_interface().sync(&mut enc.alpha_worker);
+        // Merge what the job wrote into `enc` / `enc.pic` (shared in the C).
+        if let Some(res) = enc.alpha_result.take() {
+            let mut r = res.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(e) = r.error {
+                enc.pic.set_error(e);
+            }
+            if r.ok {
+                let data = std::mem::take(&mut r.alpha_data);
+                enc.alpha_data_size = data.len() as u32;
+                enc.alpha_data = data;
+                enc.sse[3] = r.sse3;
+                // Only the lossless-coding fields belong to the alpha job (the main thread keeps writing the
+                // others, e.g. the per-segment stats, while the job runs).
+                if let (Some(dst), Some(src)) = (enc.pic.stats.as_mut(), r.stats) {
+                    dst.lossless_features = src.lossless_features;
+                    dst.histogram_bits = src.histogram_bits;
+                    dst.transform_bits = src.transform_bits;
+                    dst.cross_color_transform_bits = src.cross_color_transform_bits;
+                    dst.cache_bits = src.cache_bits;
+                    dst.palette_size = src.palette_size;
+                    dst.lossless_size = src.lossless_size;
+                    dst.lossless_hdr_size = src.lossless_hdr_size;
+                    dst.lossless_data_size = src.lossless_data_size;
+                }
+            }
+        }
+        if !ok {
+            return false; // error
+        }
+    }
     let percent = enc.percent + 20;
-    super::webp::webp_report_progress(enc.pic, percent, &mut enc.percent)
+    webp_report_progress(enc.pic, percent, &mut enc.percent)
 }
 
 /// C: VP8EncDeleteAlpha.
 pub fn vp8_enc_delete_alpha(enc: &mut super::vp8i::VP8Encoder) -> bool {
+    let mut ok = true;
+    if enc.thread_level > 0 {
+        let wi = webp_get_worker_interface();
+        // finish anything left in flight
+        ok = wi.sync(&mut enc.alpha_worker);
+        // still need to end the worker, even if !ok
+        wi.end(&mut enc.alpha_worker);
+    }
+    enc.alpha_result = None;
     enc.alpha_data = Vec::new();
     enc.alpha_data_size = 0;
     enc.has_alpha = 0;
-    true
+    ok
 }

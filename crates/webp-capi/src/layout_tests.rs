@@ -329,8 +329,8 @@ fn struct_layouts_match_the_c_headers() {
         ]
     );
     // Union members: the C names differ (RGBA/YUVA), so they are checked separately.
-    c += &format!("  printf(\"union-rgba size=%zu off=%zu\\n\", sizeof(((WebPDecBuffer*)0)->u.RGBA), offsetof(WebPDecBuffer, u.RGBA.size));\n");
-    c += &format!("  printf(\"union-yuva size=%zu off=%zu\\n\", sizeof(((WebPDecBuffer*)0)->u.YUVA), offsetof(WebPDecBuffer, u.YUVA.a_size));\n");
+    c += "  printf(\"union-rgba size=%zu off=%zu\\n\", sizeof(((WebPDecBuffer*)0)->u.RGBA), offsetof(WebPDecBuffer, u.RGBA.size));\n";
+    c += "  printf(\"union-yuva size=%zu off=%zu\\n\", sizeof(((WebPDecBuffer*)0)->u.YUVA), offsetof(WebPDecBuffer, u.YUVA.a_size));\n";
     rust += &format!(
         "union-rgba size={} off={}\n",
         size_of::<WebPRGBABuffer>(),

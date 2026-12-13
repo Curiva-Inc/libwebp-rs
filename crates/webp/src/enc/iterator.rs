@@ -2,7 +2,7 @@
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 //! VP8Iterator: block iterator. See `vp8i.rs` for the pointer -> offset conventions.
 
-use crate::types::EncodingError;
+use super::webp::webp_report_progress;
 
 use super::picture::WebPPicture;
 use super::quant::VP8_SCAN;
@@ -11,24 +11,6 @@ use super::vp8i::*;
 //------------------------------------------------------------------------------
 // VP8Iterator
 //------------------------------------------------------------------------------
-
-// C: src/enc/webp_enc.c WebPReportProgress (not ported there yet: webp.rs is the driver's file).
-// Returns false (and sets the error) when the user's hook requests an abort.
-pub(crate) fn webp_report_progress(
-    pic: &mut WebPPicture,
-    percent: i32,
-    percent_store: &mut i32,
-) -> bool {
-    if percent != *percent_store {
-        *percent_store = percent;
-        if let Some(hook) = pic.progress_hook.clone() {
-            if !(hook.borrow_mut())(percent) {
-                return pic.set_error(EncodingError::UserAbort);
-            }
-        }
-    }
-    true
-}
 
 // C: src/enc/iterator_enc.c:21 InitLeft
 fn init_left(enc: &VP8Encoder, it: &mut VP8EncIterator) {

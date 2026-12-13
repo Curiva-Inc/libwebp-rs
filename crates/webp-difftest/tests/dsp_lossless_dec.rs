@@ -123,6 +123,7 @@ fn dsp_lossless_dec_predictors() {
     init();
     let mut r = Rng(0xdead_beef_0001);
     let mut n = 0u64;
+    #[allow(clippy::needless_range_loop)]
     for mode in 0..16usize {
         for it in 0..200_000u32 {
             let k = it % KINDS;
@@ -226,7 +227,7 @@ fn dsp_lossless_dec_add_green_and_color_inverse() {
     }
     // Exhaustive over the multiplier byte pairs on a fixed pixel set.
     let src: Vec<u32> = (0..256u32)
-        .map(|g| 0x7f00_0000 | (g << 8) | (g * 37 & 0xff) | ((255 - g) << 16))
+        .map(|g| 0x7f00_0000 | (g << 8) | ((g * 37) & 0xff) | ((255 - g) << 16))
         .collect();
     for g2r in 0..=255u8 {
         for g2b in (0..=255u8).step_by(5) {
@@ -347,7 +348,7 @@ fn dsp_lossless_dec_convert() {
     // Exhaustive alpha x colour byte coverage for the premultiplied paths.
     for a in 0..=255u32 {
         let src: Vec<u32> = (0..256u32)
-            .map(|v| (a << 24) | (v << 16) | ((255 - v) << 8) | (v * 7 & 0xff))
+            .map(|v| (a << 24) | (v << 16) | ((255 - v) << 8) | ((v * 7) & 0xff))
             .collect();
         for (mode, cmode, bpp) in modes {
             let mut c = vec![0xaau8; 256 * bpp];

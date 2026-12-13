@@ -19,3 +19,10 @@ int shim_unfilter(int type, const uint8_t* prev, const uint8_t* in, uint8_t* out
   WebPUnfilters[type](prev, in, out, width);
   return 1;
 }
+
+// The WEBP_FILTER_TYPE enumerators: out = [NONE, HORIZONTAL, VERTICAL, GRADIENT, LAST, BEST, FAST].
+void shim_filter_consts(int* out) {
+  out[0] = WEBP_FILTER_NONE; out[1] = WEBP_FILTER_HORIZONTAL; out[2] = WEBP_FILTER_VERTICAL;
+  out[3] = WEBP_FILTER_GRADIENT; out[4] = WEBP_FILTER_LAST; out[5] = WEBP_FILTER_BEST;
+  out[6] = WEBP_FILTER_FAST;
+}

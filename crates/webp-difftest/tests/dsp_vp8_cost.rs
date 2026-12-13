@@ -32,25 +32,25 @@ fn init() {
 fn dsp_vp8_cost_tables_match_c() {
     init();
     let mut n = 0;
-    for i in 0..256 {
+    for (i, &v) in VP8_ENTROPY_COST.iter().enumerate().take(256) {
         assert_eq!(
-            VP8_ENTROPY_COST[i] as i32,
+            v as i32,
             unsafe { shim_vp8cost_entropy_cost(i as c_int) },
             "EntropyCost[{i}]"
         );
         n += 1;
     }
-    for i in 0..2048 {
+    for (i, &v) in VP8_LEVEL_FIXED_COSTS.iter().enumerate().take(2048) {
         assert_eq!(
-            VP8_LEVEL_FIXED_COSTS[i] as i32,
+            v as i32,
             unsafe { shim_vp8cost_level_fixed_cost(i as c_int) },
             "LevelFixedCosts[{i}]"
         );
         n += 1;
     }
-    for i in 0..17 {
+    for (i, &v) in VP8_ENC_BANDS.iter().enumerate().take(17) {
         assert_eq!(
-            VP8_ENC_BANDS[i] as i32,
+            v as i32,
             unsafe { shim_vp8cost_enc_band(i as c_int) },
             "EncBands[{i}]"
         );
@@ -87,7 +87,7 @@ fn rand_prob(r: &mut webp_difftest::Rng, style: usize) -> Prob {
 fn rand_costs(r: &mut webp_difftest::Rng, style: usize) -> Costs {
     let mut c = [[[0u16; MAX_VARIABLE_LEVEL + 1]; NUM_CTX]; NUM_BANDS];
     for v in c.iter_mut().flatten().flatten() {
-        *v = if style % 2 == 0 {
+        *v = if style.is_multiple_of(2) {
             r.range(4000) as u16
         } else {
             r.range(65536) as u16
@@ -116,7 +116,7 @@ fn rand_coeffs(r: &mut webp_difftest::Rng, style: usize, first: usize) -> [i16; 
     if first == 1 {
         c[0] = 0;
     }
-    if style % 17 == 0 {
+    if style.is_multiple_of(17) {
         c = [0; 16];
     }
     c

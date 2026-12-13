@@ -110,13 +110,8 @@ fn build_rgb(c: &Case) -> Rgb {
             let mut buf = vec![0x55u8; stride * h];
             for y in 0..h {
                 for x in 0..w {
-                    for k in 0..3 {
-                        put(
-                            &mut buf,
-                            y * stride + (x * n + k) * e,
-                            c.px[y * w + x][k],
-                            wide,
-                        );
+                    for (k, &v) in c.px[y * w + x].iter().enumerate() {
+                        put(&mut buf, y * stride + (x * n + k) * e, v, wide);
                     }
                 }
             }
@@ -136,13 +131,8 @@ fn build_rgb(c: &Case) -> Rgb {
                 for x in 0..w {
                     // logical pixel (x, y) lives at mirrored position
                     let (mx, my) = (w - 1 - x, h - 1 - y);
-                    for k in 0..3 {
-                        put(
-                            &mut buf,
-                            my * stride + (mx * 3 + (2 - k)) * e,
-                            c.px[y * w + x][k],
-                            wide,
-                        );
+                    for (k, &v) in c.px[y * w + x].iter().enumerate() {
+                        put(&mut buf, my * stride + (mx * 3 + (2 - k)) * e, v, wide);
                     }
                 }
             }
@@ -356,7 +346,7 @@ fn gen_pixels(
         if bd == 8 {
             v as u16
         } else {
-            (((v as u32) << (bd - 8)) | ((v as u32) >> (16 - bd).max(0).min(8))).min(max) as u16
+            (((v as u32) << (bd - 8)) | ((v as u32) >> (16 - bd).clamp(0, 8))).min(max) as u16
         }
     };
     let mut px = Vec::with_capacity(w * h);

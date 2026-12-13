@@ -284,7 +284,7 @@ fn dsp_pixel_sampler_rows_all_modes() {
         for len in 0..=70usize {
             for rep in 0..6 {
                 let ny = len + 2;
-                let nc = (len + 1) / 2 + 2;
+                let nc = len.div_ceil(2) + 2;
                 let (y, u, v) = if rep < 3 {
                     (
                         rand_bytes(&mut rng, ny),
@@ -338,11 +338,11 @@ fn dsp_pixel_sampler_process_plane() {
             let w = 1 + rng.range(40) as usize;
             let h = 1 + rng.range(20) as usize;
             let ys = w + rng.range(5) as usize;
-            let uvs = (w + 1) / 2 + rng.range(5) as usize;
+            let uvs = w.div_ceil(2) + rng.range(5) as usize;
             let ds = w * 4 + rng.range(7) as usize;
             let y = rand_bytes(&mut rng, ys * h + 4);
-            let u = rand_bytes(&mut rng, uvs * ((h + 1) / 2) + 4);
-            let v = rand_bytes(&mut rng, uvs * ((h + 1) / 2) + 4);
+            let u = rand_bytes(&mut rng, uvs * (h.div_ceil(2)) + 4);
+            let v = rand_bytes(&mut rng, uvs * (h.div_ceil(2)) + 4);
             let mut dc = vec![0x3Cu8; ds * h + 8];
             let mut dr = dc.clone();
             let ok = unsafe {
@@ -370,7 +370,7 @@ fn dsp_pixel_sampler_process_plane() {
 
 #[test]
 fn dsp_pixel_convert_argb_rgb_to_yuv_rows() {
-    let mut rng = Rng(0x0bad_cafe_03);
+    let mut rng = Rng(0xb_adca_fe03);
     let mut cases = 0u64;
     for width in 0..=70usize {
         for rep in 0..40 {
@@ -392,7 +392,7 @@ fn dsp_pixel_convert_argb_rgb_to_yuv_rows() {
             assert_eq!(yc, yr, "argb->y width {width}");
             // UV, both store modes, random pre-existing content
             for do_store in [true, false] {
-                let uvn = (width + 1) / 2 + 3;
+                let uvn = width.div_ceil(2) + 3;
                 let u0 = rand_bytes(&mut rng, uvn);
                 let v0 = rand_bytes(&mut rng, uvn);
                 let (mut uc, mut vc, mut ur, mut vr) =
@@ -675,11 +675,11 @@ fn dsp_pixel_import_yuva_from_rgba() {
                 let src = rgba_buffer(&mut rng, n, amode, a);
                 let (ys, us, vs, as_) = (
                     width + rng.range(3) as usize,
-                    (width + 1) / 2 + rng.range(3) as usize,
-                    (width + 1) / 2 + rng.range(3) as usize,
+                    width.div_ceil(2) + rng.range(3) as usize,
+                    width.div_ceil(2) + rng.range(3) as usize,
                     width + rng.range(3) as usize,
                 );
-                let tn = 4 * ((width + 1) / 2) + 4;
+                let tn = 4 * (width.div_ceil(2)) + 4;
                 let mk = |len: usize, fill: u8| vec![fill; len];
                 let yn = ys * height + 4;
                 let un = us * (height / 2 + 1) + 4;

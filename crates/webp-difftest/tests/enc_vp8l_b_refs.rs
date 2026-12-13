@@ -119,7 +119,7 @@ fn enc_vp8l_b_refs_stages() {
                     out.truncate(3 * cn as usize);
                     let (r, rextra) = rust_refs(kind, &img, q, le == 1, cb);
                     assert_eq!(r, out, "{} kind={kind} q={q} le={le} cb={cb}", img.name);
-                    for t in r.chunks_exact(3) {
+                    for t in r.as_chunks::<3>().0 {
                         match t[0] as u8 {
                             K_COPY => copies += 1,
                             K_CACHE_IDX => cache_idx += 1,

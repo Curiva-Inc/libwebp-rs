@@ -13,8 +13,9 @@ claim below is "N cases matched", never "identical".
 |---|---|---|
 | Utilities, DSP (scalar paths) | done | per-function tests against the C internals |
 | DSP, aarch64 NEON (yuv, alpha processing, upsampling, lossless dec+enc, filters, rescaler, cost) | done; runtime-dispatched via `dsp::cpu`, `WEBP_RS_NO_SIMD=1` forces scalar | NEON vs scalar port on random/edge inputs, and the C built with its NEON (`webp-difftest` feature `simd`) |
+| Threading (`WebPWorker`, `use_threads`, `thread_level`) | done; the `io->put` hook runs on the calling thread | pixels / bytes vs the C built with pthreads, and vs single-threaded output |
 | Decoder: lossy, lossy+alpha, lossless | done | pixels, status, size for all colourspaces and many option sets |
-| Incremental decoder (`idec`) | done, except `WebPISetIOHooks` | per-chunk status, `last_y`, bytes, under many feed patterns, truncation, mutation |
+| Incremental decoder (`idec`) | done | per-chunk status, `last_y`, bytes, under many feed patterns, truncation, mutation |
 | Animated decode (`anim_decode`), demux | done | frames compared |
 | Encoder: lossy, lossless, alpha, picture/config | done | output **bytes**, 17,280-case grid (all settings x image kinds x alpha x sizes) |
 | Sharp YUV | done | per-function tests |
@@ -25,9 +26,7 @@ claim below is "N cases matched", never "identical".
 
 ## Known gaps (honest list)
 
-- **Not ported:** NEON `dec_neon.c`, `enc_neon.c` and `sharpyuv_neon.c` (those paths run the scalar port), x86 SIMD
-  (separate work), multithreading (options are accepted and
-  ignored), `anim_dump`, `anim_diff`, `gif2webp`, `vwebp`, `WebPISetIOHooks`, WIC (Windows-only) image I/O.
+- **Not ported:** NEON `dec_neon.c`, `enc_neon.c` and `sharpyuv_neon.c` (those paths run the scalar port; in progress), x86 SIMD (separate work), WIC (Windows-only) image I/O.
 - **JPEG input is not bit-exact with libjpeg:** the `jpeg-decoder` crate differs from libjpeg's IDCT and
   upsampling; 4.45% of pixels differ by at most 3 per channel on our test set. `cwebp` fed JPEG may therefore
   produce different WebP bytes than the C tool.
@@ -39,7 +38,9 @@ claim below is "N cases matched", never "identical".
   `f64::mul_add` under `cfg(target_arch = "aarch64")`; the x86-64 branch is **untested**.
 - The test corpus is synthetic (Google's test-data tarball was unavailable), and several large corpora are
   sampled by stride rather than exhaustive.
-- Picture "views" are copies, not aliases of the source picture.
+- Picture "views" (`WebPPictureView`) are copies, not aliases of the source picture: aliasing needs the
+  `WebPPicture` plane type to become shared storage, which touches every encoder stage (see the module docs of
+  `crates/webp/src/enc/picture.rs`). Only `examples/gifdec.c` writes through a view in the C tree.
 
 ## Layout
 

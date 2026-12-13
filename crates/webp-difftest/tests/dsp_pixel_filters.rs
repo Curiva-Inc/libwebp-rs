@@ -4,6 +4,7 @@ use webp_difftest::Rng;
 
 extern "C" {
     fn shim_filter(ty: i32, input: *const u8, w: i32, h: i32, stride: i32, out: *mut u8) -> i32;
+    fn shim_filter_consts(out: *mut i32);
     fn shim_unfilter(ty: i32, prev: *const u8, input: *const u8, out: *mut u8, width: i32) -> i32;
 }
 
@@ -26,6 +27,24 @@ fn plane(r: &mut Rng, n: usize, kind: u32) -> Vec<u8> {
             } // extremes: forces gradient clipping both ways
         })
         .collect()
+}
+
+#[test]
+fn dsp_pixel_filters_enum_values() {
+    let mut c = [0i32; 7];
+    unsafe { shim_filter_consts(c.as_mut_ptr()) };
+    let r = [
+        WEBP_FILTER_NONE,
+        WEBP_FILTER_HORIZONTAL,
+        WEBP_FILTER_VERTICAL,
+        WEBP_FILTER_GRADIENT,
+        WEBP_FILTER_LAST,
+        WEBP_FILTER_BEST,
+        WEBP_FILTER_FAST,
+    ];
+    assert_eq!(c, r);
+    assert_eq!((c[5], c[6]), (5, 6));
+    println!("dsp_pixel_filters_enum_values: 7 enumerators matched");
 }
 
 #[test]

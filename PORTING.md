@@ -36,8 +36,10 @@ except to add a `pub fn` re-export line in `mod.rs` (ask the lead otherwise).
    `#![allow(unsafe_code)]`. Every `unsafe` block carries a `// SAFETY:` comment naming the bounds invariant
    (public SIMD entry points `assert!` slice lengths before taking raw pointers). List new `unsafe` in your report.
 5. Memory-limit/allocation-failure paths: preserve the observable behaviour (a status/error code), not the allocator.
-   Threads (`thread_utils.c`, `use_threads`, `thread_level`) are not ported: single-threaded output is identical by
-   libwebp's contract; the options are accepted and ignored.
+   Threads are ported (`utils/thread.rs` = `thread_utils.c` on `std::thread`, no unsafe, no crates): `use_threads`
+   (lossy decode, `mt_method` 2) and `thread_level` (alpha job, analysis side job, lossless side thread). Threaded
+   output must equal single-threaded output byte-for-byte; `crates/webp-difftest/tests/threads_*.rs` check it against
+   the C built with pthreads (oracle feature `threads`, on by default).
 6. No third-party crates in `webp` (zero dependencies). Tests may use dev-dependencies via `webp-difftest` only.
 7. Upstream's `assert()`s become `debug_assert!`. Behaviour on malformed input must match C (error code), never panic:
    index every buffer in a way that returns the same status instead of aborting.

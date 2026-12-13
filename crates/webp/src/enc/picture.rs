@@ -5,8 +5,17 @@
 //! DEVIATIONS from C (all structural, see the port report):
 //! * Planes are owned (`Vec`) instead of raw pointers. An empty `Vec` is the C `NULL` pointer. `memory_` /
 //!   `memory_argb_` / `pad*` do not exist.
-//! * A *view* (`WebPPictureView`) cannot alias its source in safe Rust: it is a **copy** of the sub-rectangle
-//!   (`webp_picture_is_view` is then true). Writes through a view do not propagate to the source picture.
+//! * A *view* (`WebPPictureView`) is a **copy** of the sub-rectangle (`webp_picture_is_view` is then true);
+//!   writes through a view do not propagate to the source picture. Real aliasing is not done because
+//!   `WebPPicture` stores its planes as owned `Vec<u8>`s that every encoder stage, the C ABI crate and the tools
+//!   index directly (`pic.y[..]`, `pic.argb[..]`): a view that shares storage needs the plane type itself to
+//!   become shared (`Rc<RefCell<..>>` plus an offset, or a borrowed sub-slice with a lifetime on `WebPPicture`),
+//!   which changes every one of those access sites and the `Clone`/`Default` contracts, not just this module.
+//!   Where the C tree relies on the difference: `anim_encode.c`, `picture_psnr_enc.c` and `vp8l_enc.c` only
+//!   read through their views (a copy is observationally the same; their differential tests pass), whereas
+//!   `examples/gifdec.c` writes the decoded GIF frame through a view into the canvas, and `cwebp.c` crops a
+//!   picture in place (`dst == src`); ports of those must copy back (see `webp_picture_view`) or use
+//!   `webp_picture_crop`.
 //! * Strides are always `>= width` (non-negative) because the planes are owned.
 //! * `writer` / `progress_hook` are shared closures; `custom_ptr` is replaced by closure capture (use
 //!   [`WebPPicture::set_memory_writer`] for the memory writer). The `picture` argument of the C callbacks is

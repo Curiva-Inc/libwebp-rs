@@ -6,18 +6,19 @@
 //! DEVIATION: `WebPDecode*Into` take `&mut [u8]` (the bytes are decoded into an internal buffer and copied
 //! out on success); the `WebPDecode*` allocating variants return owned `Vec`s.
 use crate::dec::buffer::*;
-use crate::dec::frame::{vp8_init_dithering, VP8DitheringOptions};
+use crate::dec::frame::{vp8_get_thread_method, vp8_init_dithering, VP8DitheringOptions};
 use crate::dec::io::{VP8InitIo, VP8Io, VP8IoHooks, WebPDecParams};
-use crate::dec::vp8::{vp8_decode, vp8_get_headers};
+use crate::dec::vp8::{vp8_decode, vp8_get_headers, vp8_get_info};
 use crate::dec::vp8i::VP8Decoder;
-use crate::dec::vp8l::{vp8l_decode_header, vp8l_decode_image, vp8l_new};
+use crate::dec::vp8l::{
+    vp8l_check_signature, vp8l_decode_header, vp8l_decode_image, vp8l_get_info, vp8l_new,
+};
 use crate::types::*;
 use crate::utils::misc::{get_le24, get_le32};
 use crate::utils::rescaler::webp_rescaler_get_scaled_dimensions;
 
 /// `CHUNK_SIZE_UNKNOWN`.
 pub const CHUNK_SIZE_UNKNOWN: usize = usize::MAX;
-const ALPHA_FLAG: u32 = 0x10;
 const ANIMATION_FLAG: u32 = 0x02;
 
 /// C: `WebPHeaderStructure`. `alpha_data == None` is C's NULL pointer; `alpha_data.len()` is `alpha_data_size`.
@@ -47,62 +48,6 @@ impl<'a> WebPHeaderStructure<'a> {
             is_lossless: false,
         }
     }
-}
-
-// ---- local copies of the probing helpers of vp8_dec.c / vp8l_dec.c (used by header parsing) ----
-
-// C: src/dec/vp8_dec.c:VP8CheckSignature
-fn vp8_check_signature(data: &[u8]) -> bool {
-    data.len() >= 3 && data[0] == 0x9d && data[1] == 0x01 && data[2] == 0x2a
-}
-
-// C: src/dec/vp8_dec.c:VP8GetInfo
-fn vp8_get_info(data: &[u8], chunk_size: usize) -> Option<(i32, i32)> {
-    if data.len() < VP8_FRAME_HEADER_SIZE {
-        return None;
-    }
-    if !vp8_check_signature(&data[3..]) {
-        return None;
-    }
-    let bits = data[0] as u32 | ((data[1] as u32) << 8) | ((data[2] as u32) << 16);
-    let key_frame = bits & 1 == 0;
-    let w = (((data[7] as i32) << 8) | data[6] as i32) & 0x3fff;
-    let h = (((data[9] as i32) << 8) | data[8] as i32) & 0x3fff;
-    if !key_frame {
-        return None;
-    }
-    if ((bits >> 1) & 7) > 3 {
-        return None; // unknown profile
-    }
-    if (bits >> 4) & 1 == 0 {
-        return None; // first frame is invisible!
-    }
-    if (bits >> 5) as usize >= chunk_size {
-        return None; // inconsistent size information.
-    }
-    if w == 0 || h == 0 {
-        return None;
-    }
-    Some((w, h))
-}
-
-// C: src/dec/vp8l_dec.c:VP8LCheckSignature
-fn vp8l_check_signature(data: &[u8]) -> bool {
-    data.len() >= VP8L_FRAME_HEADER_SIZE && data[0] == VP8L_MAGIC_BYTE && (data[4] >> 5) == 0
-}
-
-// C: src/dec/vp8l_dec.c:VP8LGetInfo (ReadImageInfo on the first 5 bytes: 8+14+14+1+3 bits).
-fn vp8l_get_info(data: &[u8]) -> Option<(i32, i32, i32)> {
-    if data.len() < VP8L_FRAME_HEADER_SIZE || !vp8l_check_signature(data) {
-        return None;
-    }
-    let bits =
-        data[1] as u64 | (data[2] as u64) << 8 | (data[3] as u64) << 16 | (data[4] as u64) << 24;
-    let w = (bits & 0x3fff) as i32 + 1;
-    let h = ((bits >> 14) & 0x3fff) as i32 + 1;
-    let a = ((bits >> 28) & 1) as i32;
-    // version bits are validated by the signature check (data[4] >> 5 == 0)
-    Some((w, h, a))
 }
 
 // C: src/dec/webp_dec.c:ParseRIFF. Returns (status, riff_size) and advances `data`.
@@ -584,7 +529,12 @@ fn decode_lossy<'a>(
         // Allocate/check output buffers.
         let mut st = webp_allocate_dec_buffer(io.width, io.height, params.options, params.output);
         if st == VP8StatusCode::Ok {
-            // dec.mt_method = VP8GetThreadMethod(..) is 0: threads are not ported.
+            // This change must be done before calling VP8Decode()
+            dec.mt_method = vp8_get_thread_method(
+                params.options.is_some_and(|o| o.use_threads != 0),
+                io.width,
+                io.height,
+            );
             let dopts = params.options.map(|o| VP8DitheringOptions {
                 dithering_strength: o.dithering_strength,
                 alpha_dithering_strength: o.alpha_dithering_strength,

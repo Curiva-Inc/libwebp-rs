@@ -9,7 +9,7 @@
 //   with `K_BANDS[n]` where C dereferenced `bands_ptr[t][n]`.
 // * `mb_info` keeps the C convention that index 0 is the "left" context (`dec->mb_info - 1`): the context of
 //   macroblock `mb_x` is `mb_info[mb_x + 1]`.
-// * Threading is not ported (PORTING.md rule 5): `mt_method` is always 0, `VP8ThreadContext` keeps only the
+// * Threading (`mt_method`, `mt`): see the multi-threaded notes in dec/frame.rs. `VP8ThreadContext` keeps only the
 //   fields single-threaded decoding uses (`id`, `mb_y`, `filter_row`; the `f_info`/`mb_data` pointers are
 //   the decoder's own arrays).
 
@@ -255,8 +255,10 @@ pub struct VP8Decoder<'a> {
     pub filter_hdr: VP8FilterHeader,
     pub segment_hdr: VP8SegmentHeader,
 
-    /// multi-thread method: always 0 here (threads are not ported)
+    /// multi-thread method: 0=off, 1=[parse+recon][filter], 2=[parse][recon+filter] (see `dec/frame.rs`)
     pub mt_method: i32,
+    /// C: `dec->worker` and the thread context (`None` unless `mt_method > 0` and the frame is initialised)
+    pub mt: Option<Box<crate::dec::frame::VP8MtState>>,
     /// current cache row
     pub cache_id: i32,
     /// number of cached rows of 16 pixels (1, 2 or 3)
@@ -329,6 +331,9 @@ pub struct VP8Decoder<'a> {
     // Alpha
     /// compressed alpha data (if present)
     pub alpha_data: Option<&'a [u8]>,
+    /// worker-side owned copy of the ALPH chunk (the multi-threaded backend cannot borrow the input);
+    /// when set it takes precedence over `alpha_data`'s bytes (`alpha_data` is then only the "present" marker).
+    pub alpha_bytes: Option<std::sync::Arc<[u8]>>,
     /// true if alpha_data is decoded in alpha_plane
     pub is_alpha_decoded: bool,
     /// output. Persistent, contains the whole data.
@@ -358,6 +363,7 @@ impl<'a> VP8Decoder<'a> {
             filter_hdr: VP8FilterHeader::default(),
             segment_hdr: VP8SegmentHeader::default(),
             mt_method: 0,
+            mt: None,
             cache_id: 0,
             num_caches: 0,
             thread_ctx: VP8ThreadContext::default(),
@@ -395,6 +401,7 @@ impl<'a> VP8Decoder<'a> {
             filter_type: 0,
             fstrengths: [[VP8FInfo::default(); 2]; NUM_MB_SEGMENTS],
             alpha_data: None,
+            alpha_bytes: None,
             is_alpha_decoded: false,
             alpha_plane: Vec::new(),
             alpha_dithering: 0,

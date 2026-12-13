@@ -2,8 +2,10 @@
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 //! Macroblock analysis.
 //!
-//! DEVIATION: threads are not ported (PORTING.md rule 5): `VP8EncAnalyze` always takes the single-job path
-//! (`do_mt == 0`); the generic `WebPWorker` interface is replaced by a direct call.
+//! DEVIATION: with `thread_level > 0` the side job (rows `split_row..mb_h`) runs on a worker thread over a private
+//! encoder built from a copy of the picture (the C job shares `enc`); its `mb_info` / `preds` rows are copied into
+//! `enc` after the join. The main job runs on the calling thread without going through the worker interface's
+//! `Execute`/`Sync`/`End` (a `'static` hook cannot borrow `enc`).
 // Index loops mirror the C loops over fixed-size tables; keep them one-to-one with the C source.
 #![allow(clippy::needless_range_loop)]
 
@@ -14,12 +16,17 @@ use super::iterator::{
     vp8_iterator_import, vp8_iterator_init, vp8_iterator_is_done, vp8_iterator_next,
     vp8_iterator_progress, vp8_iterator_set_count_down, vp8_iterator_set_row, vp8_set_intra16_mode,
     vp8_set_intra4_mode, vp8_set_intra_uv_mode, vp8_set_segment, vp8_set_skip,
-    webp_report_progress,
 };
+use super::webp::webp_report_progress;
 use super::quant::{
     vp8_make_chroma8_preds, vp8_make_luma16_preds, VP8_I16_MODE_OFFSETS, VP8_UV_MODE_OFFSETS,
 };
 use super::vp8i::*;
+use super::config::WebPConfig;
+use super::picture::WebPPicture;
+use super::webp::init_vp8_encoder;
+use crate::utils::thread::{webp_get_worker_interface, WebPWorker};
+use std::sync::{Arc, Mutex};
 
 const MAX_ITERS_K_MEANS: i32 = 6;
 
@@ -453,6 +460,116 @@ fn init_segment_job(enc: &mut VP8Encoder, start_row: i32, end_row: i32) -> Segme
     job
 }
 
+/// What the side job of the multi-threaded `VP8EncAnalyze` reads, all owned: the picture planes, the config, and
+/// the rows it is responsible for. (The C job shares `enc`; the job here works on a private encoder over a copy of
+/// the picture and returns the `mb_info` / `preds` rows it wrote, which are copied into `enc` after the join.)
+struct AnalysisSideJob {
+    config: WebPConfig,
+    width: i32,
+    height: i32,
+    colorspace: i32,
+    y: Vec<u8>,
+    u: Vec<u8>,
+    v: Vec<u8>,
+    a: Vec<u8>,
+    y_stride: i32,
+    uv_stride: i32,
+    a_stride: i32,
+    start_row: i32,
+    end_row: i32,
+}
+
+impl AnalysisSideJob {
+    fn new(enc: &VP8Encoder, start_row: i32, end_row: i32) -> AnalysisSideJob {
+        let p = &*enc.pic;
+        AnalysisSideJob {
+            config: *enc.config,
+            width: p.width,
+            height: p.height,
+            colorspace: p.colorspace,
+            y: p.y.clone(),
+            u: p.u.clone(),
+            v: p.v.clone(),
+            a: p.a.clone(),
+            y_stride: p.y_stride,
+            uv_stride: p.uv_stride,
+            a_stride: p.a_stride,
+            start_row,
+            end_row,
+        }
+    }
+}
+
+struct AnalysisSideResult {
+    alphas: [i32; MAX_ALPHA as usize + 1],
+    alpha: i32,
+    uv_alpha: i32,
+    /// `enc.mb_info` entries of the side rows
+    mb_info: Vec<VP8MBInfo>,
+    /// `enc.preds` bytes of the side rows
+    preds: Vec<u8>,
+}
+
+impl AnalysisSideResult {
+    /// C: MergeJobs (+ the `mb_info` / `preds` writes the shared C encoder gets for free)
+    fn merge_into(
+        self,
+        enc: &mut VP8Encoder,
+        main_job: &mut SegmentJob,
+        start_row: i32,
+        end_row: i32,
+    ) {
+        for i in 0..=MAX_ALPHA as usize {
+            main_job.alphas[i] += self.alphas[i];
+        }
+        main_job.alpha += self.alpha;
+        main_job.uv_alpha += self.uv_alpha;
+        let mb0 = (start_row * enc.mb_w) as usize;
+        let mb1 = (end_row * enc.mb_w) as usize;
+        enc.mb_info[mb0..mb1].copy_from_slice(&self.mb_info);
+        let p0 = enc.preds_origin() + (start_row * 4 * enc.preds_w) as usize;
+        let p1 = (enc.preds_origin() + (end_row * 4 * enc.preds_w) as usize).min(enc.preds.len());
+        enc.preds[p0..p1].copy_from_slice(&self.preds);
+    }
+}
+
+/// C: DoSegmentsJob on the side thread.
+fn run_side_analysis(slot: &Mutex<Option<AnalysisSideResult>>, job: &AnalysisSideJob) -> bool {
+    let mut pic = WebPPicture {
+        width: job.width,
+        height: job.height,
+        colorspace: job.colorspace,
+        y: job.y.clone(),
+        u: job.u.clone(),
+        v: job.v.clone(),
+        a: job.a.clone(),
+        y_stride: job.y_stride,
+        uv_stride: job.uv_stride,
+        a_stride: job.a_stride,
+        ..Default::default()
+    };
+    // only one of both jobs can record the progress: the side picture has no progress hook.
+    let Some(mut enc) = init_vp8_encoder(&job.config, &mut pic) else {
+        return false;
+    };
+    let mut sj = init_segment_job(&mut enc, job.start_row, job.end_row);
+    let ok = do_segments_job(&mut enc, &mut sj);
+    if ok {
+        let mb0 = (job.start_row * enc.mb_w) as usize;
+        let mb1 = (job.end_row * enc.mb_w) as usize;
+        let p0 = enc.preds_origin() + (job.start_row * 4 * enc.preds_w) as usize;
+        let p1 = (enc.preds_origin() + (job.end_row * 4 * enc.preds_w) as usize).min(enc.preds.len());
+        *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(AnalysisSideResult {
+            alphas: sj.alphas,
+            alpha: sj.alpha,
+            uv_alpha: sj.uv_alpha,
+            mb_info: enc.mb_info[mb0..mb1].to_vec(),
+            preds: enc.preds[p0..p1].to_vec(),
+        });
+    }
+    ok
+}
+
 // C: src/enc/analysis_enc.c:429 VP8EncAnalyze
 /// Main analysis loop. Decides the segmentations and complexity. Assigns a first guess for Intra16 and
 /// 'uvmode' prediction modes. Returns false on failure (the picture's `error_code` is set).
@@ -464,9 +581,42 @@ pub fn vp8_enc_analyze(enc: &mut VP8Encoder) -> bool {
     if do_segments {
         let last_row = enc.mb_h;
         let total_mb = last_row * enc.mb_w;
-        // Even for single-thread case, we use the generic job tools.
-        let mut main_job = init_segment_job(enc, 0, last_row);
-        ok &= do_segments_job(enc, &mut main_job);
+        // We give a little more than a half work to the main thread.
+        let split_row = (9 * last_row + 15) >> 4;
+        let k_min_split_row = 2; // minimal rows needed for mt to be worth it
+        let do_mt = enc.thread_level > 0 && split_row >= k_min_split_row;
+        let wi = webp_get_worker_interface();
+        let mut main_job;
+        if do_mt {
+            main_job = init_segment_job(enc, 0, split_row);
+            let mut worker_side = WebPWorker::new();
+            wi.init(&mut worker_side);
+            let side = AnalysisSideJob::new(enc, split_row, last_row);
+            let slot = Arc::new(Mutex::new(None::<AnalysisSideResult>));
+            let slot_job = Arc::clone(&slot);
+            worker_side.hook = Some(Box::new(move || run_side_analysis(&slot_job, &side)));
+            // we don't need a worker for the main job: it runs on this thread
+            ok &= wi.reset(&mut worker_side);
+            // launch the two jobs in parallel
+            if ok {
+                wi.launch(&mut worker_side);
+                ok &= do_segments_job(enc, &mut main_job);
+                ok &= wi.sync(&mut worker_side);
+            }
+            wi.end(&mut worker_side);
+            if ok {
+                // merge results together
+                let res = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
+                match res {
+                    Some(r) => r.merge_into(enc, &mut main_job, split_row, last_row),
+                    None => ok = false,
+                }
+            }
+        } else {
+            // Even for single-thread case, we use the generic job tools.
+            main_job = init_segment_job(enc, 0, last_row);
+            ok &= do_segments_job(enc, &mut main_job);
+        }
         if ok {
             enc.alpha = main_job.alpha / total_mb;
             enc.uv_alpha = main_job.uv_alpha / total_mb;

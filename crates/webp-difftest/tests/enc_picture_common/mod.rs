@@ -87,7 +87,7 @@ pub struct Flat {
 
 pub fn flatten(p: &WebPPicture) -> Flat {
     let (w, h) = (p.width as usize, p.height as usize);
-    let (uw, uh) = ((w + 1) / 2, (h + 1) / 2);
+    let (uw, uh) = (w.div_ceil(2), h.div_ceil(2));
     let mut f = Flat {
         w: p.width,
         h: p.height,
@@ -134,7 +134,7 @@ pub fn load(f: &Flat) -> WebPPicture {
     };
     assert!(webp_picture_alloc(&mut p));
     let (w, h) = (f.w as usize, f.h as usize);
-    let (uw, uh) = ((w + 1) / 2, (h + 1) / 2);
+    let (uw, uh) = (w.div_ceil(2), h.div_ceil(2));
     if f.use_argb {
         for j in 0..h {
             let s = j * p.argb_stride as usize;

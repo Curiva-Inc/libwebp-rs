@@ -63,9 +63,9 @@ const PRED_BUF: usize = 56 * BPS; // I4HU4 + 3 rows
 #[test]
 fn dsp_vp8_enc_dsp_scan_match_c() {
     init();
-    for i in 0..24 {
+    for (i, &v) in VP8_DSP_SCAN.iter().enumerate().take(24) {
         assert_eq!(
-            VP8_DSP_SCAN[i] as i32,
+            v as i32,
             unsafe { shim_vp8enc_dsp_scan(i as c_int) },
             "VP8DspScan[{i}]"
         );
@@ -362,9 +362,9 @@ fn rand_matrix(r: &mut webp_difftest::Rng, style: usize) -> VP8Matrix {
         sharpen: [0; 16],
     };
     for i in 0..16 {
-        if style % 2 == 0 {
+        if style.is_multiple_of(2) {
             // realistic: q in [1, 157]; iq = 2^17 / q; bias ~ 2^16; zthresh ~ q; sharpen small
-            let q = 1 + r.range(157) as u32;
+            let q = 1 + r.range(157);
             m.q[i] = q as u16;
             m.iq[i] = ((1u32 << 17) / q) as u16;
             m.bias[i] = r.range(1 << 17);

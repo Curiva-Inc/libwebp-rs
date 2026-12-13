@@ -7,6 +7,7 @@ use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
 use webp_difftest::*;
 use webp_imageio::jpegdec::read_jpeg_dimensions;
 
+#[allow(clippy::too_many_arguments)]
 fn encode(
     rgba: &[u8],
     w: usize,
@@ -148,6 +149,7 @@ fn imageio_jpeg_pixels_measured() {
 }
 
 #[test]
+#[allow(clippy::vec_init_then_push)]
 fn imageio_jpeg_metadata_and_errors() {
     let img = image(Kind::Photo, Alpha::Opaque, 24, 20, 9);
     let base = encode(&img, 24, 20, 80, SamplingFactor::R_4_4_4, false, false, 0);

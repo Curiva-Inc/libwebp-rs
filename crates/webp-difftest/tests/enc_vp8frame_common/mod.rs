@@ -33,6 +33,8 @@ pub fn new_enc<'a>(
         has_alpha: 0,
         alpha_data: Vec::new(),
         alpha_data_size: 0,
+        alpha_worker: Default::default(),
+        alpha_result: None,
         dqm: std::array::from_fn(|_| VP8SegmentInfo::default()),
         base_quant: 0,
         alpha: 0,

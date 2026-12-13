@@ -161,8 +161,10 @@ fn sharpyuv_options_init_matches() {
     for v in versions {
         let mut tt = 0;
         let ok = unsafe { shim_sharpyuv_options_init(cm.as_ptr(), v, &mut tt) };
-        let mut opt = SharpYuvOptions::default();
-        opt.transfer_type = -99;
+        let mut opt = SharpYuvOptions {
+            transfer_type: -99,
+            ..Default::default()
+        };
         let rok = sharp_yuv_options_init_internal(Some(&m), Some(&mut opt), v);
         assert_eq!(ok, rok, "version {v:#x}");
         assert_eq!(tt, opt.transfer_type, "version {v:#x}");

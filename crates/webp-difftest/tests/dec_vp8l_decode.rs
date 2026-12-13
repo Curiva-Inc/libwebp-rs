@@ -77,7 +77,7 @@ fn buffer_bytes(buf: &mut WebPDecBuffer, mode: i32) -> Vec<u8> {
             out.extend_from_slice(&buf.rgba.row_mut(y as i32)[..w * bpp]);
         }
     } else {
-        let (uvw, uvh) = ((w + 1) / 2, (h + 1) / 2);
+        let (uvw, uvh) = (w.div_ceil(2), h.div_ceil(2));
         for y in 0..h {
             out.extend_from_slice(&buf.yuva.y_row_mut(y as i32)[..w]);
         }
@@ -126,9 +126,9 @@ fn rust_decode(d: &[u8], mode: i32, p: &[i32]) -> Res {
         h: 0,
         bytes: Vec::new(),
     };
-    let status;
-    if !vp8l_decode_header(&mut dec, &mut io) {
-        status = dec.status;
+    
+    let status = if !vp8l_decode_header(&mut dec, &mut io) {
+        dec.status
     } else {
         res.header_ok = 1;
         let mut st = webp_allocate_dec_buffer(io.width, io.height, Some(&opts), &mut buf);
@@ -141,8 +141,8 @@ fn rust_decode(d: &[u8], mode: i32, p: &[i32]) -> Res {
                 res.last_y = params.last_y;
             }
         }
-        status = st;
-    }
+        st
+    };
     res.dec_status = dec.status as i32;
     res.status = status as i32;
     if status == VP8StatusCode::Ok {
@@ -182,7 +182,7 @@ fn lossless_corpus(stride: usize) -> Vec<(String, Vec<u8>)> {
             for (ai, &a) in ALPHAS.iter().enumerate() {
                 for (zi, &(w, h)) in SIZES.iter().enumerate() {
                     n += 1;
-                    if n % stride != 0 {
+                    if !n.is_multiple_of(stride) {
                         continue;
                     }
                     let seed = (si * 1000 + ki * 100 + ai * 10 + zi) as u64 + 1;
@@ -297,7 +297,7 @@ fn dec_vp8l_decode_crop_scale() {
         let Some((w, h, _)) = vp8l_get_info(d) else {
             continue;
         };
-        let (w, h) = (w as i32, h as i32);
+        let (w, h) = (w, h);
         let crops: Vec<Vec<i32>> = vec![
             vec![1, 0, 0, w, h],
             vec![1, 1, 1, (w - 1).max(1), (h - 1).max(1)],

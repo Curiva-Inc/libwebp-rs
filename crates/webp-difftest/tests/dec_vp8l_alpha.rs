@@ -55,7 +55,7 @@ fn oracle_alpha(data: &[u8], mode: i32, params: &[i32]) -> Option<(i32, i32, Vec
     let (w, h) = (o.width as usize, o.height as usize);
     let mut out = Vec::new();
     if mode == MODE_YUVA {
-        let uvsz = ((w + 1) / 2) * ((h + 1) / 2);
+        let uvsz = w.div_ceil(2) * h.div_ceil(2);
         let a_start = w * h + 2 * uvsz;
         if o.bytes.len() >= a_start + w * h {
             out.extend_from_slice(&o.bytes[a_start..a_start + w * h]);
@@ -84,7 +84,7 @@ fn dec_vp8l_alpha_plane_matches() {
                 }
                 for (zi, &(w, h)) in SIZES.iter().enumerate() {
                     n += 1;
-                    if n % 13 != 0 {
+                    if !n.is_multiple_of(13) {
                         continue;
                     }
                     let seed = (si * 1000 + ki * 100 + ai * 10 + zi) as u64 + 1;
