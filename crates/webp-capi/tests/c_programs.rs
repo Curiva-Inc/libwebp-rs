@@ -49,16 +49,6 @@ fn incremental_decode_c_programs_match() {
 
 #[test]
 fn decode_advanced_c_programs_match() {
-    run_corpus("dec_advanced", 700);
-}
-
-/// KNOWN PORT BUG (not in this crate): decoding a lossless image to MODE_YUV/MODE_YUVA with `options.flip` panics in
-/// `webp::dsp::yuv::webp_import_yuva_from_rgba` (negative-stride row offset underflows), where C returns OK.
-/// `dec_advanced` skips exactly those decodes in the normal test; this test runs them and is expected to fail until
-/// the port is fixed. Run it with `cargo test -p webp-capi --release -- --ignored`.
-#[test]
-#[ignore = "port bug: lossless -> YUV(A) with flip panics in dsp::yuv::webp_import_yuva_from_rgba"]
-fn decode_advanced_lossless_yuv_flip_c_programs_match() {
     run_corpus_with("dec_advanced", 700, &["yuv-flip-lossless"]);
 }
 
