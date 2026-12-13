@@ -11,6 +11,18 @@ name = "webp_tools"
 path = "src/lib.rs"
 
 [[bin]]
+name = "gif2webp"
+path = "src/bin/gif2webp.rs"
+
+[[bin]]
+name = "anim_dump"
+path = "src/bin/anim_dump.rs"
+
+[[bin]]
+name = "anim_diff"
+path = "src/bin/anim_diff.rs"
+
+[[bin]]
 name = "webpinfo"
 path = "src/bin/webpinfo.rs"
 
