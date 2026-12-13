@@ -18,6 +18,7 @@ fn main() {
         panic!("oracle missing: run scripts/fetch-oracle.sh first");
     }
     let simd = std::env::var("CARGO_FEATURE_SIMD").is_ok();
+    let threads = std::env::var("CARGO_FEATURE_THREADS").is_ok();
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     // An empty config.h + HAVE_CONFIG_H turns the NEON/SSE autodetection off (cpu.h).
     let inc = out.join("include/src/webp");
@@ -43,13 +44,19 @@ fn main() {
         .include(&root)
         .include(root.join("src"))
         .opt_level(2)
-        .warnings(false)
-        .define("WEBP_USE_THREAD", None);
+        .warnings(false);
+    // Feature `threads` (on by default, as before): compile the C with WEBP_USE_THREAD (pthreads), so that
+    // use_threads / thread_level really run worker threads in the oracle.
+    if threads {
+        b.define("WEBP_USE_THREAD", None);
+    }
     if !simd {
         b.include(out.join("include")).define("HAVE_CONFIG_H", None);
     }
     b.compile("webporacle");
     println!("cargo:rerun-if-changed=c");
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rustc-link-lib=pthread");
+    if threads {
+        println!("cargo:rustc-link-lib=pthread");
+    }
 }

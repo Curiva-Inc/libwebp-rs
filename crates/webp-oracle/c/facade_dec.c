@@ -34,7 +34,7 @@ static int bpp_of(int mode) {
 //  0 use_cropping 1 crop_left 2 crop_top 3 crop_w 4 crop_h 5 use_scaling
 //  6 scaled_w 7 scaled_h 8 bypass_filtering 9 no_fancy_upsampling
 // 10 dithering_strength 11 alpha_dithering_strength 12 external_memory(0/1)
-// 13 extra_stride_bytes (external only)
+// 13 extra_stride_bytes (external only) 14 use_threads
 // mode: WEBP_CSP_MODE (0..12; 11 = YUV, 12 = YUVA planar: Y, U, V[, A] packed)
 // wh[0..2] = output width, height. *written = bytes put in `out` (packed, no padding).
 // returns the VP8StatusCode of WebPDecode.
@@ -55,6 +55,7 @@ int facade_decode(const uint8_t* d, size_t n, int mode, const int32_t* p, int np
   c.options.no_fancy_upsampling = P(9, 0);
   c.options.dithering_strength = P(10, 0);
   c.options.alpha_dithering_strength = P(11, 0);
+  c.options.use_threads = P(14, 0);
   int external = P(12, 0), extra = P(13, 0);
   c.output.colorspace = (WEBP_CSP_MODE)mode;
   int w = c.input.width, h = c.input.height;

@@ -11,3 +11,4 @@ pub mod quant_levels_dec;
 pub mod random;
 pub mod rescaler;
 pub mod misc;
+pub mod thread;

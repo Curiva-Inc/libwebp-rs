@@ -14,11 +14,11 @@
 //! * `VP8Decoder<'a>` / `VP8Io<'a>` / `WebPDecParams<'a>` borrow the input and the output buffer; the
 //!   persistent decoder keeps them detached (`'static`, empty slices) and re-attaches them on every call.
 //! * External output planes are `Vec<u8>`s moved into the decoder; `WebPIDecGetRGB` & co. return views.
-//! * Not ported: `WebPISetIOHooks` (the VP8L decoder in `vp8l.rs` calls the default hooks directly) and the
-//!   worker-thread synchronisation (`mt_method` is always 0).
+//! * Not ported: `WebPISetIOHooks` (the VP8L decoder in `vp8l.rs` calls the default hooks directly).
+//! * The worker thread (`mt_method`) lives in the persistent decoder across calls; see dec/frame.rs.
 use crate::dec::buffer::*;
 use crate::dec::frame::{
-    vp8_enter_critical, vp8_exit_critical, vp8_init_dithering, vp8_init_frame, vp8_process_row,
+    vp8_enter_critical, vp8_exit_critical, vp8_get_thread_method, vp8_init_dithering, vp8_init_frame, vp8_process_row,
     VP8DitheringOptions,
 };
 use crate::dec::io::{VP8Io, VP8IoHooks, WebPDecParams, WebPDecParamsState};
@@ -204,6 +204,7 @@ fn detach_vp8(d: VP8Decoder<'_>) -> VP8Decoder<'static> {
         filter_hdr: d.filter_hdr,
         segment_hdr: d.segment_hdr,
         mt_method: d.mt_method,
+        mt: d.mt,
         cache_id: d.cache_id,
         num_caches: d.num_caches,
         thread_ctx: d.thread_ctx,
@@ -241,6 +242,7 @@ fn detach_vp8(d: VP8Decoder<'_>) -> VP8Decoder<'static> {
         filter_type: d.filter_type,
         fstrengths: d.fstrengths,
         alpha_data: None,
+        alpha_bytes: d.alpha_bytes,
         is_alpha_decoded: d.is_alpha_decoded,
         alpha_plane: d.alpha_plane,
         alpha_dithering: d.alpha_dithering,
@@ -506,7 +508,11 @@ impl<'a, 'p> Run<'a, 'p> {
         if dec.status != VP8StatusCode::Ok {
             return R::Err(dec.status);
         }
-        // dec.mt_method = VP8GetThreadMethod(..) is 0: threads are not ported.
+        dec.mt_method = vp8_get_thread_method(
+            self.params.options.is_some_and(|o| o.use_threads != 0),
+            self.io.width,
+            self.io.height,
+        );
         let dopts = self.params.options.map(|o| VP8DitheringOptions {
             dithering_strength: o.dithering_strength,
             alpha_dithering_strength: o.alpha_dithering_strength,

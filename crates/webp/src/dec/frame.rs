@@ -9,6 +9,8 @@ use super::vp8i::*;
 use crate::dsp::dec::*;
 use crate::types::{VP8StatusCode, ALPHA_HEADER_LEN, ALPHA_PREPROCESSED_LEVELS};
 use crate::utils::random::{Vp8Random, VP8_RANDOM_DITHER_FIX};
+use crate::utils::thread::{webp_get_worker_interface, WebPWorker};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 //------------------------------------------------------------------------------
 // Main reconstruction function.
@@ -454,13 +456,23 @@ fn macroblock_vpos(mb_y: i32) -> i32 {
     mb_y * 16 // vertical position of a MB
 }
 
-// C: src/dec/frame_dec.c:FinishRow. Finalize and transmit a complete row. Return false in case of user-abort.
-fn finish_row<'a>(
-    dec: &mut VP8Decoder<'a>,
-    io: &mut VP8Io<'a>,
-    hooks: &mut dyn VP8IoHooks,
-) -> bool {
-    let mut ok = true;
+/// Where `put` finds the rows of a finished macroblock row: indices into `cache_y/u/v` (and `alpha_plane`).
+/// (C: the `io->y/u/v/a` pointers and `io->mb_y/mb_w/mb_h`, set by FinishRow just before calling `io->put`.)
+#[derive(Clone, Copy, Debug)]
+struct PutParams {
+    mb_y: i32,
+    mb_w: i32,
+    mb_h: i32,
+    y_pos: usize,
+    u_pos: usize,
+    v_pos: usize,
+    a_pos: Option<usize>,
+}
+
+/// C: the part of FinishRow before the `io->put` call (reconstruct for mt_method 2 is done by the caller):
+/// filtering, dithering, alpha decoding and the computation of the rows to emit. `Err(())` means an error was
+/// recorded with `vp8_set_error` (alpha decoding failure). `Ok(None)` means there is nothing to emit.
+fn finish_row_prepare(dec: &mut VP8Decoder, io: &mut VP8Io) -> Result<Option<PutParams>, ()> {
     let ctx = dec.thread_ctx;
     let cache_id = ctx.id;
     let extra_y_rows = K_FILTER_EXTRA_ROWS[dec.filter_type as usize];
@@ -511,11 +523,12 @@ fn finish_row<'a>(
         if dec.alpha_data.is_some() && y_start < y_end {
             a_pos = vp8_decompress_alpha_rows(dec, io, y_start, y_end - y_start);
             if a_pos.is_none() {
-                return vp8_set_error(
+                vp8_set_error(
                     dec,
                     VP8StatusCode::BitstreamError,
                     "Could not decode alpha data.",
                 );
+                return Err(());
             }
         }
         if y_start < io.crop_top {
@@ -541,17 +554,33 @@ fn finish_row<'a>(
             io.mb_y = y_start - io.crop_top;
             io.mb_w = io.crop_right - io.crop_left;
             io.mb_h = y_end - y_start;
-            let rows = IoRows {
-                y: &dec.cache_y[y_pos..],
-                u: &dec.cache_u[u_pos..],
-                v: &dec.cache_v[v_pos..],
-                a: a_pos.map(|_| &dec.alpha_plane[..]),
-                a_start: a_pos.unwrap_or(0),
-            };
-            ok = hooks.put(io, &rows);
+            return Ok(Some(PutParams {
+                mb_y: io.mb_y,
+                mb_w: io.mb_w,
+                mb_h: io.mb_h,
+                y_pos,
+                u_pos,
+                v_pos,
+                a_pos,
+            }));
         }
     }
-    // rotate top samples if needed
+    Ok(None)
+}
+
+/// C: the "rotate top samples if needed" tail of FinishRow.
+fn finish_row_rotate(dec: &mut VP8Decoder) {
+    let ctx = dec.thread_ctx;
+    let cache_id = ctx.id;
+    let extra_y_rows = K_FILTER_EXTRA_ROWS[dec.filter_type as usize];
+    let ysize = (extra_y_rows * dec.cache_y_stride) as usize;
+    let uvsize = ((extra_y_rows / 2) * dec.cache_uv_stride) as usize;
+    let y_offset = (cache_id * 16 * dec.cache_y_stride) as usize;
+    let uv_offset = (cache_id * 8 * dec.cache_uv_stride) as usize;
+    let ydst = dec.cache_y_off - ysize + y_offset;
+    let udst = dec.cache_u_off - uvsize + uv_offset;
+    let vdst = dec.cache_v_off - uvsize + uv_offset;
+    let is_last_row = ctx.mb_y >= dec.br_mb_y - 1;
     if cache_id + 1 == dec.num_caches && !is_last_row {
         let s = ydst + 16 * dec.cache_y_stride as usize;
         dec.cache_y
@@ -563,8 +592,148 @@ fn finish_row<'a>(
         dec.cache_v
             .copy_within(s..s + uvsize, dec.cache_v_off - uvsize);
     }
+}
 
+// C: src/dec/frame_dec.c:FinishRow (the mt_method == 0 flow: everything on the calling thread).
+// Finalize and transmit a complete row. Return false in case of user-abort.
+fn finish_row<'a>(
+    dec: &mut VP8Decoder<'a>,
+    io: &mut VP8Io<'a>,
+    hooks: &mut dyn VP8IoHooks,
+) -> bool {
+    let mut ok = true;
+    match finish_row_prepare(dec, io) {
+        Err(()) => return false,
+        Ok(Some(p)) => {
+            let rows = IoRows {
+                y: &dec.cache_y[p.y_pos..],
+                u: &dec.cache_u[p.u_pos..],
+                v: &dec.cache_v[p.v_pos..],
+                a: p.a_pos.map(|_| &dec.alpha_plane[..]),
+                a_start: p.a_pos.unwrap_or(0),
+            };
+            ok = hooks.put(io, &rows);
+        }
+        Ok(None) => {}
+    }
+    finish_row_rotate(dec);
     ok
+}
+
+//------------------------------------------------------------------------------
+// Multi-threaded flow (mt_method > 0).
+//
+// DEVIATION from the C (forced by safe Rust: the worker thread must own what it touches, and the output hooks
+// borrow the caller's buffers):
+// * C's `VP8ThreadContext` (the `io` copy, `mb_data` and `f_info` buffers) plus every decoder buffer that
+//   FinishRow touches (yuv_b, yuv_t, the caches, the alpha plane/decoder, the dither generator) live in
+//   `MtBackend::dec`, a second `VP8Decoder` owned by the worker through an `Arc<Mutex<..>>`; the main thread swaps
+//   its parsed `mb_data` / `f_info` with the backend's, exactly like the C swaps the pointers.
+// * The worker does reconstruct (mt_method 2), filtering, dithering and alpha decoding; `io->put` is called on the
+//   calling thread right after the row's `Sync` (in the very same sequence points where C has completed the put:
+//   the next `VP8ProcessRow` and `VP8ExitCritical`), because the hooks are not `Send`/`'static`.
+
+/// Rows ready to be handed to `put` by the main thread (the worker's output).
+#[derive(Clone, Copy, Debug)]
+struct PutJob {
+    p: PutParams,
+}
+
+/// The worker-owned decoder state (see the module notes above).
+struct MtBackend {
+    dec: VP8Decoder<'static>,
+    /// C: `thread_ctx.io` (the `io` copy of the row being processed)
+    io: VP8Io<'static>,
+    put: Option<PutJob>,
+}
+
+/// C: the `dec->worker` + `thread_ctx` pair.
+pub struct VP8MtState {
+    worker: WebPWorker,
+    backend: Arc<Mutex<MtBackend>>,
+}
+
+fn lock_backend(b: &Mutex<MtBackend>) -> MutexGuard<'_, MtBackend> {
+    b.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn static_io(io: &VP8Io) -> VP8Io<'static> {
+    VP8Io {
+        width: io.width,
+        height: io.height,
+        mb_y: io.mb_y,
+        mb_w: io.mb_w,
+        mb_h: io.mb_h,
+        y_stride: io.y_stride,
+        uv_stride: io.uv_stride,
+        fancy_upsampling: io.fancy_upsampling,
+        data: &[],
+        bypass_filtering: io.bypass_filtering,
+        use_cropping: io.use_cropping,
+        crop_left: io.crop_left,
+        crop_right: io.crop_right,
+        crop_top: io.crop_top,
+        crop_bottom: io.crop_bottom,
+        use_scaling: io.use_scaling,
+        scaled_width: io.scaled_width,
+        scaled_height: io.scaled_height,
+    }
+}
+
+// C: src/dec/frame_dec.c:FinishRow (the worker's part, see the notes above)
+fn mt_finish_row(be: &mut MtBackend) -> bool {
+    let ctx = be.dec.thread_ctx;
+    if be.dec.mt_method == 2 {
+        reconstruct_row(&mut be.dec, &ctx);
+    }
+    be.put = None;
+    match finish_row_prepare(&mut be.dec, &mut be.io) {
+        Err(()) => return false,
+        Ok(p) => be.put = p.map(|p| PutJob { p }),
+    }
+    finish_row_rotate(&mut be.dec);
+    true
+}
+
+/// `Sync` the worker, then hand the finished row to `put` on this thread. False if the worker (or `put`) failed;
+/// a decoding error recorded by the worker is carried over to `dec` first (the status is shared in the C).
+fn mt_sync<'a>(dec: &mut VP8Decoder<'a>, io: &VP8Io<'a>, hooks: &mut dyn VP8IoHooks) -> bool {
+    let Some(mt) = dec.mt.as_mut() else {
+        return true;
+    };
+    let ok = webp_get_worker_interface().sync(&mut mt.worker);
+    let mut be = lock_backend(&mt.backend);
+    if !ok {
+        if dec.status == VP8StatusCode::Ok && be.dec.status != VP8StatusCode::Ok {
+            dec.status = be.dec.status;
+            dec.error_msg = be.dec.error_msg;
+            dec.ready = false;
+        }
+        return false;
+    }
+    if let Some(job) = be.put.take() {
+        let p = job.p;
+        let mut pio = io.clone();
+        pio.mb_y = p.mb_y;
+        pio.mb_w = p.mb_w;
+        pio.mb_h = p.mb_h;
+        let rows = IoRows {
+            y: &be.dec.cache_y[p.y_pos..],
+            u: &be.dec.cache_u[p.u_pos..],
+            v: &be.dec.cache_v[p.v_pos..],
+            a: p.a_pos.map(|_| &be.dec.alpha_plane[..]),
+            a_start: p.a_pos.unwrap_or(0),
+        };
+        if !hooks.put(&pio, &rows) {
+            // C: had_error of the worker; the next Sync() would keep reporting it.
+            drop(be);
+            if let Some(mt) = dec.mt.as_mut() {
+                mt.worker.had_error = true;
+            }
+            return false;
+        }
+    }
+    true
 }
 
 //------------------------------------------------------------------------------
@@ -576,12 +745,56 @@ pub fn vp8_process_row<'a>(
     hooks: &mut dyn VP8IoHooks,
 ) -> bool {
     let filter_row = dec.filter_type > 0 && dec.mb_y >= dec.tl_mb_y && dec.mb_y <= dec.br_mb_y;
-    // mt_method == 0 (threads are not ported): ctx->id and ctx->f_info are already set
-    dec.thread_ctx.mb_y = dec.mb_y;
-    dec.thread_ctx.filter_row = filter_row;
-    let ctx = dec.thread_ctx;
-    reconstruct_row(dec, &ctx);
-    finish_row(dec, io, hooks)
+    if dec.mt_method == 0 {
+        // ctx->id and ctx->f_info are already set
+        dec.thread_ctx.mb_y = dec.mb_y;
+        dec.thread_ctx.filter_row = filter_row;
+        let ctx = dec.thread_ctx;
+        reconstruct_row(dec, &ctx);
+        finish_row(dec, io, hooks)
+    } else {
+        // Finish previous job *before* updating context
+        if !mt_sync(dec, io, hooks) {
+            return false;
+        }
+        // spawn a new deblocking/output job
+        let (mb_y, cache_id, mt_method) = (dec.mb_y, dec.cache_id, dec.mt_method);
+        {
+            let Some(mt) = dec.mt.as_mut() else {
+                return false;
+            };
+            let mut be = lock_backend(&mt.backend);
+            be.io = static_io(io);
+            be.dec.thread_ctx = VP8ThreadContext {
+                id: cache_id,
+                mb_y,
+                filter_row,
+            };
+            if mt_method == 2 {
+                // swap macroblock data
+                std::mem::swap(&mut dec.mb_data, &mut be.dec.mb_data);
+            } else {
+                // perform reconstruction directly in main thread
+                std::mem::swap(&mut dec.mb_data, &mut be.dec.mb_data);
+                let ctx = be.dec.thread_ctx;
+                reconstruct_row(&mut be.dec, &ctx);
+                std::mem::swap(&mut dec.mb_data, &mut be.dec.mb_data);
+            }
+            if filter_row {
+                // swap filter info
+                std::mem::swap(&mut dec.f_info, &mut be.dec.f_info);
+            }
+        }
+        // (reconstruct)+filter in parallel
+        if let Some(mt) = dec.mt.as_mut() {
+            webp_get_worker_interface().launch(&mut mt.worker);
+        }
+        dec.cache_id += 1;
+        if dec.cache_id == dec.num_caches {
+            dec.cache_id = 0;
+        }
+        true
+    }
 }
 
 //------------------------------------------------------------------------------
@@ -643,30 +856,116 @@ pub fn vp8_enter_critical<'a>(
 
 // C: src/dec/frame_dec.c:VP8ExitCritical
 pub fn vp8_exit_critical<'a>(
-    _dec: &mut VP8Decoder<'a>,
+    dec: &mut VP8Decoder<'a>,
     io: &VP8Io<'a>,
     hooks: &mut dyn VP8IoHooks,
 ) -> bool {
-    // mt_method == 0: nothing to sync.
+    let mut ok = true;
+    if dec.mt_method > 0 {
+        ok = mt_sync(dec, io, hooks);
+        if !ok {
+            vp8_set_error(dec, VP8StatusCode::UserAbort, "Output aborted.");
+        }
+    }
     hooks.teardown(io);
-    true
+    ok
 }
 
 //------------------------------------------------------------------------------
 
+const MT_CACHE_LINES: i32 = 3;
 const ST_CACHE_LINES: i32 = 1; // 1 cache row only for single-threaded case
 
-// C: src/dec/frame_dec.c:InitThreadContext (single-threaded branch only)
+// C: src/dec/frame_dec.c:InitThreadContext. The worker's hook and data are installed later, by
+// `setup_mt_backend`, once the buffers exist (the hook has to own them).
 fn init_thread_context(dec: &mut VP8Decoder) -> bool {
     dec.cache_id = 0;
-    dec.num_caches = ST_CACHE_LINES;
+    dec.mt = None;
+    if dec.mt_method > 0 {
+        let mut worker = WebPWorker::new();
+        let wi = webp_get_worker_interface();
+        wi.init(&mut worker);
+        if !wi.reset(&mut worker) {
+            return vp8_set_error(
+                dec,
+                VP8StatusCode::OutOfMemory,
+                "thread initialization failed.",
+            );
+        }
+        let be = MtBackend {
+            dec: VP8Decoder::new(),
+            io: VP8Io::new(),
+            put: None,
+        };
+        dec.mt = Some(Box::new(VP8MtState {
+            worker,
+            backend: Arc::new(Mutex::new(be)),
+        }));
+        dec.num_caches = if dec.filter_type > 0 {
+            MT_CACHE_LINES
+        } else {
+            MT_CACHE_LINES - 1
+        };
+    } else {
+        dec.num_caches = ST_CACHE_LINES;
+    }
     true
 }
 
-// C: src/dec/frame_dec.c:VP8GetThreadMethod
-// DEVIATION: threads are not ported (PORTING.md rule 5), so the method is always 0 ("off"); the output of the
-// threaded paths is identical to the single-threaded one by libwebp's contract.
-pub fn vp8_get_thread_method(_use_threads: bool, _width: i32, _height: i32) -> i32 {
+/// Moves the buffers FinishRow touches into the worker's backend decoder and installs the worker's hook.
+fn setup_mt_backend(dec: &mut VP8Decoder) {
+    let Some(mt) = dec.mt.as_mut() else { return };
+    {
+        let mut be = lock_backend(&mt.backend);
+        let b = &mut be.dec;
+        b.mt_method = dec.mt_method;
+        b.status = VP8StatusCode::Ok;
+        b.pic_hdr = dec.pic_hdr;
+        b.filter_type = dec.filter_type;
+        b.mb_w = dec.mb_w;
+        b.mb_h = dec.mb_h;
+        b.tl_mb_x = dec.tl_mb_x;
+        b.tl_mb_y = dec.tl_mb_y;
+        b.br_mb_x = dec.br_mb_x;
+        b.br_mb_y = dec.br_mb_y;
+        b.dither = dec.dither;
+        b.dithering_rg = dec.dithering_rg.clone();
+        b.num_caches = dec.num_caches;
+        b.cache_id = 0;
+        b.cache_y_stride = dec.cache_y_stride;
+        b.cache_uv_stride = dec.cache_uv_stride;
+        b.cache_y_off = dec.cache_y_off;
+        b.cache_u_off = dec.cache_u_off;
+        b.cache_v_off = dec.cache_v_off;
+        b.cache_y = std::mem::take(&mut dec.cache_y);
+        b.cache_u = std::mem::take(&mut dec.cache_u);
+        b.cache_v = std::mem::take(&mut dec.cache_v);
+        b.yuv_b = std::mem::take(&mut dec.yuv_b);
+        b.yuv_t = std::mem::take(&mut dec.yuv_t);
+        b.mb_data = vec![VP8MBData::default(); dec.mb_w as usize];
+        b.f_info = vec![VP8FInfo::default(); dec.f_info.len()];
+        // alpha: the worker decodes it; it needs its own copy of the ALPH chunk (the input is borrowed).
+        b.alpha_data = dec.alpha_data.map(|_| &[][..]);
+        b.alpha_bytes = dec.alpha_data.map(|a| Arc::from(a.to_vec()));
+        b.alpha_dithering = dec.alpha_dithering;
+        b.is_alpha_decoded = false;
+        b.alpha_plane = std::mem::take(&mut dec.alpha_plane);
+        b.alph_dec = None;
+        b.thread_ctx = VP8ThreadContext::default();
+    }
+    let backend = Arc::clone(&mt.backend);
+    mt.worker.hook = Some(Box::new(move || mt_finish_row(&mut lock_backend(&backend))));
+}
+
+// C: src/dec/frame_dec.c:VP8GetThreadMethod (`options == NULL` is `use_threads == false`).
+// Returns the multi-threading method to use (0=off).
+pub fn vp8_get_thread_method(use_threads: bool, width: i32, _height: i32) -> i32 {
+    if !use_threads {
+        return 0;
+    }
+    if width >= MIN_WIDTH_FOR_THREADS {
+        return 2;
+    }
     0
 }
 
@@ -735,6 +1034,7 @@ pub fn vp8_init_frame(dec: &mut VP8Decoder, io: &mut VP8Io) -> bool {
         return false;
     }
     init_io(dec, io);
+    setup_mt_backend(dec);
     // VP8DspInit(): no runtime initialisation needed (plain functions / const tables).
     true
 }

@@ -265,7 +265,11 @@ pub fn vp8_decompress_alpha_rows(
     }
 
     if !dec.is_alpha_decoded {
-        let alpha_data = dec.alpha_data.unwrap_or(&[]);
+        let alpha_arc = dec.alpha_bytes.clone();
+        let alpha_data: &[u8] = match &alpha_arc {
+            Some(a) => &a[..],
+            None => dec.alpha_data.unwrap_or(&[]),
+        };
         let mut ad = match dec.alph_dec.take() {
             Some(ad) => ad,
             None => {
