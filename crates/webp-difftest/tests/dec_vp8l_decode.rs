@@ -2,9 +2,13 @@
 //! flat shims in crates/webp-oracle/c/shim_dec_vp8l_decode.c. Inputs are raw VP8L chunk payloads.
 use webp::dec::buffer::{webp_allocate_dec_buffer, WebPDecBuffer, WebPDecoderOptions};
 use webp::dec::io::{VP8Io, WebPDecParams};
-use webp::dec::vp8l::{vp8l_check_signature, vp8l_decode_header, vp8l_decode_image, vp8l_get_info, vp8l_new};
+use webp::dec::vp8l::{
+    vp8l_check_signature, vp8l_decode_header, vp8l_decode_image, vp8l_get_info, vp8l_new,
+};
 use webp::types::VP8StatusCode;
-use webp_difftest::{encoder_settings, image, oracle_encode, Alpha, Kind, Rng, ALPHAS, KINDS, SIZES};
+use webp_difftest::{
+    encoder_settings, image, oracle_encode, Alpha, Kind, Rng, ALPHAS, KINDS, SIZES,
+};
 use webp_oracle as _;
 
 extern "C" {
@@ -156,7 +160,8 @@ fn rust_decode(d: &[u8], mode: i32, p: &[i32]) -> Res {
 fn vp8l_payload(file: &[u8]) -> Option<&[u8]> {
     let mut off = 12;
     while off + 8 <= file.len() {
-        let size = u32::from_le_bytes([file[off + 4], file[off + 5], file[off + 6], file[off + 7]]) as usize;
+        let size = u32::from_le_bytes([file[off + 4], file[off + 5], file[off + 6], file[off + 7]])
+            as usize;
         let end = (off + 8 + size).min(file.len());
         if &file[off..off + 4] == b"VP8L" {
             return Some(&file[off + 8..end]);
@@ -199,7 +204,12 @@ fn check(name: &str, d: &[u8], mode: i32, p: &[i32]) {
     let r = rust_decode(d, mode, p);
     if c != r {
         let first = c.bytes.iter().zip(r.bytes.iter()).position(|(a, b)| a != b);
-        let ndiff = c.bytes.iter().zip(r.bytes.iter()).filter(|(a, b)| a != b).count();
+        let ndiff = c
+            .bytes
+            .iter()
+            .zip(r.bytes.iter())
+            .filter(|(a, b)| a != b)
+            .count();
         panic!(
             "{name} mode={mode} params={p:?} len={} data={:02x?}\n C: status={} hdr={} dec={} dec_status={} last_y={} {}x{} nbytes={}\n R: status={} hdr={} dec={} dec_status={} last_y={} {}x{} nbytes={}\n first_diff={first:?} ndiff={ndiff} cb={:?} rb={:?}",
             d.len(), &d[..d.len().min(64)],
@@ -219,9 +229,20 @@ fn dec_vp8l_info_matches() {
     let test = |d: &[u8]| {
         let mut o = [0i32; 5];
         unsafe { shim_dec_vp8l_info(d.as_ptr(), d.len(), o.as_mut_ptr()) };
-        assert_eq!(o[0] != 0, vp8l_check_signature(d), "signature len={}", d.len());
+        assert_eq!(
+            o[0] != 0,
+            vp8l_check_signature(d),
+            "signature len={}",
+            d.len()
+        );
         let r = vp8l_get_info(d);
-        assert_eq!(o[1] != 0, r.is_some(), "get_info ok len={} {:?}", d.len(), &d[..d.len().min(8)]);
+        assert_eq!(
+            o[1] != 0,
+            r.is_some(),
+            "get_info ok len={} {:?}",
+            d.len(),
+            &d[..d.len().min(8)]
+        );
         if let Some((w, h, a)) = r {
             assert_eq!((o[2], o[3], o[4]), (w, h, a));
         }
@@ -273,7 +294,9 @@ fn dec_vp8l_decode_crop_scale() {
     let corpus = lossless_corpus(61);
     let mut cases = 0;
     for (name, d) in &corpus {
-        let Some((w, h, _)) = vp8l_get_info(d) else { continue };
+        let Some((w, h, _)) = vp8l_get_info(d) else {
+            continue;
+        };
         let (w, h) = (w as i32, h as i32);
         let crops: Vec<Vec<i32>> = vec![
             vec![1, 0, 0, w, h],
@@ -281,7 +304,16 @@ fn dec_vp8l_decode_crop_scale() {
             vec![1, w / 3, h / 4, (w / 2).max(1), (h / 2).max(1)],
             vec![0, 0, 0, 0, 0, 1, (w / 2).max(1), (h / 2).max(1)],
             vec![0, 0, 0, 0, 0, 1, w + 3, h + 5],
-            vec![1, w / 4, h / 4, (w / 2).max(1), (h / 2).max(1), 1, (w / 3).max(1), (h / 3).max(1)],
+            vec![
+                1,
+                w / 4,
+                h / 4,
+                (w / 2).max(1),
+                (h / 2).max(1),
+                1,
+                (w / 3).max(1),
+                (h / 3).max(1),
+            ],
         ];
         for p in &crops {
             for mode in [1, 3, 7, 11, 12] {
