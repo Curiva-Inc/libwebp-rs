@@ -6,5 +6,9 @@
 
 pub mod extras;
 pub mod gl;
+#[cfg(feature = "gui")]
+pub mod gui;
 pub mod risk_table;
 pub mod vwebp;
+pub mod vwebp_sdl;
+pub mod webp_to_sdl;

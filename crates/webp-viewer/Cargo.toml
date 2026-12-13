@@ -19,6 +19,9 @@ name = "vwebp_sdl"
 path = "src/bin/vwebp_sdl.rs"
 
 [features]
+# Compiles the ORIGINAL C vwebp.c against a recording GLUT stub for the differential tests (enabled by the self
+# dev-dependency below, so a plain `cargo test` runs them).
+oracle = []
 # Software-rendered window (minifb) in place of the C's OpenGL/GLUT / SDL2. Off by default: headless CI needs no display.
 gui = ["dep:minifb"]
 
@@ -28,6 +31,10 @@ webp-imageio = { path = "../webp-imageio" }
 webp-tools = { path = "../webp-tools" }
 minifb = { version = "0.28", optional = true }
 
+[build-dependencies]
+cc = "1"
+
 [dev-dependencies]
+webp-viewer = { path = ".", features = ["oracle"] }
 webp-difftest = { path = "../webp-difftest" }
 webp-oracle = { path = "../webp-oracle" }

@@ -980,12 +980,14 @@ dependencies = [
 name = "webp-viewer"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "minifb",
  "webp",
  "webp-difftest",
  "webp-imageio",
  "webp-oracle",
  "webp-tools",
+ "webp-viewer",
 ]
 
 [[package]]
