@@ -245,40 +245,139 @@ pub fn vp8l_predictor3(_left: u32, top: &[u32], t: usize) -> u32 {
 pub fn vp8l_predictor4(_left: u32, top: &[u32], t: usize) -> u32 {
     top[t - 1]
 }
-// C: src/dsp/lossless.c:140
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_predictor5_c` is the scalar C version.
 pub fn vp8l_predictor5(left: u32, top: &[u32], t: usize) -> u32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_predictor5(left, top, t);
+        }
+    }
+    vp8l_predictor5_c(left, top, t)
+}
+
+// C: src/dsp/lossless.c:140
+pub fn vp8l_predictor5_c(left: u32, top: &[u32], t: usize) -> u32 {
     average3(left, top[t], top[t + 1])
 }
-// C: src/dsp/lossless.c:145
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_predictor6_c` is the scalar C version.
 pub fn vp8l_predictor6(left: u32, top: &[u32], t: usize) -> u32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_predictor6(left, top, t);
+        }
+    }
+    vp8l_predictor6_c(left, top, t)
+}
+
+// C: src/dsp/lossless.c:145
+pub fn vp8l_predictor6_c(left: u32, top: &[u32], t: usize) -> u32 {
     average2(left, top[t - 1])
 }
-// C: src/dsp/lossless.c:150
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_predictor7_c` is the scalar C version.
 pub fn vp8l_predictor7(left: u32, top: &[u32], t: usize) -> u32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_predictor7(left, top, t);
+        }
+    }
+    vp8l_predictor7_c(left, top, t)
+}
+
+// C: src/dsp/lossless.c:150
+pub fn vp8l_predictor7_c(left: u32, top: &[u32], t: usize) -> u32 {
     average2(left, top[t])
 }
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_predictor8_c` is the scalar C version.
+pub fn vp8l_predictor8(left: u32, top: &[u32], t: usize) -> u32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_predictor8(left, top, t);
+        }
+    }
+    vp8l_predictor8_c(left, top, t)
+}
+
 // C: src/dsp/lossless.c:155
-pub fn vp8l_predictor8(_left: u32, top: &[u32], t: usize) -> u32 {
+pub fn vp8l_predictor8_c(_left: u32, top: &[u32], t: usize) -> u32 {
     average2(top[t - 1], top[t])
 }
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_predictor9_c` is the scalar C version.
+pub fn vp8l_predictor9(left: u32, top: &[u32], t: usize) -> u32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_predictor9(left, top, t);
+        }
+    }
+    vp8l_predictor9_c(left, top, t)
+}
+
 // C: src/dsp/lossless.c:161
-pub fn vp8l_predictor9(_left: u32, top: &[u32], t: usize) -> u32 {
+pub fn vp8l_predictor9_c(_left: u32, top: &[u32], t: usize) -> u32 {
     average2(top[t], top[t + 1])
 }
-// C: src/dsp/lossless.c:167
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_predictor10_c` is the scalar C version.
 pub fn vp8l_predictor10(left: u32, top: &[u32], t: usize) -> u32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_predictor10(left, top, t);
+        }
+    }
+    vp8l_predictor10_c(left, top, t)
+}
+
+// C: src/dsp/lossless.c:167
+pub fn vp8l_predictor10_c(left: u32, top: &[u32], t: usize) -> u32 {
     average4(left, top[t - 1], top[t], top[t + 1])
 }
-// C: src/dsp/lossless.c:172
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_predictor11_c` is the scalar C version.
 pub fn vp8l_predictor11(left: u32, top: &[u32], t: usize) -> u32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_predictor11(left, top, t);
+        }
+    }
+    vp8l_predictor11_c(left, top, t)
+}
+
+// C: src/dsp/lossless.c:172
+pub fn vp8l_predictor11_c(left: u32, top: &[u32], t: usize) -> u32 {
     select(top[t], left, top[t - 1])
 }
-// C: src/dsp/lossless.c:177
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_predictor12_c` is the scalar C version.
 pub fn vp8l_predictor12(left: u32, top: &[u32], t: usize) -> u32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_predictor12(left, top, t);
+        }
+    }
+    vp8l_predictor12_c(left, top, t)
+}
+
+// C: src/dsp/lossless.c:177
+pub fn vp8l_predictor12_c(left: u32, top: &[u32], t: usize) -> u32 {
     clamped_add_subtract_full(left, top[t], top[t - 1])
 }
-// C: src/dsp/lossless.c:182
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_predictor13_c` is the scalar C version.
 pub fn vp8l_predictor13(left: u32, top: &[u32], t: usize) -> u32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_predictor13(left, top, t);
+        }
+    }
+    vp8l_predictor13_c(left, top, t)
+}
+
+// C: src/dsp/lossless.c:182
+pub fn vp8l_predictor13_c(left: u32, top: &[u32], t: usize) -> u32 {
     clamped_add_subtract_half(left, top[t], top[t - 1])
 }
 
@@ -313,9 +412,29 @@ pub(crate) fn left_of(buf: &[u32], idx: usize) -> u32 {
     }
 }
 
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `predictor_add0_c` is the scalar C version.
+pub fn predictor_add0(
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    num_pixels: usize,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_avx2::predictor_add0(inp, out, out_pos, upper_pos, num_pixels);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::predictor_add0(inp, out, out_pos, upper_pos, num_pixels);
+        }
+    }
+    predictor_add0_c(inp, out, out_pos, upper_pos, num_pixels)
+}
+
 // C: src/dsp/lossless.c:188 (`PredictorAdd0_C`).
 // `inp` starts at the first input pixel; `out[out_pos..out_pos + num_pixels]` is written.
-pub fn predictor_add0(
+pub fn predictor_add0_c(
     inp: &[u32],
     out: &mut [u32],
     out_pos: usize,
@@ -327,8 +446,28 @@ pub fn predictor_add0(
     }
 }
 
-// C: src/dsp/lossless.c:194 (`PredictorAdd1_C`). Reads `out[out_pos - 1]`.
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `predictor_add1_c` is the scalar C version.
 pub fn predictor_add1(
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    num_pixels: usize,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_avx2::predictor_add1(inp, out, out_pos, upper_pos, num_pixels);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::predictor_add1(inp, out, out_pos, upper_pos, num_pixels);
+        }
+    }
+    predictor_add1_c(inp, out, out_pos, upper_pos, num_pixels)
+}
+
+// C: src/dsp/lossless.c:194 (`PredictorAdd1_C`). Reads `out[out_pos - 1]`.
+pub fn predictor_add1_c(
     inp: &[u32],
     out: &mut [u32],
     out_pos: usize,
@@ -361,19 +500,247 @@ macro_rules! generate_predictor_add {
     };
 }
 
+// Dispatcher (C `VP8LDspInit`: SSE2, then AVX2 override); `predictor_add2_c` is the scalar C version.
+pub fn predictor_add2(
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    num_pixels: usize,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_avx2::predictor_add2(inp, out, out_pos, upper_pos, num_pixels);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::predictor_add2(inp, out, out_pos, upper_pos, num_pixels);
+        }
+    }
+    predictor_add2_c(inp, out, out_pos, upper_pos, num_pixels)
+}
+
+// Dispatcher (C `VP8LDspInit`: SSE2, then AVX2 override); `predictor_add3_c` is the scalar C version.
+pub fn predictor_add3(
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    num_pixels: usize,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_avx2::predictor_add3(inp, out, out_pos, upper_pos, num_pixels);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::predictor_add3(inp, out, out_pos, upper_pos, num_pixels);
+        }
+    }
+    predictor_add3_c(inp, out, out_pos, upper_pos, num_pixels)
+}
+
+// Dispatcher (C `VP8LDspInit`: SSE2, then AVX2 override); `predictor_add4_c` is the scalar C version.
+pub fn predictor_add4(
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    num_pixels: usize,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_avx2::predictor_add4(inp, out, out_pos, upper_pos, num_pixels);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::predictor_add4(inp, out, out_pos, upper_pos, num_pixels);
+        }
+    }
+    predictor_add4_c(inp, out, out_pos, upper_pos, num_pixels)
+}
+
+// Dispatcher (C `VP8LDspInit`: SSE2, then AVX2 override); `predictor_add5_c` is the scalar C version.
+pub fn predictor_add5(
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    num_pixels: usize,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::predictor_add5(inp, out, out_pos, upper_pos, num_pixels);
+        }
+    }
+    predictor_add5_c(inp, out, out_pos, upper_pos, num_pixels)
+}
+
+// Dispatcher (C `VP8LDspInit`: SSE2, then AVX2 override); `predictor_add6_c` is the scalar C version.
+pub fn predictor_add6(
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    num_pixels: usize,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::predictor_add6(inp, out, out_pos, upper_pos, num_pixels);
+        }
+    }
+    predictor_add6_c(inp, out, out_pos, upper_pos, num_pixels)
+}
+
+// Dispatcher (C `VP8LDspInit`: SSE2, then AVX2 override); `predictor_add7_c` is the scalar C version.
+pub fn predictor_add7(
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    num_pixels: usize,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::predictor_add7(inp, out, out_pos, upper_pos, num_pixels);
+        }
+    }
+    predictor_add7_c(inp, out, out_pos, upper_pos, num_pixels)
+}
+
+// Dispatcher (C `VP8LDspInit`: SSE2, then AVX2 override); `predictor_add8_c` is the scalar C version.
+pub fn predictor_add8(
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    num_pixels: usize,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_avx2::predictor_add8(inp, out, out_pos, upper_pos, num_pixels);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::predictor_add8(inp, out, out_pos, upper_pos, num_pixels);
+        }
+    }
+    predictor_add8_c(inp, out, out_pos, upper_pos, num_pixels)
+}
+
+// Dispatcher (C `VP8LDspInit`: SSE2, then AVX2 override); `predictor_add9_c` is the scalar C version.
+pub fn predictor_add9(
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    num_pixels: usize,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_avx2::predictor_add9(inp, out, out_pos, upper_pos, num_pixels);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::predictor_add9(inp, out, out_pos, upper_pos, num_pixels);
+        }
+    }
+    predictor_add9_c(inp, out, out_pos, upper_pos, num_pixels)
+}
+
+// Dispatcher (C `VP8LDspInit`: SSE2, then AVX2 override); `predictor_add10_c` is the scalar C version.
+pub fn predictor_add10(
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    num_pixels: usize,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_avx2::predictor_add10(inp, out, out_pos, upper_pos, num_pixels);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::predictor_add10(inp, out, out_pos, upper_pos, num_pixels);
+        }
+    }
+    predictor_add10_c(inp, out, out_pos, upper_pos, num_pixels)
+}
+
+// Dispatcher (C `VP8LDspInit`: SSE2, then AVX2 override); `predictor_add11_c` is the scalar C version.
+pub fn predictor_add11(
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    num_pixels: usize,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_avx2::predictor_add11(inp, out, out_pos, upper_pos, num_pixels);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::predictor_add11(inp, out, out_pos, upper_pos, num_pixels);
+        }
+    }
+    predictor_add11_c(inp, out, out_pos, upper_pos, num_pixels)
+}
+
+// Dispatcher (C `VP8LDspInit`: SSE2, then AVX2 override); `predictor_add12_c` is the scalar C version.
+pub fn predictor_add12(
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    num_pixels: usize,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_avx2::predictor_add12(inp, out, out_pos, upper_pos, num_pixels);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::predictor_add12(inp, out, out_pos, upper_pos, num_pixels);
+        }
+    }
+    predictor_add12_c(inp, out, out_pos, upper_pos, num_pixels)
+}
+
+// Dispatcher (C `VP8LDspInit`: SSE2, then AVX2 override); `predictor_add13_c` is the scalar C version.
+pub fn predictor_add13(
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    num_pixels: usize,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::predictor_add13(inp, out, out_pos, upper_pos, num_pixels);
+        }
+    }
+    predictor_add13_c(inp, out, out_pos, upper_pos, num_pixels)
+}
+
 // C: src/dsp/lossless.c:203
-generate_predictor_add!(predictor_add2, vp8l_predictor2);
-generate_predictor_add!(predictor_add3, vp8l_predictor3);
-generate_predictor_add!(predictor_add4, vp8l_predictor4);
-generate_predictor_add!(predictor_add5, vp8l_predictor5);
-generate_predictor_add!(predictor_add6, vp8l_predictor6);
-generate_predictor_add!(predictor_add7, vp8l_predictor7);
-generate_predictor_add!(predictor_add8, vp8l_predictor8);
-generate_predictor_add!(predictor_add9, vp8l_predictor9);
-generate_predictor_add!(predictor_add10, vp8l_predictor10);
-generate_predictor_add!(predictor_add11, vp8l_predictor11);
-generate_predictor_add!(predictor_add12, vp8l_predictor12);
-generate_predictor_add!(predictor_add13, vp8l_predictor13);
+generate_predictor_add!(predictor_add2_c, vp8l_predictor2);
+generate_predictor_add!(predictor_add3_c, vp8l_predictor3);
+generate_predictor_add!(predictor_add4_c, vp8l_predictor4);
+generate_predictor_add!(predictor_add5_c, vp8l_predictor5_c);
+generate_predictor_add!(predictor_add6_c, vp8l_predictor6_c);
+generate_predictor_add!(predictor_add7_c, vp8l_predictor7_c);
+generate_predictor_add!(predictor_add8_c, vp8l_predictor8_c);
+generate_predictor_add!(predictor_add9_c, vp8l_predictor9_c);
+generate_predictor_add!(predictor_add10_c, vp8l_predictor10_c);
+generate_predictor_add!(predictor_add11_c, vp8l_predictor11_c);
+generate_predictor_add!(predictor_add12_c, vp8l_predictor12_c);
+generate_predictor_add!(predictor_add13_c, vp8l_predictor13_c);
 
 /// `VP8LPredictorsAdd[mode](in, upper, num_pixels, out)`; modes 14 and 15 are the padding sentinels
 /// (`PredictorAdd0`). `inp` starts at the first input pixel, `out_pos` / `upper_pos` index into `out`.
@@ -487,9 +854,23 @@ pub fn add_green_pixel(argb: u32) -> u32 {
     (argb & 0xff00_ff00) | red_blue
 }
 
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_add_green_to_blue_and_red_c` is the scalar C version.
+pub fn vp8l_add_green_to_blue_and_red(src: &[u32], num_pixels: usize, dst: &mut [u32]) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_avx2::vp8l_add_green_to_blue_and_red(src, num_pixels, dst);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_add_green_to_blue_and_red(src, num_pixels, dst);
+        }
+    }
+    vp8l_add_green_to_blue_and_red_c(src, num_pixels, dst)
+}
+
 /// Adds green to blue and red (inverse of 'subtract green'). `dst[i] = f(src[i])` for `i < num_pixels`.
 // C: src/dsp/lossless.c:265
-pub fn vp8l_add_green_to_blue_and_red(src: &[u32], num_pixels: usize, dst: &mut [u32]) {
+pub fn vp8l_add_green_to_blue_and_red_c(src: &[u32], num_pixels: usize, dst: &mut [u32]) {
     for i in 0..num_pixels {
         dst[i] = add_green_pixel(src[i]);
     }
@@ -505,9 +886,31 @@ fn color_code_to_multipliers(color_code: u32) -> Multipliers {
     }
 }
 
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_transform_color_inverse_c` is the scalar C version.
+pub fn vp8l_transform_color_inverse(
+    m: &Multipliers,
+    src: &[u32],
+    num_pixels: usize,
+    dst: &mut [u32],
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_avx2::vp8l_transform_color_inverse(m, src, num_pixels, dst);
+        }
+        if super::cpu::have_sse4_1() {
+            return super::lossless_sse41::vp8l_transform_color_inverse(m, src, num_pixels, dst);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_transform_color_inverse(m, src, num_pixels, dst);
+        }
+    }
+    vp8l_transform_color_inverse_c(m, src, num_pixels, dst)
+}
+
 /// `VP8LTransformColorInverse_C`: `dst[i]` from `src[i]` for `i < num_pixels`.
 // C: src/dsp/lossless.c:289
-pub fn vp8l_transform_color_inverse(
+pub fn vp8l_transform_color_inverse_c(
     m: &Multipliers,
     src: &[u32],
     num_pixels: usize,
@@ -801,9 +1204,26 @@ pub fn vp8l_inverse_transform_in_place(
 // ---------------------------------------------------------------------------------------------------------------
 // Colour space conversion. `dst` receives `num_pixels * bytes-per-pixel` bytes.
 
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_convert_bgra_to_rgb_c` is the scalar C version.
+pub fn vp8l_convert_bgra_to_rgb(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_avx2::vp8l_convert_bgra_to_rgb(src, num_pixels, dst);
+        }
+        if super::cpu::have_sse4_1() {
+            return super::lossless_sse41::vp8l_convert_bgra_to_rgb(src, num_pixels, dst);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_convert_bgra_to_rgb(src, num_pixels, dst);
+        }
+    }
+    vp8l_convert_bgra_to_rgb_c(src, num_pixels, dst)
+}
+
 /// `VP8LConvertBGRAToRGB_C`.
 // C: src/dsp/lossless.c:478
-pub fn vp8l_convert_bgra_to_rgb(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+pub fn vp8l_convert_bgra_to_rgb_c(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
     for (&argb, d) in src[..num_pixels]
         .iter()
         .zip(dst[..num_pixels * 3].as_chunks_mut::<3>().0.iter_mut())
@@ -814,9 +1234,23 @@ pub fn vp8l_convert_bgra_to_rgb(src: &[u32], num_pixels: usize, dst: &mut [u8]) 
     }
 }
 
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_convert_bgra_to_rgba_c` is the scalar C version.
+pub fn vp8l_convert_bgra_to_rgba(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_avx2::vp8l_convert_bgra_to_rgba(src, num_pixels, dst);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_convert_bgra_to_rgba(src, num_pixels, dst);
+        }
+    }
+    vp8l_convert_bgra_to_rgba_c(src, num_pixels, dst)
+}
+
 /// `VP8LConvertBGRAToRGBA_C`.
 // C: src/dsp/lossless.c:489
-pub fn vp8l_convert_bgra_to_rgba(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+pub fn vp8l_convert_bgra_to_rgba_c(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
     for (&argb, d) in src[..num_pixels]
         .iter()
         .zip(dst[..num_pixels * 4].as_chunks_mut::<4>().0.iter_mut())
@@ -828,9 +1262,20 @@ pub fn vp8l_convert_bgra_to_rgba(src: &[u32], num_pixels: usize, dst: &mut [u8])
     }
 }
 
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_convert_bgra_to_rgba4444_c` is the scalar C version.
+pub fn vp8l_convert_bgra_to_rgba4444(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_convert_bgra_to_rgba4444(src, num_pixels, dst);
+        }
+    }
+    vp8l_convert_bgra_to_rgba4444_c(src, num_pixels, dst)
+}
+
 /// `VP8LConvertBGRAToRGBA4444_C` (`WEBP_SWAP_16BIT_CSP == 0`).
 // C: src/dsp/lossless.c:501
-pub fn vp8l_convert_bgra_to_rgba4444(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+pub fn vp8l_convert_bgra_to_rgba4444_c(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
     for (&argb, d) in src[..num_pixels]
         .iter()
         .zip(dst[..num_pixels * 2].as_chunks_mut::<2>().0.iter_mut())
@@ -842,9 +1287,20 @@ pub fn vp8l_convert_bgra_to_rgba4444(src: &[u32], num_pixels: usize, dst: &mut [
     }
 }
 
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_convert_bgra_to_rgb565_c` is the scalar C version.
+pub fn vp8l_convert_bgra_to_rgb565(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_convert_bgra_to_rgb565(src, num_pixels, dst);
+        }
+    }
+    vp8l_convert_bgra_to_rgb565_c(src, num_pixels, dst)
+}
+
 /// `VP8LConvertBGRAToRGB565_C` (`WEBP_SWAP_16BIT_CSP == 0`).
 // C: src/dsp/lossless.c:518
-pub fn vp8l_convert_bgra_to_rgb565(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+pub fn vp8l_convert_bgra_to_rgb565_c(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
     for (&argb, d) in src[..num_pixels]
         .iter()
         .zip(dst[..num_pixels * 2].as_chunks_mut::<2>().0.iter_mut())
@@ -856,9 +1312,26 @@ pub fn vp8l_convert_bgra_to_rgb565(src: &[u32], num_pixels: usize, dst: &mut [u8
     }
 }
 
+// Dispatcher (C `VP8LDspInit`: SSE2, then SSE4.1, then AVX2 override); `vp8l_convert_bgra_to_bgr_c` is the scalar C version.
+pub fn vp8l_convert_bgra_to_bgr(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_avx2::vp8l_convert_bgra_to_bgr(src, num_pixels, dst);
+        }
+        if super::cpu::have_sse4_1() {
+            return super::lossless_sse41::vp8l_convert_bgra_to_bgr(src, num_pixels, dst);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_sse2::vp8l_convert_bgra_to_bgr(src, num_pixels, dst);
+        }
+    }
+    vp8l_convert_bgra_to_bgr_c(src, num_pixels, dst)
+}
+
 /// `VP8LConvertBGRAToBGR_C`.
 // C: src/dsp/lossless.c:535
-pub fn vp8l_convert_bgra_to_bgr(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
+pub fn vp8l_convert_bgra_to_bgr_c(src: &[u32], num_pixels: usize, dst: &mut [u8]) {
     for (&argb, d) in src[..num_pixels]
         .iter()
         .zip(dst[..num_pixels * 3].as_chunks_mut::<3>().0.iter_mut())
