@@ -10,6 +10,8 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
+pub mod gifgen;
+
 pub struct Run {
     pub code: Option<i32>,
     pub stdout: Vec<u8>,
@@ -79,7 +81,163 @@ pub fn oracle_dir() -> &'static Path {
 }
 
 pub fn oracle_bin(tool: &str) -> PathBuf {
-    oracle_dir().join(tool)
+    match tool {
+        "gif2webp" | "anim_dump" | "anim_diff" => oracle_gif_dir().join(tool),
+        _ => oracle_dir().join(tool),
+    }
+}
+
+const GIFLIB_SHA256: &str = "be7ffbd057cadebe2aa144542fd90c6838c6a083b5e8a9048b8ee3b66b29d5fb";
+const GIFLIB_URL: &str =
+    "https://sourceforge.net/projects/giflib/files/giflib-5.2.2.tar.gz/download";
+
+fn run_ok(cmd: &mut Command, what: &str) {
+    let out = cmd
+        .output()
+        .unwrap_or_else(|e| panic!("{what}: cannot run: {e}"));
+    assert!(
+        out.status.success(),
+        "{what} failed:\n{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// Prefix (`include/gif_lib.h`, `lib/libgif.a`) of the ORIGINAL giflib 5.2.2, built from source with `cc`.
+/// The source comes from `$GIFLIB_SRC` (a directory with the 5.2.2 sources) or from the SourceForge release
+/// tarball (sha256-checked), downloaded with `curl` on first use. The host has no system giflib headers.
+pub fn giflib_prefix() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("giflib-oracle");
+        let prefix = root.join("prefix");
+        if prefix.join("lib/libgif.a").exists() {
+            return prefix;
+        }
+        std::fs::create_dir_all(&root).unwrap();
+        let src = match std::env::var("GIFLIB_SRC") {
+            Ok(d) => PathBuf::from(d),
+            Err(_) => {
+                let tgz = root.join("giflib-5.2.2.tar.gz");
+                run_ok(
+                    Command::new("curl")
+                        .args(["-sSL", "--fail", "-m", "300", "-o"])
+                        .arg(&tgz)
+                        .arg(GIFLIB_URL),
+                    "downloading giflib-5.2.2.tar.gz",
+                );
+                let sum = Command::new("sha256sum").arg(&tgz).output().unwrap();
+                let sum = String::from_utf8_lossy(&sum.stdout).to_string();
+                assert!(
+                    sum.starts_with(GIFLIB_SHA256),
+                    "giflib tarball checksum mismatch: {sum}"
+                );
+                run_ok(
+                    Command::new("tar")
+                        .arg("xzf")
+                        .arg(&tgz)
+                        .arg("-C")
+                        .arg(&root),
+                    "unpacking giflib",
+                );
+                root.join("giflib-5.2.2")
+            }
+        };
+        let obj = root.join("obj");
+        std::fs::create_dir_all(&obj).unwrap();
+        std::fs::create_dir_all(prefix.join("include")).unwrap();
+        std::fs::create_dir_all(prefix.join("lib")).unwrap();
+        std::fs::copy(src.join("gif_lib.h"), prefix.join("include/gif_lib.h")).unwrap();
+        let mut objs = Vec::new();
+        for f in [
+            "dgif_lib",
+            "egif_lib",
+            "gifalloc",
+            "gif_err",
+            "gif_font",
+            "gif_hash",
+            "openbsd-reallocarray",
+        ] {
+            let o = obj.join(format!("{f}.o"));
+            run_ok(
+                Command::new("cc")
+                    .args(["-O2", "-fPIC", "-c"])
+                    .arg(src.join(format!("{f}.c")))
+                    .arg("-I")
+                    .arg(&src)
+                    .arg("-o")
+                    .arg(&o),
+                &format!("compiling {f}.c"),
+            );
+            objs.push(o);
+        }
+        let lib = prefix.join("lib/libgif.a");
+        let _ = std::fs::remove_file(&lib);
+        run_ok(Command::new("ar").arg("rcs").arg(&lib).args(&objs), "ar");
+        prefix
+    })
+}
+
+/// Directory holding the C `gif2webp`, `anim_dump` and `anim_diff` (CMake build of `oracle/libwebp` against the
+/// giflib above, scalar C only) or `$WEBP_ORACLE_GIF_TOOLS`.
+pub fn oracle_gif_dir() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        if let Ok(d) = std::env::var("WEBP_ORACLE_GIF_TOOLS") {
+            return PathBuf::from(d);
+        }
+        let prefix = giflib_prefix();
+        let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("oracle-gif-tools-build");
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../oracle/libwebp");
+        let build = tmp.join("build");
+        if !build.join("gif2webp").exists()
+            || !build.join("anim_dump").exists()
+            || !build.join("anim_diff").exists()
+        {
+            std::fs::create_dir_all(&build).unwrap();
+            run_ok(
+                Command::new("cmake")
+                    .arg("-S")
+                    .arg(&src)
+                    .arg("-B")
+                    .arg(&build)
+                    .args([
+                        "-DCMAKE_BUILD_TYPE=Release",
+                        "-DWEBP_ENABLE_SIMD=OFF",
+                        "-DWEBP_BUILD_CWEBP=OFF",
+                        "-DWEBP_BUILD_DWEBP=OFF",
+                        "-DWEBP_BUILD_WEBPINFO=OFF",
+                        "-DWEBP_BUILD_WEBPMUX=ON",
+                        "-DWEBP_BUILD_ANIM_UTILS=ON",
+                        "-DWEBP_BUILD_GIF2WEBP=ON",
+                        "-DWEBP_BUILD_IMG2WEBP=OFF",
+                        "-DWEBP_BUILD_VWEBP=OFF",
+                        "-DWEBP_BUILD_EXTRAS=OFF",
+                        "-DBUILD_SHARED_LIBS=OFF",
+                    ])
+                    .arg(format!(
+                        "-DGIF_INCLUDE_DIR={}",
+                        prefix.join("include").display()
+                    ))
+                    .arg(format!(
+                        "-DGIF_LIBRARY={}",
+                        prefix.join("lib/libgif.a").display()
+                    )),
+                "cmake configure (gif tools)",
+            );
+            run_ok(
+                Command::new("cmake").arg("--build").arg(&build).args([
+                    "-j8",
+                    "--target",
+                    "gif2webp",
+                    "anim_dump",
+                    "anim_diff",
+                ]),
+                "cmake build (gif tools)",
+            );
+        }
+        build
+    })
 }
 
 pub fn rust_bin(tool: &str) -> PathBuf {
@@ -91,6 +249,9 @@ pub fn rust_bin(tool: &str) -> PathBuf {
         "img2webp" => env!("CARGO_BIN_EXE_img2webp"),
         "webp_quality" => env!("CARGO_BIN_EXE_webp_quality"),
         "get_disto" => env!("CARGO_BIN_EXE_get_disto"),
+        "gif2webp" => env!("CARGO_BIN_EXE_gif2webp"),
+        "anim_dump" => env!("CARGO_BIN_EXE_anim_dump"),
+        "anim_diff" => env!("CARGO_BIN_EXE_anim_diff"),
         _ => panic!("unknown tool {tool}"),
     })
 }
