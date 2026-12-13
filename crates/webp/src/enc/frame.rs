@@ -20,7 +20,7 @@ use super::iterator::{
     vp8_iterator_next, vp8_iterator_nz_to_bytes, vp8_iterator_progress, vp8_iterator_save_boundary,
 };
 use super::quant::{vp8_decimate, vp8_set_segment_params};
-use super::syntax::vp8_enc_free_bit_writers;
+use super::syntax::{vp8_enc_free_bit_writers, webp_report_progress};
 use super::token::{
     flatten_coeffs, vp8_emit_tokens, vp8_estimate_token_size, vp8_record_coeff_tokens,
 };
@@ -29,7 +29,6 @@ use super::vp8i::{
     VP8EncIterator, VP8EncProba, VP8Encoder, VP8ModeScore, VP8RDLevel, NUM_MB_SEGMENTS, NUM_TYPES,
     U_OFF_ENC, V_OFF_ENC, YUV_SIZE_ENC, Y_OFF_ENC,
 };
-use super::webp::webp_report_progress;
 
 //------------------------------------------------------------------------------
 // multi-pass convergence
@@ -640,7 +639,7 @@ fn one_stat_pass(
     loop {
         let mut info = VP8ModeScore::default();
         vp8_iterator_import(enc, &mut it, false);
-        if vp8_decimate(enc, &mut it, &mut info, rd_opt) != 0 {
+        if vp8_decimate(enc, &mut it, &mut info, rd_opt) {
             // Just record the number of skips and act like skip_proba is not used.
             enc.proba.nb_skip += 1;
         }
@@ -832,7 +831,7 @@ pub fn vp8_enc_loop(enc: &mut VP8Encoder) -> bool {
         vp8_iterator_import(enc, &mut it, false);
         // Warning! order is important: first call VP8Decimate() and *then* decide how to code the skip decision
         // if there's one.
-        if vp8_decimate(enc, &mut it, &mut info, rd_opt) == 0 || dont_use_skip {
+        if !vp8_decimate(enc, &mut it, &mut info, rd_opt) || dont_use_skip {
             code_residuals(enc, &mut it, &info);
             let part = (it.y & (enc.num_parts - 1)) as usize;
             if enc.parts[part].error {
