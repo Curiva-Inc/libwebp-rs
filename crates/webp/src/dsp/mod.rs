@@ -33,3 +33,6 @@ pub mod filters_neon;
 
 #[cfg(target_arch = "aarch64")]
 pub mod rescaler_neon;
+
+#[cfg(target_arch = "aarch64")]
+pub mod cost_neon;
