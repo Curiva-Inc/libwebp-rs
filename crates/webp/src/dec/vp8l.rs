@@ -8,13 +8,23 @@
 //! metadata are moved out of `dec.hdr` while a decode loop borrows them; the row-processing callback of
 //! `DecodeImageData` is a closure receiving the pixel buffer explicitly.
 
+use crate::dec::buffer::*;
+use crate::dec::io::{VP8Io, WebPDecParams};
 use crate::dec::vp8li::*;
+use crate::dec::webp::webp_io_init_from_options;
+use crate::dsp::alpha_processing::webp_mult_argb_row;
 use crate::dsp::lossless::*;
+use crate::dsp::rescaler::webp_rescaler_export_row;
+use crate::dsp::yuv::{
+    convert_argb_to_y, webp_convert_argb_to_uv, webp_import_yuva_from_rgba,
+    webp_import_yuva_from_rgba_last_line,
+};
+use crate::utils::rescaler::{webp_rescaler_work_size, Rescaler};
 use crate::types::*;
 use crate::utils::bit_reader::*;
 use crate::utils::color_cache::VP8LColorCache;
 use crate::utils::huffman::*;
-use crate::utils::misc::{safe_calloc, safe_malloc};
+use crate::utils::misc::{check_size_arguments_overflow, safe_calloc, safe_malloc};
 
 const CODE_LENGTH_LITERALS: i32 = 16;
 const CODE_LENGTH_REPEAT_CODE: i32 = 16;
@@ -1805,5 +1815,564 @@ fn allocate_internal_buffers_8b(dec: &mut VP8LDecoder) -> bool {
     }
     dec.num_window_rows = num_window_rows;
     dec.window_start_row = 0;
+    true
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Scaling.
+
+// C: vp8l_dec.c:663 `AllocateAndInitRescaler`.
+fn allocate_and_init_rescaler(dec: &mut VP8LDecoder, io: &VP8Io<'_>) -> bool {
+    let num_channels = 4;
+    let in_width = io.mb_w;
+    let out_width = io.scaled_width;
+    let in_height = io.mb_h;
+    let out_height = io.scaled_height;
+    let work_size_bytes = webp_rescaler_work_size(in_width, in_height, out_width, out_height, num_channels);
+    let scaled_data_size = out_width as i64 as u64;
+    // Temporary storage for scaled BGRA data.
+    let scaled_data = safe_malloc::<u32>(scaled_data_size);
+    let memory_ok = check_size_arguments_overflow(work_size_bytes.wrapping_add(31), 1);
+    let Some(scaled_data) = scaled_data.filter(|_| memory_ok) else {
+        return vp8l_set_error(dec, VP8StatusCode::OutOfMemory);
+    };
+    debug_assert!(dec.rescaler.is_none());
+    match Rescaler::new(in_width, in_height, 0, out_width, out_height, 0, num_channels) {
+        Some(r) => {
+            dec.rescaler = Some(r);
+            dec.rescaler_dst = vec![0u8; scaled_data.len() * 4];
+            true
+        }
+        None => vp8l_set_error(dec, VP8StatusCode::InvalidParam),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Export to ARGB
+
+fn bytes_to_argb(bytes: &[u8], n: usize) -> Vec<u32> {
+    bytes[..4 * n]
+        .chunks_exact(4)
+        .map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]]))
+        .collect()
+}
+
+// C: vp8l_dec.c:711 `Export`: exports the pending rows of the rescaler into rows `first_row..` of `out`.
+fn export_rgba(
+    rescaler: &mut Rescaler,
+    dst: &mut [u8],
+    colorspace: i32,
+    out: &mut WebPRGBABuffer,
+    first_row: i32,
+) -> i32 {
+    let dst_width = rescaler.dst_width as usize;
+    let mut num_lines_out = 0;
+    while rescaler.has_pending_output() {
+        webp_rescaler_export_row(rescaler, dst);
+        let mut src = bytes_to_argb(dst, dst_width);
+        webp_mult_argb_row(&mut src, dst_width, true);
+        if let Some(csp) = csp_mode_from_i32(colorspace) {
+            vp8l_convert_from_bgra(&src, dst_width, csp, out.row_mut(first_row + num_lines_out));
+        }
+        num_lines_out += 1;
+    }
+    num_lines_out
+}
+
+// Premultiplies (C: `WebPMultARGBRows(..., 0)`) `num_lines` rows of `width` pixels starting at pixel offset
+// `off` (rows `stride` pixels apart) of `pixels` and returns them as bytes (rows `4 * width` bytes apart).
+fn premultiply_rows_to_bytes(
+    pixels: &mut [u32],
+    off: usize,
+    stride: usize,
+    width: usize,
+    num_lines: usize,
+) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(4 * width * num_lines);
+    for l in 0..num_lines {
+        let row = &mut pixels[off + l * stride..off + l * stride + width];
+        webp_mult_argb_row(row, width, false);
+        for p in row.iter() {
+            bytes.extend_from_slice(&p.to_ne_bytes());
+        }
+    }
+    bytes
+}
+
+// C: vp8l_dec.c:729 `EmitRescaledRowsRGBA`. `in_off` is the pixel offset (in `pixels`) of the first row.
+fn emit_rescaled_rows_rgba(
+    dec: &mut VP8LDecoder,
+    pixels: &mut [u32],
+    colorspace: i32,
+    in_off: usize,
+    in_stride: usize,
+    mb_h: i32,
+    out: &mut WebPRGBABuffer,
+) -> i32 {
+    let mut num_lines_in = 0;
+    let mut num_lines_out = 0;
+    let base_row = dec.last_out_row;
+    let rescaler = dec.rescaler.as_mut().expect("rescaler");
+    let dst = &mut dec.rescaler_dst;
+    while num_lines_in < mb_h {
+        let row_in = in_off + num_lines_in as usize * in_stride;
+        let lines_left = mb_h - num_lines_in;
+        let needed_lines = rescaler.needed_lines(lines_left);
+        debug_assert!(needed_lines > 0 && needed_lines <= lines_left);
+        let bytes = premultiply_rows_to_bytes(
+            pixels,
+            row_in,
+            in_stride,
+            rescaler.src_width as usize,
+            needed_lines as usize,
+        );
+        let lines_imported = rescaler.import(lines_left, &bytes, 4 * rescaler.src_width as usize);
+        debug_assert!(lines_imported == needed_lines);
+        num_lines_in += lines_imported;
+        num_lines_out += export_rgba(rescaler, dst, colorspace, out, base_row + num_lines_out);
+    }
+    num_lines_out
+}
+
+// C: vp8l_dec.c:756 `EmitRows`: emit rows without any scaling.
+fn emit_rows(
+    colorspace: i32,
+    pixels: &[u32],
+    in_off: usize,
+    in_stride: usize,
+    mb_w: i32,
+    mb_h: i32,
+    out: &mut WebPRGBABuffer,
+    first_row: i32,
+) -> i32 {
+    if let Some(csp) = csp_mode_from_i32(colorspace) {
+        for l in 0..mb_h {
+            let r = in_off + l as usize * in_stride;
+            vp8l_convert_from_bgra(
+                &pixels[r..r + mb_w as usize],
+                mb_w as usize,
+                csp,
+                out.row_mut(first_row + l),
+            );
+        }
+    }
+    mb_h // Num rows out == num rows in.
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Export to YUVA
+
+// C: vp8l_dec.c:773 `ConvertToYUVA`.
+fn convert_to_yuva(src: &[u32], width: usize, y_pos: i32, output: &mut WebPDecBuffer) {
+    let colorspace = output.colorspace;
+    let buf = &mut output.yuva;
+
+    // first, the luma plane
+    convert_argb_to_y(src, buf.y_row_mut(y_pos), width);
+
+    // then U/V planes
+    {
+        let ur = plane_row_start(buf.u_off, buf.u_stride, y_pos >> 1);
+        let vr = plane_row_start(buf.v_off, buf.v_stride, y_pos >> 1);
+        // even lines: store values; odd lines: average with previous values
+        webp_convert_argb_to_uv(
+            src,
+            &mut buf.u[ur..],
+            &mut buf.v[vr..],
+            width,
+            (y_pos & 1) == 0,
+        );
+    }
+    // Lastly, store alpha if needed.
+    if webp_is_alpha_mode(colorspace) && !buf.a.is_empty() {
+        let a = buf.a_row_mut(y_pos);
+        for i in 0..width {
+            a[i] = (src[i] >> 24) as u8;
+        }
+    }
+}
+
+// C: vp8l_dec.c:799 `ExportYUVA`.
+fn export_yuva(rescaler: &mut Rescaler, dst: &mut [u8], output: &mut WebPDecBuffer, mut y_pos: i32) -> i32 {
+    let dst_width = rescaler.dst_width as usize;
+    let mut num_lines_out = 0;
+    while rescaler.has_pending_output() {
+        webp_rescaler_export_row(rescaler, dst);
+        let mut src = bytes_to_argb(dst, dst_width);
+        webp_mult_argb_row(&mut src, dst_width, true);
+        convert_to_yuva(&src, dst_width, y_pos, output);
+        y_pos += 1;
+        num_lines_out += 1;
+    }
+    num_lines_out
+}
+
+// C: vp8l_dec.c:815 `EmitRescaledRowsYUVA`.
+fn emit_rescaled_rows_yuva(
+    dec: &mut VP8LDecoder,
+    pixels: &mut [u32],
+    in_off: usize,
+    in_stride: usize,
+    mb_h: i32,
+    output: &mut WebPDecBuffer,
+) -> i32 {
+    let mut num_lines_in = 0;
+    let mut y_pos = dec.last_out_row;
+    let mut off = in_off;
+    let rescaler = dec.rescaler.as_mut().expect("rescaler");
+    let dst = &mut dec.rescaler_dst;
+    while num_lines_in < mb_h {
+        let lines_left = mb_h - num_lines_in;
+        let needed_lines = rescaler.needed_lines(lines_left);
+        let bytes = premultiply_rows_to_bytes(
+            pixels,
+            off,
+            in_stride,
+            rescaler.src_width as usize,
+            needed_lines as usize,
+        );
+        let lines_imported = rescaler.import(lines_left, &bytes, 4 * rescaler.src_width as usize);
+        debug_assert!(lines_imported == needed_lines);
+        num_lines_in += lines_imported;
+        off += needed_lines as usize * in_stride;
+        y_pos += export_yuva(rescaler, dst, output, y_pos);
+    }
+    y_pos
+}
+
+// C: vp8l_dec.c:836 `CheckNonOpaque`: true if alpha has non-0xff values (alpha stored as 32-bit RGBA bytes).
+fn check_non_opaque(bytes: &[u8], a_off: usize, width: usize, height: usize, y_step: usize) -> bool {
+    for y in 0..height {
+        let base = a_off + y * y_step;
+        if (0..width).any(|i| bytes[base + 4 * i] != 0xff) {
+            return true;
+        }
+    }
+    false
+}
+
+// C: vp8l_dec.c:845 `EmitRowsYUVA`. `in_off` is the pixel offset in `pixels` of the first row.
+fn emit_rows_yuva(
+    dec: &mut VP8LDecoder,
+    pixels: &[u32],
+    in_off: usize,
+    io: &VP8Io<'_>,
+    in_stride: usize,
+    output: &mut WebPDecBuffer,
+) -> i32 {
+    let mut y_pos = dec.last_out_row;
+    let width = io.mb_w as usize;
+    let mut num_rows = io.mb_h;
+    let y_pos_final = y_pos + num_rows;
+    let colorspace = output.colorspace;
+    let yuva = &mut output.yuva;
+    let (y_stride, u_stride, v_stride, a_stride) =
+        (yuva.y_stride, yuva.u_stride, yuva.v_stride, yuva.a_stride);
+    let has_a = webp_is_alpha_mode(colorspace);
+    // Rows as bytes (C reinterprets the BGRA words as bytes).
+    let in_stride_bytes = in_stride * 4;
+    let total_rows = io.mb_h as usize;
+    let end = (in_off + total_rows * in_stride).min(pixels.len());
+    let mut src_bytes: Vec<u8> = Vec::with_capacity(4 * (end - in_off));
+    for p in &pixels[in_off..end] {
+        src_bytes.extend_from_slice(&p.to_ne_bytes());
+    }
+    // CHANNEL_OFFSET(i) == 3 - i on little-endian.
+    let (r_off, g_off, b_off, a_off) = (2usize, 1usize, 0usize, 3usize);
+
+    // Make sure the lines are processed two by two from the start.
+    debug_assert!(y_pos % 2 == 0);
+
+    // Make sure num_rows is even. y_pos_final will check if it not.
+    num_rows &= !1;
+
+    let mut has_alpha = false;
+    let dst_a_present = has_a && !yuva.a.is_empty();
+    if dst_a_present {
+        has_alpha = check_non_opaque(&src_bytes, a_off, width, num_rows as usize, in_stride_bytes);
+    }
+    // Process pairs of lines.
+    let y0 = plane_row_start(yuva.y_off, y_stride, y_pos);
+    let u0 = plane_row_start(yuva.u_off, u_stride, y_pos >> 1);
+    let v0 = plane_row_start(yuva.v_off, v_stride, y_pos >> 1);
+    let a0 = plane_row_start(yuva.a_off, a_stride, y_pos);
+    webp_import_yuva_from_rgba(
+        &src_bytes,
+        r_off,
+        g_off,
+        b_off,
+        a_off,
+        4,
+        in_stride_bytes,
+        has_alpha,
+        width,
+        num_rows as usize,
+        &mut dec.accumulated_rgb_pixels,
+        y_stride as usize,
+        u_stride as usize,
+        v_stride as usize,
+        a_stride as usize,
+        &mut yuva.y[y0..],
+        &mut yuva.u[u0..],
+        &mut yuva.v[v0..],
+        if dst_a_present {
+            Some(&mut yuva.a[a0..])
+        } else {
+            None
+        },
+    );
+
+    y_pos += num_rows;
+    if y_pos_final == io.crop_bottom - io.crop_top && y_pos < y_pos_final {
+        debug_assert!(y_pos + 1 == y_pos_final);
+        // If we output the last line of an image with odd height.
+        let nr = num_rows as usize;
+        let y1 = y0 as i64 + nr as i64 * y_stride as i64;
+        let u1 = u0 as i64 + (nr >> 1) as i64 * u_stride as i64;
+        let v1 = v0 as i64 + (nr >> 1) as i64 * v_stride as i64;
+        let row_adv = nr * in_stride_bytes;
+        let mut a1 = 0usize;
+        if dst_a_present {
+            a1 = (a0 as i64 + nr as i64 * a_stride as i64) as usize;
+            has_alpha = check_non_opaque(&src_bytes, a_off + row_adv, width, 1, in_stride_bytes);
+        }
+        webp_import_yuva_from_rgba_last_line(
+            &src_bytes[row_adv..],
+            r_off,
+            g_off,
+            b_off,
+            a_off,
+            4,
+            has_alpha,
+            width,
+            &mut dec.accumulated_rgb_pixels,
+            &mut yuva.y[y1 as usize..],
+            &mut yuva.u[u1 as usize..],
+            &mut yuva.v[v1 as usize..],
+            if dst_a_present {
+                Some(&mut yuva.a[a1..])
+            } else {
+                None
+            },
+        );
+        y_pos = y_pos_final;
+    }
+    y_pos
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Cropping.
+
+// C: vp8l_dec.c:915 `SetCropWindow`: sets io.mb_y/mb_h/mb_w according to start row, end row and crop options.
+// `in_off` (pixel offset of the first row) is updated to the start of the cropped window. Returns true if the
+// crop window is not empty.
+fn set_crop_window(
+    io: &mut VP8Io<'_>,
+    mut y_start: i32,
+    mut y_end: i32,
+    in_off: &mut usize,
+    pixel_stride: usize,
+) -> bool {
+    debug_assert!(y_start < y_end);
+    debug_assert!(io.crop_left < io.crop_right);
+    if y_end > io.crop_bottom {
+        y_end = io.crop_bottom; // make sure we don't overflow on last row.
+    }
+    if y_start < io.crop_top {
+        let delta = io.crop_top - y_start;
+        y_start = io.crop_top;
+        *in_off += delta as usize * pixel_stride;
+    }
+    if y_start >= y_end {
+        return false; // Crop window is empty.
+    }
+
+    *in_off += io.crop_left as usize;
+
+    io.mb_y = y_start - io.crop_top;
+    io.mb_w = io.crop_right - io.crop_left;
+    io.mb_h = y_end - y_start;
+    true // Non-empty crop window.
+}
+
+// C: vp8l_dec.c:1017 `ProcessRows`: processes (transforms, scales & color-converts) the rows decoded after the
+// last call.
+fn process_rows(
+    dec: &mut VP8LDecoder,
+    pixels: &mut [u32],
+    io: &mut VP8Io<'_>,
+    params: &mut WebPDecParams<'_>,
+    row: i32,
+    wait_for_biggest_batch: bool,
+) {
+    let rows_off = get_window_row_offset(dec, dec.last_row) as usize;
+    let colorspace = params.output.colorspace;
+
+    // In case of YUV conversion and if we do not need to get to the last row.
+    if wait_for_biggest_batch {
+        // In case of YUV conversion, and if we do not use the whole cropping region.
+        if !webp_is_rgb_mode(colorspace) && row >= io.crop_top && row < io.crop_bottom {
+            // Make sure the number of rows to process is even.
+            if (row - io.crop_top) % 2 != 0 {
+                return;
+            }
+            // Make sure the cache is as full as possible.
+            if row % NUM_ARGB_CACHE_ROWS != 0 && (row + 1) % NUM_ARGB_CACHE_ROWS != 0 {
+                return;
+            }
+        } else if row % NUM_ARGB_CACHE_ROWS != 0 {
+            return;
+        }
+    }
+    let num_rows = row - dec.last_row;
+    debug_assert!(row <= io.crop_bottom);
+    // We can't process more than NUM_ARGB_CACHE_ROWS at a time (that's the size of argb_cache).
+    debug_assert!(num_rows <= NUM_ARGB_CACHE_ROWS);
+    if num_rows > 0 {
+        // Emit output.
+        let in_stride = io.width as usize; // in unit of pixels
+        apply_inverse_transforms(dec, pixels, dec.last_row, num_rows, rows_off);
+        let mut in_off = dec.argb_cache_off;
+        if set_crop_window(io, dec.last_row, row, &mut in_off, in_stride) {
+            if webp_is_rgb_mode(colorspace) {
+                // convert to RGBA
+                let first_row = dec.last_out_row;
+                let num_rows_out = if io.use_scaling != 0 {
+                    emit_rescaled_rows_rgba(
+                        dec,
+                        pixels,
+                        colorspace,
+                        in_off,
+                        in_stride,
+                        io.mb_h,
+                        &mut params.output.rgba,
+                    )
+                } else {
+                    emit_rows(
+                        colorspace,
+                        pixels,
+                        in_off,
+                        in_stride,
+                        io.mb_w,
+                        io.mb_h,
+                        &mut params.output.rgba,
+                        first_row,
+                    )
+                };
+                // Update 'last_out_row'.
+                dec.last_out_row += num_rows_out;
+            } else {
+                // convert to YUVA
+                dec.last_out_row = if io.use_scaling != 0 {
+                    emit_rescaled_rows_yuva(dec, pixels, in_off, in_stride, io.mb_h, params.output)
+                } else {
+                    emit_rows_yuva(dec, pixels, in_off, io, in_stride, params.output)
+                };
+            }
+            debug_assert!(dec.last_out_row <= params.output.height);
+        }
+    }
+
+    // Update 'last_row'.
+    dec.last_row = row;
+    debug_assert!(dec.last_row <= dec.height);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Header / image entry points.
+
+// C: vp8l_dec.c:2143 `VP8LDecodeHeader`.
+pub fn vp8l_decode_header(dec: &mut VP8LDecoder, io: &mut VP8Io<'_>) -> bool {
+    dec.status = VP8StatusCode::Ok;
+    dec.data = io.data.to_vec();
+    dec.br = br_state(&VP8LBitReader::init(&dec.data));
+    let ok = with_br(dec, |dec, br| {
+        let Some((width, height, _has_alpha)) = read_image_info(br) else {
+            vp8l_set_error(dec, VP8StatusCode::BitstreamError);
+            return false;
+        };
+        dec.state = VP8LDecodeState::ReadDim;
+        io.width = width;
+        io.height = height;
+
+        decode_image_stream(width, height, true, dec, br).is_some()
+    });
+    if !ok {
+        vp8l_clear(dec);
+        debug_assert!(dec.status != VP8StatusCode::Ok);
+        return false;
+    }
+    true
+}
+
+// C: vp8l_dec.c:2179 `VP8LDecodeImage`.
+pub fn vp8l_decode_image(
+    dec: &mut VP8LDecoder,
+    io: &mut VP8Io<'_>,
+    params: &mut WebPDecParams<'_>,
+) -> bool {
+    debug_assert!(!dec.hdr.huffman_tables.segments.is_empty());
+    debug_assert!(!dec.hdr.htree_groups.is_empty());
+    debug_assert!(dec.hdr.num_htree_groups > 0);
+
+    let ok = 'err: {
+        // Initialization.
+        if dec.state != VP8LDecodeState::ReadData {
+            let colorspace = params.output.colorspace;
+
+            if !webp_io_init_from_options(params.options, io, MODE_BGRA) {
+                vp8l_set_error(dec, VP8StatusCode::InvalidParam);
+                break 'err false;
+            }
+
+            let yuv_uv_width = if !webp_is_rgb_mode(colorspace) {
+                Some((io.crop_right - io.crop_left + 1) >> 1)
+            } else {
+                None
+            };
+            if !allocate_internal_buffers_32b(dec, io.width, yuv_uv_width) {
+                break 'err false;
+            }
+
+            if io.use_scaling != 0 && !allocate_and_init_rescaler(dec, io) {
+                break 'err false;
+            }
+            if dec.incremental
+                && dec.hdr.color_cache_size > 0
+                && dec.hdr.saved_color_cache.colors.is_empty()
+            {
+                match VP8LColorCache::init(dec.hdr.color_cache.hash_bits) {
+                    Some(c) => dec.hdr.saved_color_cache = c,
+                    None => {
+                        vp8l_set_error(dec, VP8StatusCode::OutOfMemory);
+                        break 'err false;
+                    }
+                }
+            }
+            dec.state = VP8LDecodeState::ReadData;
+        }
+
+        // Decode.
+        let (width, height, last_row) = (dec.width, dec.height, io.crop_bottom);
+        let mut pixels = std::mem::take(&mut dec.pixels);
+        let r = with_br(dec, |dec, br| {
+            let mut pf = |d: &mut VP8LDecoder, px: &mut [u32], row: i32, wait: bool| {
+                process_rows(d, px, io, params, row, wait)
+            };
+            decode_image_data(dec, br, &mut pixels, width, height, last_row, Some(&mut pf))
+        });
+        dec.pixels = pixels;
+        if !r {
+            break 'err false;
+        }
+
+        params.last_y = dec.last_out_row;
+        true
+    };
+    if !ok {
+        vp8l_clear(dec);
+        debug_assert!(dec.status != VP8StatusCode::Ok);
+        return false;
+    }
     true
 }
