@@ -71,6 +71,22 @@ pub fn sharp_yuv_update_y(
     len: i32,
     bit_depth: i32,
 ) -> u64 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if crate::dsp::cpu::have_avx2() {
+            return super::avx2::sharp_yuv_update_y(ref_, src, dst, len, bit_depth);
+        }
+    }
+    sharp_yuv_update_y_c(ref_, src, dst, len, bit_depth)
+}
+
+pub fn sharp_yuv_update_y_c(
+    ref_: &[u16],
+    src: &[u16],
+    dst: &mut [u16],
+    len: i32,
+    bit_depth: i32,
+) -> u64 {
     let mut diff: u64 = 0;
     let max_y = (1i32 << bit_depth) - 1;
     for i in 0..len.max(0) as usize {
@@ -85,6 +101,16 @@ pub fn sharp_yuv_update_y(
 /// C: `SharpYuvUpdateRGB_C`.
 // C: sharpyuv_dsp.c:37
 pub fn sharp_yuv_update_rgb(ref_: &[i16], src: &[i16], dst: &mut [i16], len: i32) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if crate::dsp::cpu::have_avx2() {
+            return super::avx2::sharp_yuv_update_rgb(ref_, src, dst, len);
+        }
+    }
+    sharp_yuv_update_rgb_c(ref_, src, dst, len)
+}
+
+pub fn sharp_yuv_update_rgb_c(ref_: &[i16], src: &[i16], dst: &mut [i16], len: i32) {
     for i in 0..len.max(0) as usize {
         let diff_uv = i32::from(ref_[i]) - i32::from(src[i]);
         dst[i] = sharp_yuv_clip_s16(i32::from(dst[i]).wrapping_add(diff_uv));
@@ -94,6 +120,23 @@ pub fn sharp_yuv_update_rgb(ref_: &[i16], src: &[i16], dst: &mut [i16], len: i32
 /// C: `SharpYuvFilterRow_C`. Reads `len + 1` entries of `a` and `b`, writes `2 * len` of `out`.
 // C: sharpyuv_dsp.c:45
 pub fn sharp_yuv_filter_row(
+    a: &[i16],
+    b: &[i16],
+    len: i32,
+    best_y: &[u16],
+    out: &mut [u16],
+    bit_depth: i32,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if crate::dsp::cpu::have_avx2() {
+            return super::avx2::sharp_yuv_filter_row(a, b, len, best_y, out, bit_depth);
+        }
+    }
+    sharp_yuv_filter_row_c(a, b, len, best_y, out, bit_depth)
+}
+
+pub fn sharp_yuv_filter_row_c(
     a: &[i16],
     b: &[i16],
     len: i32,
@@ -125,6 +168,26 @@ pub fn sharp_yuv_convert_row_y(
     yuv_bit_depth: i32,
     y_out: &mut [u8],
 ) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if crate::dsp::cpu::have_avx2() {
+            return super::avx2::sharp_yuv_convert_row_y(best_y, best_uv, width, uv_w, coeffs, sfix, yuv_bit_depth, y_out);
+        }
+    }
+    sharp_yuv_convert_row_y_c(best_y, best_uv, width, uv_w, coeffs, sfix, yuv_bit_depth, y_out)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn sharp_yuv_convert_row_y_c(
+    best_y: &[u16],
+    best_uv: &[i16],
+    width: i32,
+    uv_w: i32,
+    coeffs: &[i32; 4],
+    sfix: i32,
+    yuv_bit_depth: i32,
+    y_out: &mut [u8],
+) {
     let yuv_max = (1i32 << yuv_bit_depth) - 1;
     let uv_w_size = uv_w as usize;
     for i in 0..width.max(0) as usize {
@@ -146,6 +209,26 @@ pub fn sharp_yuv_convert_row_y(
 // C: sharpyuv_dsp.c:80
 #[allow(clippy::too_many_arguments)]
 pub fn sharp_yuv_convert_row_uv(
+    best_uv: &[i16],
+    uv_w: i32,
+    coeffs_u: &[i32; 4],
+    coeffs_v: &[i32; 4],
+    sfix: i32,
+    yuv_bit_depth: i32,
+    u_out: &mut [u8],
+    v_out: &mut [u8],
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if crate::dsp::cpu::have_avx2() {
+            return super::avx2::sharp_yuv_convert_row_uv(best_uv, uv_w, coeffs_u, coeffs_v, sfix, yuv_bit_depth, u_out, v_out);
+        }
+    }
+    sharp_yuv_convert_row_uv_c(best_uv, uv_w, coeffs_u, coeffs_v, sfix, yuv_bit_depth, u_out, v_out)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn sharp_yuv_convert_row_uv_c(
     best_uv: &[i16],
     uv_w: i32,
     coeffs_u: &[i32; 4],
@@ -271,12 +354,38 @@ fn update_chroma_c(
 /// C: `SharpYuvUpdateW709_C`.
 // C: sharpyuv_dsp.c:157
 pub fn sharp_yuv_update_w709(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i32) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if crate::dsp::cpu::have_avx2() {
+            return super::avx2::sharp_yuv_update_w709(src, dst, w, bit_depth);
+        }
+    }
+    sharp_yuv_update_w709_c(src, dst, w, bit_depth)
+}
+
+pub fn sharp_yuv_update_w709_c(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i32) {
     update_w_c(src, dst, w, bit_depth, K_SHARP_YUV_TRANSFER_FUNCTION_BT709);
 }
 
 /// C: `SharpYuvUpdateChroma709_C`.
 // C: sharpyuv_dsp.c:162
 pub fn sharp_yuv_update_chroma709(
+    src1: &[u16],
+    src2: &[u16],
+    dst: &mut [i16],
+    uv_w: i32,
+    bit_depth: i32,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if crate::dsp::cpu::have_avx2() {
+            return super::avx2::sharp_yuv_update_chroma709(src1, src2, dst, uv_w, bit_depth);
+        }
+    }
+    sharp_yuv_update_chroma709_c(src1, src2, dst, uv_w, bit_depth)
+}
+
+pub fn sharp_yuv_update_chroma709_c(
     src1: &[u16],
     src2: &[u16],
     dst: &mut [i16],
@@ -296,12 +405,38 @@ pub fn sharp_yuv_update_chroma709(
 /// C: `SharpYuvUpdateWSrgb_C`.
 // C: sharpyuv_dsp.c:168
 pub fn sharp_yuv_update_w_srgb(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i32) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if crate::dsp::cpu::have_avx2() {
+            return super::avx2::sharp_yuv_update_w_srgb(src, dst, w, bit_depth);
+        }
+    }
+    sharp_yuv_update_w_srgb_c(src, dst, w, bit_depth)
+}
+
+pub fn sharp_yuv_update_w_srgb_c(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i32) {
     update_w_c(src, dst, w, bit_depth, K_SHARP_YUV_TRANSFER_FUNCTION_SRGB);
 }
 
 /// C: `SharpYuvUpdateChromaSrgb_C`.
 // C: sharpyuv_dsp.c:173
 pub fn sharp_yuv_update_chroma_srgb(
+    src1: &[u16],
+    src2: &[u16],
+    dst: &mut [i16],
+    uv_w: i32,
+    bit_depth: i32,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if crate::dsp::cpu::have_avx2() {
+            return super::avx2::sharp_yuv_update_chroma_srgb(src1, src2, dst, uv_w, bit_depth);
+        }
+    }
+    sharp_yuv_update_chroma_srgb_c(src1, src2, dst, uv_w, bit_depth)
+}
+
+pub fn sharp_yuv_update_chroma_srgb_c(
     src1: &[u16],
     src2: &[u16],
     dst: &mut [i16],
