@@ -56,7 +56,7 @@ pub fn run_c(data: &[u8], chunks: &[i32], mode: i32, append: bool, cfg: Cfg) -> 
     let n = chunks.len();
     let f = oracle::get_features(data);
     let (w, h) = (f[1].max(0) as usize, f[2].max(0) as usize);
-    let cap = (w + 1) * (h + 1) * 6 + 64;
+    let cap = (w + 8) * (h + 8) * 6 + 64;
     let mut out = vec![0u8; cap];
     let mut statuses = vec![0i32; n];
     let mut last_ys = vec![0i32; n];
@@ -86,7 +86,14 @@ pub fn run_c(data: &[u8], chunks: &[i32], mode: i32, append: bool, cfg: Cfg) -> 
         )
     };
     out.truncate(written);
-    Trace { status: st, statuses, last_ys, hashes, wh, bytes: out }
+    Trace {
+        status: st,
+        statuses,
+        last_ys,
+        hashes,
+        wh,
+        bytes: out,
+    }
 }
 
 fn fnv(mut h: u64, p: &[u8]) -> u64 {
@@ -103,11 +110,18 @@ fn row(buf: &[u8], off: usize, stride: i32, y: i32, len: usize) -> &[u8] {
 }
 
 /// Mirrors idec_dump() of the shim: (hash, last_y or -1, w, h, bytes).
-fn dump(idec: &WebPIDecoder, mode: i32, want_bytes: bool) -> (u64, i32, i32, i32, Vec<u8>) {
+fn dump(
+    idec: &WebPIDecoder,
+    mode: i32,
+    skip_uv: bool,
+    want_bytes: bool,
+) -> (u64, i32, i32, i32, Vec<u8>) {
     let mut hh = 0xcbf29ce484222325u64;
     let mut out = Vec::new();
     if mode < MODE_YUV {
-        let Some(v) = idec.dec_get_rgb() else { return (0, -1, 0, 0, out) };
+        let Some(v) = idec.dec_get_rgb() else {
+            return (0, -1, 0, 0, out);
+        };
         let rb = v.width as usize * bpp(mode);
         for y in 0..v.last_y {
             let r = row(v.rgba, v.offset, v.stride, y, rb);
@@ -118,10 +132,15 @@ fn dump(idec: &WebPIDecoder, mode: i32, want_bytes: bool) -> (u64, i32, i32, i32
         }
         (hh, v.last_y, v.width, v.height, out)
     } else {
-        let Some(v) = idec.dec_get_yuva() else { return (0, -1, 0, 0, out) };
+        let Some(v) = idec.dec_get_yuva() else {
+            return (0, -1, 0, 0, out);
+        };
         let w = v.width as usize;
         let uvw = (w + 1) / 2;
-        let uvh = (v.last_y + 1) / 2;
+        let mut uvh = (v.last_y + 1) / 2;
+        if skip_uv && v.last_y < v.height {
+            uvh = 0; // rescaled chroma rows may lag behind luma
+        }
         for y in 0..v.last_y {
             let r = row(v.y, v.y_off, v.stride, y, w);
             hh = fnv(hh, r);
@@ -195,7 +214,12 @@ pub fn run_rs(data: &[u8], chunks: &[i32], mode: i32, append: bool, cfg: Cfg) ->
         if cfg.ext > 0 {
             let (v, size, stride) = ext_buf(mode);
             c.output.is_external_memory = cfg.ext;
-            c.output.rgba = WebPRGBABuffer { rgba: v, offset: 0, stride, size };
+            c.output.rgba = WebPRGBABuffer {
+                rgba: v,
+                offset: 0,
+                stride,
+                size,
+            };
         }
         webp_i_decode(Some(data), Some(c))
     } else if cfg.ext > 0 {
@@ -224,11 +248,11 @@ pub fn run_rs(data: &[u8], chunks: &[i32], mode: i32, append: bool, cfg: Cfg) ->
             st = idec.update(&data[..pos]) as i32;
         }
         t.statuses[i] = st;
-        let (h, ly, ..) = dump(&idec, mode, false);
+        let (h, ly, ..) = dump(&idec, mode, cfg.opts.is_some_and(|o| o[7] != 0), false);
         t.last_ys[i] = ly;
         t.hashes[i] = h;
     }
-    let (_, ly, w, h, bytes) = dump(&idec, mode, true);
+    let (_, ly, w, h, bytes) = dump(&idec, mode, cfg.opts.is_some_and(|o| o[7] != 0), true);
     t.wh[0] = w;
     t.wh[1] = h;
     t.wh[2] = ly;
@@ -290,9 +314,17 @@ pub fn boundaries(data: &[u8]) -> Vec<usize> {
         v.push(p + 8);
         if tag == b"VP8 " && p + 8 + 10 <= data.len() {
             let s = p + 8;
-            let bits = data[s] as usize | (data[s + 1] as usize) << 8 | (data[s + 2] as usize) << 16;
+            let bits =
+                data[s] as usize | (data[s + 1] as usize) << 8 | (data[s + 2] as usize) << 16;
             let p0 = bits >> 5;
-            v.extend([s + 3, s + 10, s + 10 + p0, s + 10 + p0 + 3, s + 10 + p0 + 6, s + 10 + p0 + 21]);
+            v.extend([
+                s + 3,
+                s + 10,
+                s + 10 + p0,
+                s + 10 + p0 + 3,
+                s + 10 + p0 + 6,
+                s + 10 + p0 + 21,
+            ]);
         }
         if tag == b"VP8L" {
             v.extend([p + 8 + 1, p + 8 + 5, p + 8 + 6, p + 8 + 12]);
@@ -347,7 +379,10 @@ pub fn patterns(data: &[u8], area_bytes: usize, rng: &mut Rng) -> Vec<(String, V
     }
     // three-way: header split in the middle then the rest in halves
     if len > 40 {
-        v.push(("hdr-mid".into(), vec![13, 7, 2, (len / 2) as i32, len as i32]));
+        v.push((
+            "hdr-mid".into(),
+            vec![13, 7, 2, (len / 2) as i32, len as i32],
+        ));
     }
     v
 }

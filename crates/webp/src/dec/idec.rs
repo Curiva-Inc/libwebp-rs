@@ -834,7 +834,11 @@ pub fn webp_i_new_rgb(
         if output_stride == 0 || output_buffer_size == 0 {
             return None; // invalid parameter.
         }
-        (output_buffer.unwrap_or_default(), output_buffer_size, output_stride)
+        (
+            output_buffer.unwrap_or_default(),
+            output_buffer_size,
+            output_stride,
+        )
     };
     let mut idec = webp_i_new_decoder(None)?;
     idec.output.colorspace = csp;
@@ -1011,20 +1015,20 @@ impl WebPIDecoder {
             ..
         } = self;
         let buf: &[u8] = &mem_buf[..];
-        let (out_ref, final_ref): (&mut WebPDecBuffer, Option<&mut WebPDecBuffer>) =
-            if *out_in_user {
-                match user_output.as_mut() {
-                    Some(u) => (u, None),
-                    None => return VP8StatusCode::InvalidParam,
-                }
+        let (out_ref, final_ref): (&mut WebPDecBuffer, Option<&mut WebPDecBuffer>) = if *out_in_user
+        {
+            match user_output.as_mut() {
+                Some(u) => (u, None),
+                None => return VP8StatusCode::InvalidParam,
+            }
+        } else {
+            let f = if *final_pending {
+                user_output.as_mut()
             } else {
-                let f = if *final_pending {
-                    user_output.as_mut()
-                } else {
-                    None
-                };
-                (output, f)
+                None
             };
+            (output, f)
+        };
         let pstate = params_state.take().unwrap_or_default();
         let params = WebPDecParams::from_state(out_ref, options.as_ref(), pstate);
         let mut run = Run {

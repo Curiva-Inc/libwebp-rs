@@ -24,6 +24,8 @@ fn shard(k: usize, n: usize) {
     assert!(files.len() > 100, "corpus too small: {}", files.len());
     let mut cases = 0usize;
     let mut done_ok = 0usize;
+    let mut partial = 0usize;
+    let mut suspended = 0usize;
     for (i, (name, data)) in files.iter().enumerate() {
         if i % n != k {
             continue;
@@ -41,9 +43,22 @@ fn shard(k: usize, n: usize) {
             if t.status == 0 {
                 done_ok += 1;
             }
+            if t.last_ys.iter().any(|&y| y > 0 && y < t.wh[1]) {
+                partial += 1;
+            }
+            if t.statuses.iter().any(|&s| s == 5) {
+                suspended += 1;
+            }
             // the other feed mode for the cheap patterns
             if chunks.len() <= 4 || pi % 5 == 0 {
-                let t2 = check(&tag, data, chunks, MODES[(i + pi + 3) % MODES.len()], !append, Cfg::default());
+                let t2 = check(
+                    &tag,
+                    data,
+                    chunks,
+                    MODES[(i + pi + 3) % MODES.len()],
+                    !append,
+                    Cfg::default(),
+                );
                 cases += 1;
                 if t2.status == 0 {
                     done_ok += 1;
@@ -52,7 +67,9 @@ fn shard(k: usize, n: usize) {
         }
     }
     assert!(done_ok > 0);
-    println!("dec_idec_corpus shard {k}/{n}: {cases} differential cases matched ({done_ok} ended with status OK)");
+    assert!(partial > 0, "no case exercised partially decoded output");
+    assert!(suspended > 0, "no case returned SUSPENDED");
+    println!("dec_idec_corpus shard {k}/{n}: {cases} differential cases matched ({done_ok} ended with status OK, {partial} with partial output, {suspended} with SUSPENDED steps)");
 }
 
 #[test]

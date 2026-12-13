@@ -23,7 +23,7 @@ static int idec_bpp(int mode) {
 
 // Hash (and optionally append to out) the decoded area. Returns -1 when no output is available, else last_y.
 // *w_out/*h_out receive the buffer dimensions.
-static int idec_dump(WebPIDecoder* idec, int mode, uint64_t* hash, uint8_t* out, size_t cap, size_t* written,
+static int idec_dump(WebPIDecoder* idec, int mode, int skip_uv, uint64_t* hash, uint8_t* out, size_t cap, size_t* written,
                      int* w_out, int* h_out) {
   int last_y = 0, w = 0, h = 0, stride = 0, uv_stride = 0, a_stride = 0, y;
   uint64_t hh = 0xcbf29ce484222325ULL;
@@ -43,6 +43,7 @@ static int idec_dump(WebPIDecoder* idec, int mode, uint64_t* hash, uint8_t* out,
     uint8_t* yp = WebPIDecGetYUVA(idec, &last_y, &u, &v, &a, &w, &h, &stride, &uv_stride, &a_stride);
     int uvw = (w + 1) / 2, uvh = (last_y + 1) / 2;
     if (yp == NULL) return -1;
+    if (skip_uv && last_y < h) uvh = 0;  /* rescaled chroma rows may lag behind luma */
     for (y = 0; y < last_y; ++y) {
       hh = fnv(hh, yp + (ptrdiff_t)y * stride, (size_t)w);
       if (out != NULL && o + w <= cap) { memcpy(out + o, yp + (ptrdiff_t)y * stride, w); o += w; }
@@ -131,14 +132,14 @@ int shim_dec_idec_run(const uint8_t* d, size_t n, const int32_t* chunks, int nch
       st = (int)WebPIUpdate(idec, d, pos);
     }
     statuses[i] = st;
-    ly = idec_dump(idec, mode, &hh, NULL, 0, &wr, &w, &h);
+    ly = idec_dump(idec, mode, use_cfg && opt[7], &hh, NULL, 0, &wr, &w, &h);
     last_ys[i] = ly;
     hashes[i] = hh;
   }
   {
     uint64_t hh;
     int w = 0, h = 0, ly, aw, ah;
-    ly = idec_dump(idec, mode, &hh, out, cap, written, &w, &h);
+    ly = idec_dump(idec, mode, use_cfg && opt[7], &hh, out, cap, written, &w, &h);
     wh[0] = w; wh[1] = h; wh[2] = ly;
     {
       int left, top;
