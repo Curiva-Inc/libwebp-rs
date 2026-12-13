@@ -10,6 +10,9 @@ build = "build.rs"
 [features]
 # Compiles the ORIGINAL C imageio readers/writers (via webp-oracle's libwebp) for differential tests.
 oracle = ["dep:webp-oracle"]
+# Also builds the ORIGINAL pngdec.c / jpegdec.c against libpng and libjpeg(-turbo) compiled from vendored source
+# (libpng-sys / mozjpeg-sys, SIMD off), since the host has no libpng/libjpeg/libtiff development headers.
+oracle-codecs = ["oracle", "dep:libpng-sys", "dep:mozjpeg-sys"]
 
 [dependencies]
 webp = { path = "../webp" }
@@ -20,6 +23,8 @@ jpeg-decoder = "0.3"
 # TIFF decoding (replaces libtiff).
 tiff = "0.11"
 webp-oracle = { path = "../webp-oracle", optional = true }
+libpng-sys = { version = "1", features = ["build"], optional = true }
+mozjpeg-sys = { version = "2", default-features = false, optional = true }
 
 [build-dependencies]
 cc = "1"
