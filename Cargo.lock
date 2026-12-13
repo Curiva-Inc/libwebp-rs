@@ -358,6 +358,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "webp-tools"
+version = "0.1.0"
+dependencies = [
+ "webp",
+ "webp-difftest",
+ "webp-imageio",
+ "webp-oracle",
+]
+
+[[package]]
 name = "weezl"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
