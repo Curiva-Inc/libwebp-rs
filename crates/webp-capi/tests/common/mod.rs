@@ -195,7 +195,7 @@ pub fn prebuilt(prog: &str) -> (PathBuf, PathBuf) {
     use std::collections::HashMap;
     use std::sync::Mutex;
     static CACHE: OnceLock<Mutex<HashMap<String, (PathBuf, PathBuf)>>> = OnceLock::new();
-    let mut m = CACHE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap();
+    let mut m = CACHE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap_or_else(|e| e.into_inner());
     m.entry(prog.to_string()).or_insert_with(|| (compile(prog, Which::Oracle), compile(prog, Which::Rust))).clone()
 }
 

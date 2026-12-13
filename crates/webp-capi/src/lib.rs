@@ -14,6 +14,8 @@ pub mod abi;
 pub mod decode;
 pub mod demux;
 pub mod encode;
+pub mod anim_enc;
+pub mod idec;
 pub mod mux;
 pub mod pic;
 

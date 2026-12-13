@@ -21,7 +21,7 @@ pub extern "C" fn WebPGetEncoderVersion() -> c_int {
 
 // ---- WebPConfig ----
 
-fn config_in(c: &WebPConfig) -> rc::WebPConfig {
+pub(crate) fn config_from_c(c: &WebPConfig) -> rc::WebPConfig {
     rc::WebPConfig {
         lossless: c.lossless,
         quality: c.quality,
@@ -112,7 +112,7 @@ pub unsafe extern "C" fn WebPConfigInitInternal(
     // SAFETY: non-NULL `config` is a valid, writable `WebPConfig` (the fields untouched by init keep the
     // caller's bytes, as in C).
     unsafe {
-        let mut r = config_in(&*config);
+        let mut r = config_from_c(&*config);
         let ok = rc::webp_config_init_internal(&mut r, preset_from_c(preset), quality, version);
         config_out(&r, &mut *config);
         ok as c_int
@@ -127,7 +127,7 @@ pub unsafe extern "C" fn WebPConfigLosslessPreset(config: *mut WebPConfig, level
     }
     // SAFETY: non-NULL `config` is a valid, writable `WebPConfig`.
     unsafe {
-        let mut r = config_in(&*config);
+        let mut r = config_from_c(&*config);
         let ok = rc::webp_config_lossless_preset(&mut r, level);
         config_out(&r, &mut *config);
         ok as c_int
@@ -141,7 +141,7 @@ pub unsafe extern "C" fn WebPValidateConfig(config: *const WebPConfig) -> c_int 
         return 0;
     }
     // SAFETY: non-NULL `config` is a valid `WebPConfig`.
-    let r = config_in(unsafe { &*config });
+    let r = config_from_c(unsafe { &*config });
     rc::webp_validate_config(&r) as c_int
 }
 
@@ -712,7 +712,7 @@ pub unsafe extern "C" fn WebPEncode(config: *const WebPConfig, picture: *mut Web
             (*picture).error_code = EncodingError::NullParameter as c_int;
             return 0;
         }
-        let cfg = config_in(&*config);
+        let cfg = config_from_c(&*config);
         with_picture(picture, true, |r| rwebp::webp_encode(&cfg, r) as c_int)
     })
 }

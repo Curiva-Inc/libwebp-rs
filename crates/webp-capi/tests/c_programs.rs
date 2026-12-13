@@ -39,6 +39,11 @@ fn decode_simple_c_programs_match() {
 }
 
 #[test]
+fn incremental_decode_c_programs_match() {
+    run_corpus("idec", 400);
+}
+
+#[test]
 fn decode_advanced_c_programs_match() {
     run_corpus("dec_advanced", 700);
 }
@@ -112,4 +117,14 @@ fn mux_demux_anim_c_programs_match() {
     singles.extend(groups);
     let lines: Vec<usize> = par_map(singles.len(), |i| compare("mux_demux", &format!("group{i}"), &singles[i]));
     println!("mux_demux: {} program runs produced matching output ({} output lines compared)", singles.len(), lines.iter().sum::<usize>());
+}
+
+#[test]
+fn anim_encoder_c_programs_match() {
+    // Frames are synthesised from the first image of each input (small sizes keep the encoder quick).
+    let files: Vec<_> = files_from_corpus(2500, "anim").into_iter().filter(|(n, _)| !n.ends_with("320x240") && !n.ends_with("257x131")).collect();
+    assert!(files.len() >= 4, "corpus too small");
+    libs();
+    let lines: Vec<usize> = par_map(files.len(), |i| compare("anim_enc", &files[i].0, &[files[i].1.to_string_lossy().into_owned()]));
+    println!("anim_enc: {} program runs produced matching output ({} output lines compared)", files.len(), lines.iter().sum::<usize>());
 }

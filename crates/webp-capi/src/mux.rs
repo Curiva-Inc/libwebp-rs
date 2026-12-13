@@ -13,24 +13,34 @@ use webp::mux::{WebPChunkId, WebPData as RData, WebPMux as RMux, WebPMuxAnimBlen
 /// The mux plus the copies of data handed out through `Get*` (kept alive until the mux is deleted).
 pub struct MuxHandle {
     pub(crate) mux: RMux,
-    keep: RefCell<Vec<Box<[u8]>>>,
+    keep: Keep,
 }
 
-impl MuxHandle {
-    pub(crate) fn new(mux: RMux) -> Self {
-        MuxHandle { mux, keep: RefCell::new(Vec::new()) }
-    }
-    /// A stable `WebPData` view of `bytes` (empty data stays NULL, as upstream returns NULL/0 for it).
+/// Copies of data handed out through `Get*`, kept alive until the owning handle is deleted.
+#[derive(Default)]
+pub(crate) struct Keep(RefCell<Vec<Box<[u8]>>>);
+
+impl Keep {
+    /// A stable `WebPData` view of `d` (NULL data stays NULL).
     pub(crate) fn expose(&self, d: &RData) -> WebPData {
         match &d.bytes {
             None => WebPData { bytes: ptr::null(), size: 0 },
             Some(v) => {
                 let b: Box<[u8]> = v.clone().into_boxed_slice();
                 let p = b.as_ptr();
-                self.keep.borrow_mut().push(b);
+                self.0.borrow_mut().push(b);
                 WebPData { bytes: p, size: v.len() }
             }
         }
+    }
+}
+
+impl MuxHandle {
+    pub(crate) fn new(mux: RMux) -> Self {
+        MuxHandle { mux, keep: Keep::default() }
+    }
+    pub(crate) fn expose(&self, d: &RData) -> WebPData {
+        self.keep.expose(d)
     }
 }
 
