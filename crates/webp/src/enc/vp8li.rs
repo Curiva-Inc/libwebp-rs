@@ -96,19 +96,10 @@ pub enum HistoIx {
 pub const HISTO_TOTAL: usize = HistoIx::Total as usize;
 
 /// C: vp8l_enc.c `CrunchSubConfig`: set of parameters to be used in each iteration of the cruncher.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CrunchSubConfig {
     pub lz77: i32,
     pub do_no_cache: i32,
-}
-
-impl Default for CrunchSubConfig {
-    fn default() -> Self {
-        CrunchSubConfig {
-            lz77: 0,
-            do_no_cache: 0,
-        }
-    }
 }
 
 /// C: vp8l_enc.c `CrunchConfig`.

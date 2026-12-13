@@ -15,8 +15,9 @@ use crate::dsp::lossless_enc::{
     vp8l_subtract_green_from_blue_and_red, LOG_2_PRECISION_BITS,
 };
 use crate::enc::backward_references::{
-    EncProgress, VP8LBackwardRefs, VP8LHashChain, K_LZ77_BOX, K_LZ77_RLE, K_LZ77_STANDARD,
-    MAX_COLOR_CACHE_BITS, MAX_REFS_BLOCK_PER_IMAGE,
+    vp8l_backward_refs_clear, vp8l_backward_refs_init, vp8l_get_backward_references,
+    vp8l_hash_chain_fill, vp8l_hash_chain_init, EncProgress, VP8LBackwardRefs, VP8LHashChain,
+    K_LZ77_BOX, K_LZ77_RLE, K_LZ77_STANDARD, MAX_COLOR_CACHE_BITS, MAX_REFS_BLOCK_PER_IMAGE,
 };
 use crate::enc::config::WebPConfig;
 use crate::enc::histogram::{
@@ -50,46 +51,6 @@ use crate::utils::palette::{
 
 /// C: common_dec.h `MAX_HUFF_IMAGE_SIZE`.
 const MAX_HUFF_IMAGE_SIZE: i32 = 2600;
-
-// TEMP stubs for enc-vp8l-b functions (replaced after merging port/enc-vp8l-b).
-fn vp8l_hash_chain_init(_p: &mut VP8LHashChain, _size: i32) -> bool {
-    todo!()
-}
-fn vp8l_hash_chain_fill(
-    _p: &mut VP8LHashChain,
-    _quality: i32,
-    _argb: &[u32],
-    _xsize: i32,
-    _ysize: i32,
-    _low_effort: bool,
-    _pic: &mut EncProgress,
-    _percent_range: i32,
-) -> bool {
-    todo!()
-}
-fn vp8l_backward_refs_init(_refs: &mut VP8LBackwardRefs, _block_size: i32) {
-    todo!()
-}
-fn vp8l_backward_refs_clear(_refs: &mut VP8LBackwardRefs) {
-    todo!()
-}
-fn vp8l_get_backward_references(
-    _width: i32,
-    _height: i32,
-    _argb: &[u32],
-    _quality: i32,
-    _low_effort: bool,
-    _lz77: i32,
-    _cache_bits_max: i32,
-    _do_no_cache: i32,
-    _hash_chain: &VP8LHashChain,
-    _refs: &mut [VP8LBackwardRefs],
-    _cache_bits_best: &mut i32,
-    _pic: &mut EncProgress,
-    _percent_range: i32,
-) -> bool {
-    todo!()
-}
 const ENC_ERROR_OUT_OF_MEMORY: i32 = EncodingError::OutOfMemory as i32;
 
 // ---------------------------------------------------------------------------------------------------------
@@ -170,27 +131,28 @@ struct Histograms {
     category: Vec<HistogramBuckets>,
 }
 
-// C: vp8l_enc.c:82 `AddSingleSubGreen`
+// C: vp8l_enc.c:82 `AddSingleSubGreen` (`r`, `b` are indices into the histogram categories)
 #[inline]
-fn add_single_sub_green(p: u32, r: &mut HistogramBuckets, b: &mut HistogramBuckets) {
+fn add_single_sub_green(category: &mut [HistogramBuckets], p: u32, r: HistoIx, b: HistoIx) {
     let green = (p as i32) >> 8; // The upper bits are masked away later.
-    r[((((p as i32) >> 16) - green) & 0xff) as usize] += 1;
-    b[((((p as i32) >> 0) - green) & 0xff) as usize] += 1;
+    category[r as usize][((((p as i32) >> 16) - green) & 0xff) as usize] += 1;
+    category[b as usize][(((p as i32) - green) & 0xff) as usize] += 1;
 }
 
 // C: vp8l_enc.c:89 `AddSingle`
 #[inline]
 fn add_single(
+    category: &mut [HistogramBuckets],
     p: u32,
-    a: &mut HistogramBuckets,
-    r: &mut HistogramBuckets,
-    g: &mut HistogramBuckets,
-    b: &mut HistogramBuckets,
+    a: HistoIx,
+    r: HistoIx,
+    g: HistoIx,
+    b: HistoIx,
 ) {
-    a[((p >> 24) & 0xff) as usize] += 1;
-    r[((p >> 16) & 0xff) as usize] += 1;
-    g[((p >> 8) & 0xff) as usize] += 1;
-    b[(p & 0xff) as usize] += 1;
+    category[a as usize][((p >> 24) & 0xff) as usize] += 1;
+    category[r as usize][((p >> 16) & 0xff) as usize] += 1;
+    category[g as usize][((p >> 8) & 0xff) as usize] += 1;
+    category[b as usize][(p & 0xff) as usize] += 1;
 }
 
 // C: vp8l_enc.c:97 `HashPix`
@@ -252,36 +214,19 @@ fn analyze_entropy(
                     continue;
                 }
                 {
+                    use HistoIx as H;
                     let c = &mut histo.category;
-                    // Four different mutable buckets at once: split by index.
-                    let (a, r, g, b) = four_mut(
+                    add_single(c, pix, H::Alpha, H::Red, H::Green, H::Blue);
+                    add_single(
                         c,
-                        HistoIx::Alpha as usize,
-                        HistoIx::Red as usize,
-                        HistoIx::Green as usize,
-                        HistoIx::Blue as usize,
+                        pix_diff,
+                        H::AlphaPred,
+                        H::RedPred,
+                        H::GreenPred,
+                        H::BluePred,
                     );
-                    add_single(pix, a, r, g, b);
-                    let (a, r, g, b) = four_mut(
-                        c,
-                        HistoIx::AlphaPred as usize,
-                        HistoIx::RedPred as usize,
-                        HistoIx::GreenPred as usize,
-                        HistoIx::BluePred as usize,
-                    );
-                    add_single(pix_diff, a, r, g, b);
-                    let (r, b) = two_mut(
-                        c,
-                        HistoIx::RedSubGreen as usize,
-                        HistoIx::BlueSubGreen as usize,
-                    );
-                    add_single_sub_green(pix, r, b);
-                    let (r, b) = two_mut(
-                        c,
-                        HistoIx::RedPredSubGreen as usize,
-                        HistoIx::BluePredSubGreen as usize,
-                    );
-                    add_single_sub_green(pix_diff, r, b);
+                    add_single_sub_green(c, pix, H::RedSubGreen, H::BlueSubGreen);
+                    add_single_sub_green(c, pix_diff, H::RedPredSubGreen, H::BluePredSubGreen);
                 }
                 {
                     // Approximate the palette by the entropy of the multiplicative hash.
@@ -395,35 +340,6 @@ fn analyze_entropy(
         red_and_blue_always_zero,
         red_and_blue_transformed_always_zero,
     }
-}
-
-fn two_mut(
-    v: &mut [HistogramBuckets],
-    i: usize,
-    j: usize,
-) -> (&mut HistogramBuckets, &mut HistogramBuckets) {
-    debug_assert!(i < j);
-    let (lo, hi) = v.split_at_mut(j);
-    (&mut lo[i], &mut hi[0])
-}
-
-fn four_mut(
-    v: &mut [HistogramBuckets],
-    a: usize,
-    b: usize,
-    c: usize,
-    d: usize,
-) -> (
-    &mut HistogramBuckets,
-    &mut HistogramBuckets,
-    &mut HistogramBuckets,
-    &mut HistogramBuckets,
-) {
-    debug_assert!(a < b && b < c && c < d);
-    let (l0, rest) = v.split_at_mut(b);
-    let (l1, rest) = rest.split_at_mut(c - b);
-    let (l2, l3) = rest.split_at_mut(d - c);
-    (&mut l0[a], &mut l1[0], &mut l2[0], &mut l3[0])
 }
 
 // C: vp8l_enc.c:259 `ClampBits`: clamp histogram and transform bits.
@@ -1080,7 +996,7 @@ fn encode_image_no_huffman(
             false,
             K_LZ77_STANDARD | K_LZ77_RLE,
             cache_bits,
-            0,
+            false,
             hash_chain,
             refs_array,
             &mut cache_bits,
@@ -1223,7 +1139,7 @@ fn encode_image_internal(
                 low_effort != 0,
                 sub_config.lz77,
                 cache_bits_init,
-                sub_config.do_no_cache,
+                sub_config.do_no_cache != 0,
                 hash_chain,
                 &mut refs_array[0..],
                 &mut cache_bits_best,
@@ -1596,7 +1512,7 @@ fn allocate_transform_buffer(enc: &mut VP8LEncoder, width: i32, height: i32) -> 
     // VP8LResidualImage needs room for 2 scanlines of uint32 pixels with an extra pixel in each, plus 2 regular
     // scanlines of bytes.
     let argb_scratch_size: u64 = if enc.use_predict != 0 {
-        (width as u64 + 1) * 2 + (width as u64 * 2 + 4 - 1) / 4
+        (width as u64 + 1) * 2 + (width as u64 * 2).div_ceil(4)
     } else {
         0
     };
@@ -1606,7 +1522,7 @@ fn allocate_transform_buffer(enc: &mut VP8LEncoder, width: i32, height: i32) -> 
     } else {
         0
     };
-    let max_alignment_in_words: u64 = (31 + 4 - 1) / 4; // (WEBP_ALIGN_CST + sizeof(uint32_t) - 1) / sizeof
+    let max_alignment_in_words: u64 = 31u64.div_ceil(4); // (WEBP_ALIGN_CST + sizeof(uint32_t) - 1) / sizeof
     let mem_size = image_size
         + max_alignment_in_words
         + argb_scratch_size
