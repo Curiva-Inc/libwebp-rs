@@ -12,3 +12,6 @@ pub mod rescaler;
 pub mod ssim;
 pub mod upsampling;
 pub mod yuv;
+
+#[cfg(target_arch = "aarch64")]
+pub mod yuv_neon;
