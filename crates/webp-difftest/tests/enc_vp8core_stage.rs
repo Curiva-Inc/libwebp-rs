@@ -4,6 +4,7 @@
 mod enc_vp8core_common;
 
 use enc_vp8core_common::{new_enc, Dump};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use webp::enc::analysis::vp8_enc_analyze;
 use webp::enc::config::WebPConfig;
 use webp::enc::cost::*;
@@ -14,6 +15,10 @@ use webp::enc::tree::vp8_default_probas;
 use webp::enc::vp8i::*;
 use webp_difftest::{image, Alpha, Kind, Rng};
 use webp_oracle as _;
+
+static MBS: AtomicUsize = AtomicUsize::new(0);
+static I4_MBS: AtomicUsize = AtomicUsize::new(0);
+static SKIPPED_MBS: AtomicUsize = AtomicUsize::new(0);
 
 extern "C" {
     fn shim_vp8core_run(
@@ -84,7 +89,13 @@ fn to_yuv(rgba: &[u8], w: usize, h: usize) -> Yuv {
             v[yy * uw + x] = (((112 * r - 94 * g - 18 * b + 128) >> 8) + 128).clamp(0, 255) as u8;
         }
     }
-    Yuv { y, u, v, y_stride: w, uv_stride: uw }
+    Yuv {
+        y,
+        u,
+        v,
+        y_stride: w,
+        uv_stride: uw,
+    }
 }
 
 fn dump_matrix(d: &mut Dump, m: &VP8Matrix) {
@@ -122,7 +133,14 @@ fn dump_dqm(d: &mut Dump, enc: &VP8Encoder) {
         dump_matrix(d, &m.y1);
         dump_matrix(d, &m.y2);
         dump_matrix(d, &m.uv);
-        for v in [m.alpha, m.beta, m.quant, m.fstrength, m.max_edge, m.min_disto] {
+        for v in [
+            m.alpha,
+            m.beta,
+            m.quant,
+            m.fstrength,
+            m.max_edge,
+            m.min_disto,
+        ] {
             d.put(v as i64);
         }
         for v in [
@@ -156,7 +174,11 @@ fn record_residuals(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeS
     if enc.mb_info[it.mb].type_ == 1 {
         res = vp8_init_residual(0, 1);
         vp8_set_residual_coeffs(&rd.y_dc_levels, &mut res);
-        let r = vp8_record_coeffs((it.top_nz[8] + it.left_nz[8]) as usize, &res, &mut enc.proba);
+        let r = vp8_record_coeffs(
+            (it.top_nz[8] + it.left_nz[8]) as usize,
+            &res,
+            &mut enc.proba,
+        );
         it.top_nz[8] = r;
         it.left_nz[8] = r;
         res = vp8_init_residual(1, 0);
@@ -303,6 +325,9 @@ fn run_rust(p: &[i32; P_COUNT], quality: f32, yuv: &Yuv) -> Vec<i32> {
             }
         }
         let mb = enc.mb_info[it.mb];
+        MBS.fetch_add(1, Ordering::Relaxed);
+        I4_MBS.fetch_add((mb.type_ == 0) as usize, Ordering::Relaxed);
+        SKIPPED_MBS.fetch_add(ok as usize, Ordering::Relaxed);
         for v in [mb.type_, mb.uv_mode, mb.skip, mb.segment, mb.alpha] {
             d.put(v as i64);
         }
@@ -423,7 +448,17 @@ fn check(name: &str, p: &[i32; P_COUNT], quality: f32, yuv: &Yuv) {
     }
 }
 
-const SIZES: [(usize, usize); 9] = [(1, 1), (16, 16), (15, 17), (33, 20), (48, 48), (64, 33), (100, 70), (17, 90), (80, 16)];
+const SIZES: [(usize, usize); 9] = [
+    (1, 1),
+    (16, 16),
+    (15, 17),
+    (33, 20),
+    (48, 48),
+    (64, 33),
+    (100, 70),
+    (17, 90),
+    (80, 16),
+];
 const KINDS: [Kind; 8] = [
     Kind::Gradient,
     Kind::Noise,
@@ -475,11 +510,18 @@ fn enc_vp8core_stage_random_grid() {
         p[P_EMULATE_JPEG] = (rng.range(5) == 0) as i32;
         p[P_PASS] = [1, 1, 3][rng.range(3) as usize];
         p[P_RD_OPT] = rng.range(4) as i32;
-        let quality = [0.0, 1.0, 10.0, 30.0, 50.0, 75.0, 90.0, 97.0, 98.0, 99.0, 100.0, 62.5, 33.3][rng.range(13) as usize];
+        let quality = [
+            0.0, 1.0, 10.0, 30.0, 50.0, 75.0, 90.0, 97.0, 98.0, 99.0, 100.0, 62.5, 33.3,
+        ][rng.range(13) as usize];
         check(&format!("case {case} {kind:?} {w}x{h}"), &p, quality, &yuv);
         cases += 1;
     }
-    println!("{cases} differential cases matched");
+    println!(
+        "{cases} differential cases matched ({} macroblocks, {} intra4x4, {} skipped)",
+        MBS.load(Ordering::Relaxed),
+        I4_MBS.load(Ordering::Relaxed),
+        SKIPPED_MBS.load(Ordering::Relaxed)
+    );
 }
 
 /// Every (method, rd level) pair at several qualities on a photo-like image.

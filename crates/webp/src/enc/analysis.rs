@@ -4,16 +4,21 @@
 //!
 //! DEVIATION: threads are not ported (PORTING.md rule 5): `VP8EncAnalyze` always takes the single-job path
 //! (`do_mt == 0`); the generic `WebPWorker` interface is replaced by a direct call.
+// Index loops mirror the C loops over fixed-size tables; keep them one-to-one with the C source.
+#![allow(clippy::needless_range_loop)]
 
 use crate::dsp::enc::{vp8_collect_histogram, vp8_mean16x4, VP8Histogram};
 use crate::types::EncodingError;
 
 use super::iterator::{
-    vp8_iterator_import, vp8_iterator_init, vp8_iterator_is_done, vp8_iterator_next, vp8_iterator_progress,
-    vp8_iterator_set_count_down, vp8_iterator_set_row, vp8_set_intra16_mode, vp8_set_intra4_mode,
-    vp8_set_intra_uv_mode, vp8_set_segment, vp8_set_skip, webp_report_progress,
+    vp8_iterator_import, vp8_iterator_init, vp8_iterator_is_done, vp8_iterator_next,
+    vp8_iterator_progress, vp8_iterator_set_count_down, vp8_iterator_set_row, vp8_set_intra16_mode,
+    vp8_set_intra4_mode, vp8_set_intra_uv_mode, vp8_set_segment, vp8_set_skip,
+    webp_report_progress,
 };
-use super::quant::{vp8_make_chroma8_preds, vp8_make_luma16_preds, VP8_I16_MODE_OFFSETS, VP8_UV_MODE_OFFSETS};
+use super::quant::{
+    vp8_make_chroma8_preds, vp8_make_luma16_preds, VP8_I16_MODE_OFFSETS, VP8_UV_MODE_OFFSETS,
+};
 use super::vp8i::*;
 
 const MAX_ITERS_K_MEANS: i32 = 6;
@@ -413,7 +418,13 @@ fn do_segments_job(enc: &mut VP8Encoder, job: &mut SegmentJob) -> bool {
         loop {
             // Let's pretend we have perfect lossless reconstruction.
             vp8_iterator_import(enc, &mut job.it, true);
-            mb_analyze(enc, &mut job.it, &mut job.alphas, &mut job.alpha, &mut job.uv_alpha);
+            mb_analyze(
+                enc,
+                &mut job.it,
+                &mut job.alphas,
+                &mut job.alpha,
+                &mut job.uv_alpha,
+            );
             ok = vp8_iterator_progress(enc, &job.it, job.delta_progress);
             if !(ok && vp8_iterator_next(enc, &mut job.it)) {
                 break;

@@ -14,7 +14,11 @@ use super::vp8i::*;
 
 // C: src/enc/webp_enc.c WebPReportProgress (not ported there yet: webp.rs is the driver's file).
 // Returns false (and sets the error) when the user's hook requests an abort.
-pub(crate) fn webp_report_progress(pic: &mut WebPPicture, percent: i32, percent_store: &mut i32) -> bool {
+pub(crate) fn webp_report_progress(
+    pic: &mut WebPPicture,
+    percent: i32,
+    percent_store: &mut i32,
+) -> bool {
     if percent != *percent_store {
         *percent_store = percent;
         if let Some(hook) = pic.progress_hook.clone() {
@@ -205,9 +209,27 @@ pub fn vp8_iterator_import(enc: &VP8Encoder, it: &mut VP8EncIterator, import_bou
             it.yuv_left_mem[V_LEFT_OFF - 1] = pic.v[(uoff - 1 - uvs) as usize];
         }
         let mem = &mut it.yuv_left_mem;
-        import_line(&pic.y[(yoff - 1) as usize..], ys as usize, &mut mem[Y_LEFT_OFF..], h, 16);
-        import_line(&pic.u[(uoff - 1) as usize..], uvs as usize, &mut mem[U_LEFT_OFF..], uv_h, 8);
-        import_line(&pic.v[(uoff - 1) as usize..], uvs as usize, &mut mem[V_LEFT_OFF..], uv_h, 8);
+        import_line(
+            &pic.y[(yoff - 1) as usize..],
+            ys as usize,
+            &mut mem[Y_LEFT_OFF..],
+            h,
+            16,
+        );
+        import_line(
+            &pic.u[(uoff - 1) as usize..],
+            uvs as usize,
+            &mut mem[U_LEFT_OFF..],
+            uv_h,
+            8,
+        );
+        import_line(
+            &pic.v[(uoff - 1) as usize..],
+            uvs as usize,
+            &mut mem[V_LEFT_OFF..],
+            uv_h,
+            8,
+        );
     }
 
     it.y_top = 0;
@@ -219,7 +241,13 @@ pub fn vp8_iterator_import(enc: &VP8Encoder, it: &mut VP8EncIterator, import_bou
         let t = &mut it.top_scratch;
         import_line(&pic.y[(yoff - ys) as usize..], 1, &mut t[0..], w, 16);
         import_line(&pic.u[(uoff - uvs) as usize..], 1, &mut t[16..], uv_w, 8);
-        import_line(&pic.v[(uoff - uvs) as usize..], 1, &mut t[16 + 8..], uv_w, 8);
+        import_line(
+            &pic.v[(uoff - uvs) as usize..],
+            1,
+            &mut t[16 + 8..],
+            uv_w,
+            8,
+        );
     }
 }
 
@@ -255,14 +283,32 @@ pub fn vp8_iterator_export(enc: &mut VP8Encoder, it: &VP8EncIterator) {
         }
 
         // Luma plane
-        export_block(&it.yuv_mem[out + Y_OFF_ENC..], &mut pic.y[yoff..], ys as usize, w as usize, h as usize);
+        export_block(
+            &it.yuv_mem[out + Y_OFF_ENC..],
+            &mut pic.y[yoff..],
+            ys as usize,
+            w as usize,
+            h as usize,
+        );
 
         {
             // U/V planes
             let uv_w = ((w + 1) >> 1) as usize;
             let uv_h = ((h + 1) >> 1) as usize;
-            export_block(&it.yuv_mem[out + U_OFF_ENC..], &mut pic.u[uoff..], uvs as usize, uv_w, uv_h);
-            export_block(&it.yuv_mem[out + V_OFF_ENC..], &mut pic.v[uoff..], uvs as usize, uv_w, uv_h);
+            export_block(
+                &it.yuv_mem[out + U_OFF_ENC..],
+                &mut pic.u[uoff..],
+                uvs as usize,
+                uv_w,
+                uv_h,
+            );
+            export_block(
+                &it.yuv_mem[out + V_OFF_ENC..],
+                &mut pic.v[uoff..],
+                uvs as usize,
+                uv_w,
+                uv_h,
+            );
         }
     }
 }
@@ -334,7 +380,7 @@ pub fn vp8_iterator_bytes_to_nz(enc: &mut VP8Encoder, it: &VP8EncIterator) {
     nz |= u(top_nz[4], 18) | u(top_nz[5], 19);
     nz |= u(top_nz[6], 22) | u(top_nz[7], 23);
     nz |= u(top_nz[8], 24); // we propagate the _top_ bit, esp. for intra4
-    // left. left_nz[3], [5] and [7] are already set, as top_nz[3], [5], [7].
+                            // left. left_nz[3], [5] and [7] are already set, as top_nz[3], [5], [7].
     nz |= u(left_nz[0], 3) | u(left_nz[1], 7);
     nz |= u(left_nz[2], 11);
     nz |= u(left_nz[4], 17) | u(left_nz[6], 21);
@@ -369,7 +415,8 @@ pub fn vp8_iterator_save_boundary(enc: &mut VP8Encoder, it: &mut VP8EncIterator)
     }
     if it.y < enc.mb_h - 1 {
         // top
-        enc.y_top[it.y_top..it.y_top + 16].copy_from_slice(&it.yuv_mem[ysrc + 15 * BPS..ysrc + 15 * BPS + 16]);
+        enc.y_top[it.y_top..it.y_top + 16]
+            .copy_from_slice(&it.yuv_mem[ysrc + 15 * BPS..ysrc + 15 * BPS + 16]);
         enc.uv_top[it.uv_top..it.uv_top + 16]
             .copy_from_slice(&it.yuv_mem[uvsrc + 7 * BPS..uvsrc + 7 * BPS + 16]);
     }

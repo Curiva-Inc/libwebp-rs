@@ -7,7 +7,12 @@ use webp::enc::vp8i::*;
 use webp::utils::bit_writer::VP8BitWriter;
 
 /// Builds an encoder like `InitVP8Encoder` (up to, not including, the probability/segment resets).
-pub fn new_enc<'a>(config: &'a WebPConfig, pic: &'a mut WebPPicture, mb_w: i32, mb_h: i32) -> VP8Encoder<'a> {
+pub fn new_enc<'a>(
+    config: &'a WebPConfig,
+    pic: &'a mut WebPPicture,
+    mb_w: i32,
+    mb_h: i32,
+) -> VP8Encoder<'a> {
     let preds_w = 4 * mb_w + 1;
     let preds_h = 4 * mb_h + 1;
     let top_derr = if config.quality <= ERROR_DIFFUSION_QUALITY as f32 || config.pass > 1 {

@@ -31,8 +31,8 @@ use super::token::VP8TBuffer;
 
 pub use crate::dsp::dec::{BPS, NUM_BMODES};
 pub use crate::dsp::enc::{
-    VP8Matrix, C8DC8, C8HE8, C8TM8, C8VE8, I16DC16, I16HE16, I16TM16, I16VE16, I4DC4, I4HD4, I4HE4, I4HU4,
-    I4LD4, I4RD4, I4TM4, I4TMP, I4VE4, I4VL4, I4VR4, MAX_LEVEL, QFIX,
+    VP8Matrix, C8DC8, C8HE8, C8TM8, C8VE8, I16DC16, I16HE16, I16TM16, I16VE16, I4DC4, I4HD4, I4HE4,
+    I4HU4, I4LD4, I4RD4, I4TM4, I4TMP, I4VE4, I4VL4, I4VR4, MAX_LEVEL, QFIX,
 };
 
 //------------------------------------------------------------------------------
@@ -222,7 +222,13 @@ pub struct VP8MBInfo {
 
 /// Zeroed matrix (the matrix type itself lives in `dsp::enc`).
 pub fn vp8_matrix_zero() -> VP8Matrix {
-    VP8Matrix { q: [0; 16], iq: [0; 16], bias: [0; 16], zthresh: [0; 16], sharpen: [0; 16] }
+    VP8Matrix {
+        q: [0; 16],
+        iq: [0; 16],
+        bias: [0; 16],
+        zthresh: [0; 16],
+        sharpen: [0; 16],
+    }
 }
 
 /// C: `VP8SegmentInfo`.
@@ -471,7 +477,6 @@ pub struct VP8Encoder<'a> {
     pub alpha_data: Vec<u8>,
     pub alpha_data_size: u32,
     // C: `WebPWorker alpha_worker` is not ported (threads are not ported, see PORTING.md).
-
     /// quantization info (one set of DC/AC dequant factor per segment)
     pub dqm: [VP8SegmentInfo; NUM_MB_SEGMENTS],
     /// nominal quantizer value. Only used for relative coding of segments' quant.
