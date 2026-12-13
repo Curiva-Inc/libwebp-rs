@@ -8,8 +8,17 @@ use webp_difftest::corpus;
 use webp_oracle as oracle;
 
 extern "C" {
-    fn facade_decode(d: *const u8, n: usize, mode: i32, p: *const i32, np: i32, out: *mut u8, cap: usize,
-        wh: *mut i32, written: *mut usize) -> i32;
+    fn facade_decode(
+        d: *const u8,
+        n: usize,
+        mode: i32,
+        p: *const i32,
+        np: i32,
+        out: *mut u8,
+        cap: usize,
+        wh: *mut i32,
+        written: *mut usize,
+    ) -> i32;
 }
 
 /// Same call as `webp_oracle::decode`, but the output capacity follows the requested (scaled/cropped) size:
@@ -26,17 +35,32 @@ fn oracle_decode(data: &[u8], mode: i32, params: &[i32]) -> oracle::Decoded {
     let mut wh = [0i32; 3];
     let mut written = 0usize;
     let st = unsafe {
-        facade_decode(data.as_ptr(), data.len(), mode, params.as_ptr(), params.len() as i32, out.as_mut_ptr(),
-            out.len(), wh.as_mut_ptr(), &mut written)
+        facade_decode(
+            data.as_ptr(),
+            data.len(),
+            mode,
+            params.as_ptr(),
+            params.len() as i32,
+            out.as_mut_ptr(),
+            out.len(),
+            wh.as_mut_ptr(),
+            &mut written,
+        )
     };
     out.truncate(written);
-    oracle::Decoded { status: st, width: wh[0], height: wh[1], bytes: out }
+    oracle::Decoded {
+        status: st,
+        width: wh[0],
+        height: wh[1],
+        bytes: out,
+    }
 }
 
 fn bpp_of(mode: i32) -> usize {
     match mode {
         MODE_RGB | MODE_BGR => 3,
-        MODE_RGBA | MODE_BGRA | MODE_ARGB | MODE_PREMUL_RGBA | MODE_PREMUL_BGRA | MODE_PREMUL_ARGB => 4,
+        MODE_RGBA | MODE_BGRA | MODE_ARGB | MODE_PREMUL_RGBA | MODE_PREMUL_BGRA
+        | MODE_PREMUL_ARGB => 4,
         MODE_RGBA_4444 | MODE_RGB_565 | MODE_PREMUL_RGBA_4444 => 2,
         _ => 0,
     }
@@ -48,7 +72,12 @@ fn p(params: &[i32], i: usize) -> i32 {
 
 /// Rust mirror of facade_decode() in facade_dec.c.
 fn mine(data: &[u8], mode: i32, params: &[i32]) -> oracle::Decoded {
-    let fail = |status: i32| oracle::Decoded { status, width: 0, height: 0, bytes: Vec::new() };
+    let fail = |status: i32| oracle::Decoded {
+        status,
+        width: 0,
+        height: 0,
+        bytes: Vec::new(),
+    };
     let mut c = WebPDecoderConfig::default();
     let st = webp_get_features(data, &mut c.input);
     if st != VP8StatusCode::Ok {
@@ -90,18 +119,31 @@ fn mine(data: &[u8], mode: i32, params: &[i32]) -> oracle::Decoded {
         if !yuv {
             let stride = w * bpp_of(mode) as i32 + extra;
             let total = stride as usize * h as usize;
-            c.output.rgba = WebPRGBABuffer { rgba: vec![0; total + 1], offset: 0, stride, size: total };
+            c.output.rgba = WebPRGBABuffer {
+                rgba: vec![0; total + 1],
+                offset: 0,
+                stride,
+                size: total,
+            };
         } else {
             let (uvw, uvh) = ((w + 1) / 2, (h + 1) / 2);
             let (ys, uvs, as_) = (w + extra, uvw + extra, w + extra);
             let ysz = ys as usize * h as usize;
             let usz = uvs as usize * uvh as usize;
-            let asz = if mode == MODE_YUVA { as_ as usize * h as usize } else { 0 };
+            let asz = if mode == MODE_YUVA {
+                as_ as usize * h as usize
+            } else {
+                0
+            };
             c.output.yuva = WebPYUVABuffer {
                 y: vec![0; ysz + 1],
                 u: vec![0; usz + 1],
                 v: vec![0; usz + 1],
-                a: if mode == MODE_YUVA { vec![0; asz + 1] } else { Vec::new() },
+                a: if mode == MODE_YUVA {
+                    vec![0; asz + 1]
+                } else {
+                    Vec::new()
+                },
                 y_stride: ys,
                 u_stride: uvs,
                 v_stride: uvs,
@@ -120,15 +162,23 @@ fn mine(data: &[u8], mode: i32, params: &[i32]) -> oracle::Decoded {
     }
     let (ow, oh) = (c.output.width, c.output.height);
     let mut out = Vec::new();
-    let copy = |out: &mut Vec<u8>, plane: &[u8], off: usize, stride: i32, rowbytes: usize, rows: i32| {
-        for y in 0..rows {
-            let s = plane_row_start(off, stride, y);
-            out.extend_from_slice(&plane[s..s + rowbytes]);
-        }
-    };
+    let copy =
+        |out: &mut Vec<u8>, plane: &[u8], off: usize, stride: i32, rowbytes: usize, rows: i32| {
+            for y in 0..rows {
+                let s = plane_row_start(off, stride, y);
+                out.extend_from_slice(&plane[s..s + rowbytes]);
+            }
+        };
     if !yuv {
         let b = &c.output.rgba;
-        copy(&mut out, &b.rgba, b.offset, b.stride, ow as usize * bpp_of(mode), oh);
+        copy(
+            &mut out,
+            &b.rgba,
+            b.offset,
+            b.stride,
+            ow as usize * bpp_of(mode),
+            oh,
+        );
     } else {
         let b = &c.output.yuva;
         let (uvw, uvh) = ((ow + 1) / 2, (oh + 1) / 2);
@@ -139,7 +189,12 @@ fn mine(data: &[u8], mode: i32, params: &[i32]) -> oracle::Decoded {
             copy(&mut out, &b.a, b.a_off, b.a_stride, ow as usize, oh);
         }
     }
-    oracle::Decoded { status: 0, width: ow, height: oh, bytes: out }
+    oracle::Decoded {
+        status: 0,
+        width: ow,
+        height: oh,
+        bytes: out,
+    }
 }
 
 const MODES: [i32; 13] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -147,19 +202,58 @@ const MODES: [i32; 13] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 fn param_sets(w: i32, h: i32) -> Vec<(&'static str, Vec<i32>)> {
     let mut v: Vec<(&'static str, Vec<i32>)> = vec![
         ("default", vec![]),
-        ("crop-mid", vec![1, w / 3, h / 3, (w / 2).max(1), (h / 2).max(1)]),
+        (
+            "crop-mid",
+            vec![1, w / 3, h / 3, (w / 2).max(1), (h / 2).max(1)],
+        ),
         ("crop-odd", vec![1, 1, 1, (w - 1).max(1), (h - 1).max(1)]),
         ("crop-bad", vec![1, w, 0, 1, 1]),
-        ("scale-down", vec![0, 0, 0, 0, 0, 1, (w / 2).max(1), (h / 2).max(1)]),
-        ("scale-up", vec![0, 0, 0, 0, 0, 1, w * 3 / 2 + 1, h * 3 / 2 + 1]),
+        (
+            "scale-down",
+            vec![0, 0, 0, 0, 0, 1, (w / 2).max(1), (h / 2).max(1)],
+        ),
+        (
+            "scale-up",
+            vec![0, 0, 0, 0, 0, 1, w * 3 / 2 + 1, h * 3 / 2 + 1],
+        ),
         ("scale-aspect", vec![0, 0, 0, 0, 0, 1, 5, 0]),
-        ("crop+scale", vec![1, w / 4, h / 4, (w / 2).max(1), (h / 2).max(1), 1, (w / 3).max(1), (h / 3).max(1)]),
+        (
+            "crop+scale",
+            vec![
+                1,
+                w / 4,
+                h / 4,
+                (w / 2).max(1),
+                (h / 2).max(1),
+                1,
+                (w / 3).max(1),
+                (h / 3).max(1),
+            ],
+        ),
         ("bypass", vec![0, 0, 0, 0, 0, 0, 0, 0, 1]),
         ("nofancy", vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 1]),
         ("dither", vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 60, 100]),
         ("ext", vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]),
         ("ext-stride", vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 5]),
-        ("ext-crop-scale", vec![1, 2, 2, (w - 2).max(1), (h - 2).max(1), 1, (w / 2).max(1), (h / 2).max(1), 0, 0, 0, 0, 1, 3]),
+        (
+            "ext-crop-scale",
+            vec![
+                1,
+                2,
+                2,
+                (w - 2).max(1),
+                (h - 2).max(1),
+                1,
+                (w / 2).max(1),
+                (h / 2).max(1),
+                0,
+                0,
+                0,
+                0,
+                1,
+                3,
+            ],
+        ),
     ];
     v.retain(|(_, p)| !(p.len() > 4 && p[0] == 1 && (p[3] <= 0 || p[4] <= 0)));
     v
@@ -175,7 +269,9 @@ fn run(stride: usize, modes: &[i32], what: &str) {
             for &mode in modes {
                 let o = oracle_decode(&data, mode, &params);
                 let m = mine(&data, mode, &params);
-                if std::env::var("TMP_SKIP_UNSUPPORTED").is_ok() && m.status == 4 && o.status != 4 { continue; } // TMP-REMOVE
+                if std::env::var("TMP_SKIP_UNSUPPORTED").is_ok() && m.status == 4 && o.status != 4 {
+                    continue;
+                } // TMP-REMOVE
                 assert_eq!(
                     (m.status, m.width, m.height),
                     (o.status, o.width, o.height),
@@ -201,7 +297,11 @@ fn run(stride: usize, modes: &[i32], what: &str) {
 
 #[test]
 fn decode_rgb_modes() {
-    run(61, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "dec_api_decode_rgb");
+    run(
+        61,
+        &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+        "dec_api_decode_rgb",
+    );
 }
 
 #[test]

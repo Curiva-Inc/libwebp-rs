@@ -209,9 +209,15 @@ fn alph_decode(
         let mut deltas = ALPHA_HEADER_LEN + row as usize * width as usize;
         let w = width as usize;
         for _ in 0..num_rows {
-            let prev: Option<Vec<u8>> = prev_line.map(|p| alph_dec.output[p as usize..p as usize + w].to_vec());
+            let prev: Option<Vec<u8>> =
+                prev_line.map(|p| alph_dec.output[p as usize..p as usize + w].to_vec());
             let d = dst as usize;
-            unfilter(prev.as_deref(), &alpha_data[deltas..deltas + w], &mut alph_dec.output[d..d + w], w);
+            unfilter(
+                prev.as_deref(),
+                &alpha_data[deltas..deltas + w],
+                &mut alph_dec.output[d..d + w],
+                w,
+            );
             prev_line = Some(dst);
             dst += width as isize;
             deltas += w;
@@ -221,8 +227,15 @@ fn alph_decode(
         // ALPHA_LOSSLESS_COMPRESSION
         if !vp8l::vp8l_decode_alpha_image_stream(alph_dec, row + num_rows) {
             // SUSPENDED means truncated, but the ALPH chunk is whole by now.
-            let status = alph_dec.vp8l_dec.as_ref().map_or(VP8StatusCode::BitstreamError, |d| d.status);
-            return Err(if status == VP8StatusCode::Suspended { VP8StatusCode::BitstreamError } else { status });
+            let status = alph_dec
+                .vp8l_dec
+                .as_ref()
+                .map_or(VP8StatusCode::BitstreamError, |d| d.status);
+            return Err(if status == VP8StatusCode::Suspended {
+                VP8StatusCode::BitstreamError
+            } else {
+                status
+            });
         }
     }
     Ok(row + num_rows >= height)
@@ -236,7 +249,12 @@ pub fn webp_deallocate_alpha_memory(dec: &mut VP8Decoder) {
 
 /// C: `VP8DecompressAlphaRows`. Returns the index in `dec.alpha_plane` of the decoded alpha row `row`
 /// (C: the returned pointer), or `None` on error (the error is recorded with `vp8_set_error`).
-pub fn vp8_decompress_alpha_rows(dec: &mut VP8Decoder, io: &VP8Io, row: i32, mut num_rows: i32) -> Option<usize> {
+pub fn vp8_decompress_alpha_rows(
+    dec: &mut VP8Decoder,
+    io: &VP8Io,
+    row: i32,
+    mut num_rows: i32,
+) -> Option<usize> {
     let width = io.width;
     let height = io.crop_bottom;
     let mut start_row = 0;
@@ -293,7 +311,11 @@ pub fn vp8_decompress_alpha_rows(dec: &mut VP8Decoder, io: &VP8Io, row: i32, mut
                     width,
                     dec.alpha_dithering,
                 ) {
-                    vp8_set_error(dec, VP8StatusCode::OutOfMemory, "no memory for alpha dithering.");
+                    vp8_set_error(
+                        dec,
+                        VP8StatusCode::OutOfMemory,
+                        "no memory for alpha dithering.",
+                    );
                     webp_deallocate_alpha_memory(dec);
                     return None;
                 }

@@ -201,9 +201,36 @@ fn emit_yuv(io: &VP8Io, rows: &IoRows, p: &mut WebPDecParams) -> i32 {
     let v_dst = plane_row_start(buf.v_off, buf.v_stride, io.mb_y >> 1);
     let (mb_w, mb_h) = (io.mb_w, io.mb_h);
     let (uv_w, uv_h) = ((mb_w + 1) / 2, (mb_h + 1) / 2);
-    webp_copy_plane(rows.y, 0, io.y_stride, &mut buf.y, y_dst, buf.y_stride, mb_w, mb_h);
-    webp_copy_plane(rows.u, 0, io.uv_stride, &mut buf.u, u_dst, buf.u_stride, uv_w, uv_h);
-    webp_copy_plane(rows.v, 0, io.uv_stride, &mut buf.v, v_dst, buf.v_stride, uv_w, uv_h);
+    webp_copy_plane(
+        rows.y,
+        0,
+        io.y_stride,
+        &mut buf.y,
+        y_dst,
+        buf.y_stride,
+        mb_w,
+        mb_h,
+    );
+    webp_copy_plane(
+        rows.u,
+        0,
+        io.uv_stride,
+        &mut buf.u,
+        u_dst,
+        buf.u_stride,
+        uv_w,
+        uv_h,
+    );
+    webp_copy_plane(
+        rows.v,
+        0,
+        io.uv_stride,
+        &mut buf.v,
+        v_dst,
+        buf.v_stride,
+        uv_w,
+        uv_h,
+    );
     io.mb_h
 }
 
@@ -217,7 +244,13 @@ fn emit_sampled_rgb(io: &VP8Io, rows: &IoRows, p: &mut WebPDecParams) -> i32 {
     let (mut yo, mut uvo) = (0usize, 0usize);
     for j in 0..io.mb_h {
         let d = plane_row_start(buf.offset, buf.stride, io.mb_y + j);
-        func(&rows.y[yo..], &rows.u[uvo..], &rows.v[uvo..], &mut buf.rgba[d..], io.mb_w as usize);
+        func(
+            &rows.y[yo..],
+            &rows.u[uvo..],
+            &rows.v[uvo..],
+            &mut buf.rgba[d..],
+            io.mb_w as usize,
+        );
         yo += io.y_stride as usize;
         if j & 1 != 0 {
             uvo += io.uv_stride as usize;
@@ -245,14 +278,32 @@ fn emit_fancy_rgb(io: &VP8Io, rows: &IoRows, p: &mut WebPDecParams) -> i32 {
 
     if y == 0 {
         // First line is special cased. We mirror the u/v samples at boundary.
-        upsample(&rows.y[cur_y..], None, &rows.u[cur_u..], &rows.v[cur_v..], &rows.u[cur_u..],
-            &rows.v[cur_v..], &mut rgba[dst..], None, mb_w);
+        upsample(
+            &rows.y[cur_y..],
+            None,
+            &rows.u[cur_u..],
+            &rows.v[cur_v..],
+            &rows.u[cur_u..],
+            &rows.v[cur_v..],
+            &mut rgba[dst..],
+            None,
+            mb_w,
+        );
     } else {
         // We can finish the left-over line from previous call.
         let top_off = (dst as i64 - stride as i64) as usize;
         let (top_dst, bot_dst) = two_rows_mut(rgba, top_off, dst);
-        upsample(&p.tmp_y, Some(&rows.y[cur_y..]), &p.tmp_u, &p.tmp_v, &rows.u[cur_u..], &rows.v[cur_v..],
-            top_dst, Some(bot_dst), mb_w);
+        upsample(
+            &p.tmp_y,
+            Some(&rows.y[cur_y..]),
+            &p.tmp_u,
+            &p.tmp_v,
+            &rows.u[cur_u..],
+            &rows.v[cur_v..],
+            top_dst,
+            Some(bot_dst),
+            mb_w,
+        );
         num_lines_out += 1;
     }
     // Loop over each output pairs of row.
@@ -264,8 +315,17 @@ fn emit_fancy_rgb(io: &VP8Io, rows: &IoRows, p: &mut WebPDecParams) -> i32 {
         cur_y += 2 * ys;
         let top_off = (dst as i64 - stride as i64) as usize;
         let (top_dst, bot_dst) = two_rows_mut(rgba, top_off, dst);
-        upsample(&rows.y[cur_y - ys..], Some(&rows.y[cur_y..]), &rows.u[top_u_off..], &rows.v[top_v_off..],
-            &rows.u[cur_u..], &rows.v[cur_v..], top_dst, Some(bot_dst), mb_w);
+        upsample(
+            &rows.y[cur_y - ys..],
+            Some(&rows.y[cur_y..]),
+            &rows.u[top_u_off..],
+            &rows.v[top_v_off..],
+            &rows.u[cur_u..],
+            &rows.v[cur_v..],
+            top_dst,
+            Some(bot_dst),
+            mb_w,
+        );
         y += 2;
     }
     // move to last row
@@ -280,8 +340,17 @@ fn emit_fancy_rgb(io: &VP8Io, rows: &IoRows, p: &mut WebPDecParams) -> i32 {
     } else if y_end & 1 == 0 {
         // Process the very last row of even-sized picture
         let d = (dst as i64 + stride as i64) as usize;
-        upsample(&rows.y[cur_y..], None, &rows.u[cur_u..], &rows.v[cur_v..], &rows.u[cur_u..], &rows.v[cur_v..],
-            &mut rgba[d..], None, mb_w);
+        upsample(
+            &rows.y[cur_y..],
+            None,
+            &rows.u[cur_u..],
+            &rows.v[cur_v..],
+            &rows.u[cur_u..],
+            &rows.v[cur_v..],
+            &mut rgba[d..],
+            None,
+            mb_w,
+        );
     }
     num_lines_out
 }
@@ -440,9 +509,33 @@ fn emit_rescaled_yuv(io: &VP8Io, rows: &IoRows, p: &mut WebPDecParams) -> i32 {
         }
     }
     let buf = &mut p.output.yuva;
-    let n = rescale(y, io.y_stride as usize, mb_h, p.scaler_y.as_mut().unwrap(), &mut buf.y, buf.y_off, buf.y_stride);
-    rescale(rows.u, io.uv_stride as usize, uv_mb_h, p.scaler_u.as_mut().unwrap(), &mut buf.u, buf.u_off, buf.u_stride);
-    rescale(rows.v, io.uv_stride as usize, uv_mb_h, p.scaler_v.as_mut().unwrap(), &mut buf.v, buf.v_off, buf.v_stride);
+    let n = rescale(
+        y,
+        io.y_stride as usize,
+        mb_h,
+        p.scaler_y.as_mut().unwrap(),
+        &mut buf.y,
+        buf.y_off,
+        buf.y_stride,
+    );
+    rescale(
+        rows.u,
+        io.uv_stride as usize,
+        uv_mb_h,
+        p.scaler_u.as_mut().unwrap(),
+        &mut buf.u,
+        buf.u_off,
+        buf.u_stride,
+    );
+    rescale(
+        rows.v,
+        io.uv_stride as usize,
+        uv_mb_h,
+        p.scaler_v.as_mut().unwrap(),
+        &mut buf.v,
+        buf.v_off,
+        buf.v_stride,
+    );
     n
 }
 
@@ -453,7 +546,15 @@ fn emit_rescaled_alpha_yuv(io: &VP8Io, rows: &IoRows, p: &mut WebPDecParams, exp
     if let Some(a) = rows.a {
         let dst_y = plane_row_start(buf.y_off, buf.y_stride, p.last_y);
         let sa = p.scaler_a.as_mut().unwrap();
-        let n = rescale(&a[rows.a_start..], io.width as usize, io.mb_h, sa, &mut buf.a, buf.a_off, buf.a_stride);
+        let n = rescale(
+            &a[rows.a_start..],
+            io.width as usize,
+            io.mb_h,
+            sa,
+            &mut buf.a,
+            buf.a_off,
+            buf.a_stride,
+        );
         if n > 0 {
             // unmultiply the Y
             let w = sa.dst_width as usize;
@@ -481,9 +582,33 @@ fn init_yuv_rescaler(io: &VP8Io, p: &mut WebPDecParams) -> bool {
     let uv_in_height = (io.mb_h + 1) >> 1;
     let _ = webp_rescaler_work_size(io.mb_w, io.mb_h, out_width, out_height, 1);
     let buf = &p.output.yuva;
-    let sy = Rescaler::new(io.mb_w, io.mb_h, buf.y_off, out_width, out_height, buf.y_stride, 1);
-    let su = Rescaler::new(uv_in_width, uv_in_height, buf.u_off, uv_out_width, uv_out_height, buf.u_stride, 1);
-    let sv = Rescaler::new(uv_in_width, uv_in_height, buf.v_off, uv_out_width, uv_out_height, buf.v_stride, 1);
+    let sy = Rescaler::new(
+        io.mb_w,
+        io.mb_h,
+        buf.y_off,
+        out_width,
+        out_height,
+        buf.y_stride,
+        1,
+    );
+    let su = Rescaler::new(
+        uv_in_width,
+        uv_in_height,
+        buf.u_off,
+        uv_out_width,
+        uv_out_height,
+        buf.u_stride,
+        1,
+    );
+    let sv = Rescaler::new(
+        uv_in_width,
+        uv_in_height,
+        buf.v_off,
+        uv_out_width,
+        uv_out_height,
+        buf.v_stride,
+        1,
+    );
     let (Some(sy), Some(su), Some(sv)) = (sy, su, sv) else {
         return false;
     };
@@ -492,7 +617,15 @@ fn init_yuv_rescaler(io: &VP8Io, p: &mut WebPDecParams) -> bool {
     p.scaler_v = Some(sv);
     p.emit = Emit::RescaledYuv;
     if has_alpha {
-        let Some(sa) = Rescaler::new(io.mb_w, io.mb_h, buf.a_off, out_width, out_height, buf.a_stride, 1) else {
+        let Some(sa) = Rescaler::new(
+            io.mb_w,
+            io.mb_h,
+            buf.a_off,
+            out_width,
+            out_height,
+            buf.a_stride,
+            1,
+        ) else {
             return false;
         };
         p.scaler_a = Some(sa);
@@ -505,20 +638,31 @@ fn init_yuv_rescaler(io: &VP8Io, p: &mut WebPDecParams) -> bool {
 
 // C: src/dec/io_dec.c:ExportRGB
 fn export_rgb(p: &mut WebPDecParams, y_pos: i32) -> i32 {
-    let Some(convert) = csp_mode_from_i32(p.output.colorspace).and_then(webp_yuv444_converter) else {
+    let Some(convert) = csp_mode_from_i32(p.output.colorspace).and_then(webp_yuv444_converter)
+    else {
         return 0;
     };
     let buf = &mut p.output.rgba;
     let base = plane_row_start(buf.offset, buf.stride, y_pos);
     let mut num_lines_out = 0;
-    let (sy, su, sv) = (p.scaler_y.as_mut().unwrap(), p.scaler_u.as_mut().unwrap(), p.scaler_v.as_mut().unwrap());
+    let (sy, su, sv) = (
+        p.scaler_y.as_mut().unwrap(),
+        p.scaler_u.as_mut().unwrap(),
+        p.scaler_v.as_mut().unwrap(),
+    );
     // For RGB rescaling, because of the YUV420, current scan position U/V can be +1/-1 line from the Y one.
     while sy.has_pending_output() && su.has_pending_output() {
         webp_rescaler_export_row(sy, &mut p.rtmp[0]);
         webp_rescaler_export_row(su, &mut p.rtmp[1]);
         webp_rescaler_export_row(sv, &mut p.rtmp[2]);
         let d = plane_row_start(base, buf.stride, num_lines_out);
-        convert(&p.rtmp[0], &p.rtmp[1], &p.rtmp[2], &mut buf.rgba[d..], sy.dst_width as usize);
+        convert(
+            &p.rtmp[0],
+            &p.rtmp[1],
+            &p.rtmp[2],
+            &mut buf.rgba[d..],
+            sy.dst_width as usize,
+        );
         num_lines_out += 1;
     }
     num_lines_out
@@ -539,9 +683,17 @@ fn emit_rescaled_rgb(io: &VP8Io, rows: &IoRows, p: &mut WebPDecParams) -> i32 {
         j += y_lines_in;
         if p.scaler_u.as_ref().unwrap().needed_lines(uv_mb_h - uv_j) != 0 {
             let uo = (uv_j as usize * io.uv_stride as usize).min(rows.u.len());
-            let u_lines_in = p.scaler_u.as_mut().unwrap().import(uv_mb_h - uv_j, &rows.u[uo..], io.uv_stride as usize);
+            let u_lines_in = p.scaler_u.as_mut().unwrap().import(
+                uv_mb_h - uv_j,
+                &rows.u[uo..],
+                io.uv_stride as usize,
+            );
             let vo = (uv_j as usize * io.uv_stride as usize).min(rows.v.len());
-            p.scaler_v.as_mut().unwrap().import(uv_mb_h - uv_j, &rows.v[vo..], io.uv_stride as usize);
+            p.scaler_v.as_mut().unwrap().import(
+                uv_mb_h - uv_j,
+                &rows.v[vo..],
+                io.uv_stride as usize,
+            );
             uv_j += u_lines_in;
         }
         num_lines_out += export_rgb(p, p.last_y + num_lines_out);
@@ -610,7 +762,11 @@ fn emit_rescaled_alpha_rgb(io: &VP8Io, rows: &IoRows, p: &mut WebPDecParams, exp
         let mut j = 0;
         while j < io.mb_h {
             let off = rows.a_start + j as usize * io.width as usize;
-            j += p.scaler_a.as_mut().unwrap().import(io.mb_h - j, &a[off.min(a.len())..], io.width as usize);
+            j += p.scaler_a.as_mut().unwrap().import(
+                io.mb_h - j,
+                &a[off.min(a.len())..],
+                io.width as usize,
+            );
             lines_left -= match p.emit_alpha_row {
                 EmitAlphaRow::Rgba4444 => export_alpha_rgba4444(p, y_end - lines_left, lines_left),
                 _ => export_alpha(p, y_end - lines_left, lines_left),
@@ -646,7 +802,9 @@ fn init_rgb_rescaler(io: &VP8Io, p: &mut WebPDecParams) -> bool {
         };
         p.scaler_a = Some(sa);
         p.emit_alpha = EmitAlpha::RescaledRgb;
-        p.emit_alpha_row = if p.output.colorspace == MODE_RGBA_4444 || p.output.colorspace == MODE_PREMUL_RGBA_4444 {
+        p.emit_alpha_row = if p.output.colorspace == MODE_RGBA_4444
+            || p.output.colorspace == MODE_PREMUL_RGBA_4444
+        {
             EmitAlphaRow::Rgba4444
         } else {
             EmitAlphaRow::Rgb
@@ -673,7 +831,11 @@ impl VP8IoHooks for WebPDecParams<'_> {
             return false;
         }
         if io.use_scaling != 0 {
-            let ok = if is_rgb { init_rgb_rescaler(io, self) } else { init_yuv_rescaler(io, self) };
+            let ok = if is_rgb {
+                init_rgb_rescaler(io, self)
+            } else {
+                init_yuv_rescaler(io, self)
+            };
             if !ok {
                 self.status = VP8StatusCode::OutOfMemory;
                 return false;
@@ -692,13 +854,14 @@ impl VP8IoHooks for WebPDecParams<'_> {
                 self.emit = Emit::Yuv;
             }
             if is_alpha {
-                self.emit_alpha = if colorspace == MODE_RGBA_4444 || colorspace == MODE_PREMUL_RGBA_4444 {
-                    EmitAlpha::Rgba4444
-                } else if is_rgb {
-                    EmitAlpha::Rgb
-                } else {
-                    EmitAlpha::Yuv
-                };
+                self.emit_alpha =
+                    if colorspace == MODE_RGBA_4444 || colorspace == MODE_PREMUL_RGBA_4444 {
+                        EmitAlpha::Rgba4444
+                    } else if is_rgb {
+                        EmitAlpha::Rgb
+                    } else {
+                        EmitAlpha::Yuv
+                    };
             }
         }
         true

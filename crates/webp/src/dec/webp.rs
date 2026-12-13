@@ -96,10 +96,8 @@ fn vp8l_get_info(data: &[u8]) -> Option<(i32, i32, i32)> {
     if data.len() < VP8L_FRAME_HEADER_SIZE || !vp8l_check_signature(data) {
         return None;
     }
-    let bits = data[1] as u64
-        | (data[2] as u64) << 8
-        | (data[3] as u64) << 16
-        | (data[4] as u64) << 24;
+    let bits =
+        data[1] as u64 | (data[2] as u64) << 8 | (data[3] as u64) << 16 | (data[4] as u64) << 24;
     let w = (bits & 0x3fff) as i32 + 1;
     let h = ((bits >> 14) & 0x3fff) as i32 + 1;
     let a = ((bits >> 28) & 1) as i32;
@@ -185,7 +183,10 @@ fn parse_optional_chunks<'a>(
             return VP8StatusCode::BitstreamError;
         }
         // chunk_size with padding (uint32_t arithmetic)
-        let disk_chunk_size = (CHUNK_HEADER_SIZE as u32).wrapping_add(chunk_size).wrapping_add(1) & !1u32;
+        let disk_chunk_size = (CHUNK_HEADER_SIZE as u32)
+            .wrapping_add(chunk_size)
+            .wrapping_add(1)
+            & !1u32;
         total_size += disk_chunk_size as u64;
         if riff_size > 0 && total_size > riff_size as u64 {
             return VP8StatusCode::BitstreamError;
@@ -231,7 +232,11 @@ fn parse_vp8_header(
         *is_lossless = is_vp8l;
     } else {
         *is_lossless = vp8l_check_signature(data);
-        *chunk_size = if have_all_data { data.len() } else { CHUNK_SIZE_UNKNOWN };
+        *chunk_size = if have_all_data {
+            data.len()
+        } else {
+            CHUNK_SIZE_UNKNOWN
+        };
     }
     VP8StatusCode::Ok
 }
@@ -268,7 +273,13 @@ fn parse_headers_internal<'a>(
     // Skip over VP8X.
     {
         let mut flags = 0u32;
-        status = parse_vp8x(&mut data, &mut found_vp8x, &mut canvas_width, &mut canvas_height, &mut flags);
+        status = parse_vp8x(
+            &mut data,
+            &mut found_vp8x,
+            &mut canvas_width,
+            &mut canvas_height,
+            &mut flags,
+        );
         if status != VP8StatusCode::Ok {
             return status;
         }
@@ -284,13 +295,29 @@ fn parse_headers_internal<'a>(
         image_height = canvas_height;
         if found_vp8x && animation_present && !headers_present {
             status = VP8StatusCode::Ok;
-            return return_width_height(status, found_vp8x, headers_present, &hdrs, feat, image_width, image_height);
+            return return_width_height(
+                status,
+                found_vp8x,
+                headers_present,
+                &hdrs,
+                feat,
+                image_width,
+                image_height,
+            );
         }
     }
 
     macro_rules! ret {
         ($st:expr) => {
-            return return_width_height($st, found_vp8x, headers_present, &hdrs, feat, image_width, image_height)
+            return return_width_height(
+                $st,
+                found_vp8x,
+                headers_present,
+                &hdrs,
+                feat,
+                image_width,
+                image_height,
+            )
         };
     }
 
@@ -309,11 +336,19 @@ fn parse_headers_internal<'a>(
     }
 
     // Skip over VP8/VP8L header.
-    status = parse_vp8_header(&mut data, have_all_data, hdrs.riff_size, &mut hdrs.compressed_size, &mut hdrs.is_lossless);
+    status = parse_vp8_header(
+        &mut data,
+        have_all_data,
+        hdrs.riff_size,
+        &mut hdrs.compressed_size,
+        &mut hdrs.is_lossless,
+    );
     if status != VP8StatusCode::Ok {
         ret!(status);
     }
-    if hdrs.compressed_size != CHUNK_SIZE_UNKNOWN && hdrs.compressed_size > MAX_CHUNK_PAYLOAD as usize {
+    if hdrs.compressed_size != CHUNK_SIZE_UNKNOWN
+        && hdrs.compressed_size > MAX_CHUNK_PAYLOAD as usize
+    {
         return VP8StatusCode::BitstreamError;
     }
 
@@ -370,7 +405,9 @@ fn return_width_height(
     image_width: i32,
     image_height: i32,
 ) -> VP8StatusCode {
-    if status == VP8StatusCode::Ok || (status == VP8StatusCode::NotEnoughData && found_vp8x && !headers_present) {
+    if status == VP8StatusCode::Ok
+        || (status == VP8StatusCode::NotEnoughData && found_vp8x && !headers_present)
+    {
         // If the data did not contain a VP8X/VP8L chunk the only definitive way to set this is by looking for
         // alpha data (from an ALPH chunk).
         feat.has_alpha |= hdrs.alpha_data.is_some() as i32;
@@ -423,7 +460,14 @@ fn check_crop_dimensions_basic(x: i32, y: i32, w: i32, h: i32) -> bool {
 }
 
 // C: src/dec/webp_dec.c:WebPCheckCropDimensions
-pub fn webp_check_crop_dimensions(image_width: i32, image_height: i32, x: i32, y: i32, w: i32, h: i32) -> bool {
+pub fn webp_check_crop_dimensions(
+    image_width: i32,
+    image_height: i32,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+) -> bool {
     check_crop_dimensions_basic(x, y, w, h)
         && !(x >= image_width
             || w > image_width
@@ -434,7 +478,11 @@ pub fn webp_check_crop_dimensions(image_width: i32, image_height: i32, x: i32, y
 }
 
 // C: src/dec/webp_dec.c:WebPIoInitFromOptions
-pub fn webp_io_init_from_options(options: Option<&WebPDecoderOptions>, io: &mut VP8Io, src_colorspace: i32) -> bool {
+pub fn webp_io_init_from_options(
+    options: Option<&WebPDecoderOptions>,
+    io: &mut VP8Io,
+    src_colorspace: i32,
+) -> bool {
     let (w_full, h_full) = (io.width, io.height);
     let (mut x, mut y, mut w, mut h) = (0, 0, w_full, h_full);
 
@@ -490,7 +538,7 @@ pub fn webp_io_init_from_options(options: Option<&WebPDecoderOptions>, io: &mut 
 // ---- "Into" decoding variants ----
 
 // C: src/dec/webp_dec.c:DecodeInto
-fn decode_into<'a>(data: &'a [u8], params: &mut WebPDecParams) -> VP8StatusCode {
+fn decode_into(data: &[u8], params: &mut WebPDecParams) -> VP8StatusCode {
     let mut headers = WebPHeaderStructure::new(data);
     headers.have_all_data = true;
     let status = webp_parse_headers(&mut headers); // Process Pre-VP8 chunks.
@@ -530,9 +578,8 @@ fn decode_lossy<'a>(
     dec.alpha_data = headers.alpha_data;
 
     // Decode bitstream header, update io.width/io.height.
-    let status;
     if !vp8_get_headers(&mut dec, io) {
-        status = dec.status; // An error occurred. Grab error status.
+        dec.status // An error occurred. Grab error status.
     } else {
         // Allocate/check output buffers.
         let mut st = webp_allocate_dec_buffer(io.width, io.height, params.options, params.output);
@@ -549,12 +596,15 @@ fn decode_lossy<'a>(
                 vp8_decode(&mut dec, io, hooks)
             };
             if !ok {
-                st = if params.status != VP8StatusCode::Ok { params.status } else { dec.status };
+                st = if params.status != VP8StatusCode::Ok {
+                    params.status
+                } else {
+                    dec.status
+                };
             }
         }
-        status = st;
+        st
     }
-    status
 }
 
 fn decode_lossless<'a>(io: &mut VP8Io<'a>, params: &mut WebPDecParams) -> VP8StatusCode {
@@ -584,7 +634,12 @@ pub fn webp_validate_decoder_config(config: &WebPDecoderConfig) -> bool {
     let options = &config.options;
     // Check for cropping.
     if options.use_cropping != 0
-        && !check_crop_dimensions_basic(options.crop_left, options.crop_top, options.crop_width, options.crop_height)
+        && !check_crop_dimensions_basic(
+            options.crop_left,
+            options.crop_top,
+            options.crop_width,
+            options.crop_height,
+        )
     {
         return false;
     }
@@ -615,20 +670,20 @@ pub fn webp_validate_decoder_config(config: &WebPDecoderConfig) -> bool {
             height = options.crop_height;
         }
         if options.use_scaling != 0
-            && webp_rescaler_get_scaled_dimensions(width, height, options.scaled_width, options.scaled_height).is_none()
+            && webp_rescaler_get_scaled_dimensions(
+                width,
+                height,
+                options.scaled_width,
+                options.scaled_height,
+            )
+            .is_none()
         {
             return false;
         }
     }
     // Check for dithering.
-    if options.dithering_strength < 0
-        || options.dithering_strength > 100
-        || options.alpha_dithering_strength < 0
-        || options.alpha_dithering_strength > 100
-    {
-        return false;
-    }
-    true
+    (0..=100).contains(&options.dithering_strength)
+        && (0..=100).contains(&options.alpha_dithering_strength)
 }
 
 // C: src/dec/webp_dec.c:WebPDecode
@@ -643,10 +698,12 @@ pub fn webp_decode(data: &[u8], config: &mut WebPDecoderConfig) -> VP8StatusCode
     let options = config.options;
     if webp_avoid_slow_memory(&config.output, Some(&config.input)) {
         // decoding to slow memory: use a temporary in-mem buffer to decode into.
-        let mut in_mem = WebPDecBuffer::default();
-        in_mem.colorspace = config.output.colorspace;
-        in_mem.width = config.input.width;
-        in_mem.height = config.input.height;
+        let mut in_mem = WebPDecBuffer {
+            colorspace: config.output.colorspace,
+            width: config.input.width,
+            height: config.input.height,
+            ..Default::default()
+        };
         let mut params = WebPDecParams::new(&mut in_mem, Some(&options));
         let mut status = decode_into(data, &mut params);
         drop(params);
@@ -687,7 +744,10 @@ pub struct DecodedYuv {
 
 // C: src/dec/webp_dec.c:Decode (RGB-like modes)
 fn decode_rgb_like(mode: i32, data: &[u8]) -> Option<DecodedImage> {
-    let mut output = WebPDecBuffer { colorspace: mode, ..Default::default() };
+    let mut output = WebPDecBuffer {
+        colorspace: mode,
+        ..Default::default()
+    };
     let (w, h) = webp_get_info(data)?;
     output.width = w;
     output.height = h;
@@ -697,7 +757,12 @@ fn decode_rgb_like(mode: i32, data: &[u8]) -> Option<DecodedImage> {
     }
     drop(params);
     let stride = output.rgba.stride;
-    Some(DecodedImage { width: w, height: h, stride, data: std::mem::take(&mut output.rgba.rgba) })
+    Some(DecodedImage {
+        width: w,
+        height: h,
+        stride,
+        data: std::mem::take(&mut output.rgba.rgba),
+    })
 }
 
 pub fn decode_rgb(data: &[u8]) -> Option<DecodedImage> {
@@ -718,7 +783,10 @@ pub fn decode_bgra(data: &[u8]) -> Option<DecodedImage> {
 
 /// C: `WebPDecodeYUV`.
 pub fn decode_yuv(data: &[u8]) -> Option<DecodedYuv> {
-    let mut output = WebPDecBuffer { colorspace: MODE_YUV, ..Default::default() };
+    let mut output = WebPDecBuffer {
+        colorspace: MODE_YUV,
+        ..Default::default()
+    };
     let (w, h) = webp_get_info(data)?;
     output.width = w;
     output.height = h;
@@ -728,7 +796,15 @@ pub fn decode_yuv(data: &[u8]) -> Option<DecodedYuv> {
     }
     drop(params);
     let b = std::mem::take(&mut output.yuva);
-    Some(DecodedYuv { width: w, height: h, stride: b.y_stride, uv_stride: b.u_stride, y: b.y, u: b.u, v: b.v })
+    Some(DecodedYuv {
+        width: w,
+        height: h,
+        stride: b.y_stride,
+        uv_stride: b.u_stride,
+        y: b.y,
+        u: b.u,
+        v: b.v,
+    })
 }
 
 // C: src/dec/webp_dec.c:DecodeIntoRGBABuffer
@@ -736,8 +812,17 @@ fn decode_into_rgba_buffer(mode: i32, data: &[u8], rgba: &mut [u8], stride: i32)
     if rgba.is_empty() {
         return false;
     }
-    let mut buf = WebPDecBuffer { colorspace: mode, is_external_memory: 1, ..Default::default() };
-    buf.rgba = WebPRGBABuffer { rgba: vec![0u8; rgba.len()], offset: 0, stride, size: rgba.len() };
+    let mut buf = WebPDecBuffer {
+        colorspace: mode,
+        is_external_memory: 1,
+        ..Default::default()
+    };
+    buf.rgba = WebPRGBABuffer {
+        rgba: vec![0u8; rgba.len()],
+        offset: 0,
+        stride,
+        size: rgba.len(),
+    };
     let mut params = WebPDecParams::new(&mut buf, None);
     if decode_into(data, &mut params) != VP8StatusCode::Ok {
         return false;
@@ -777,7 +862,11 @@ pub fn decode_yuv_into(
     if luma.is_empty() {
         return false;
     }
-    let mut out = WebPDecBuffer { colorspace: MODE_YUV, is_external_memory: 1, ..Default::default() };
+    let mut out = WebPDecBuffer {
+        colorspace: MODE_YUV,
+        is_external_memory: 1,
+        ..Default::default()
+    };
     out.yuva = WebPYUVABuffer {
         y: vec![0; luma.len()],
         u: vec![0; u.len()],

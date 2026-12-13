@@ -3,7 +3,9 @@
 //! crates/webp-oracle/c/shim_dec_api_buffer.c.
 use webp::dec::buffer::*;
 use webp::dec::io::VP8Io;
-use webp::dec::webp::{webp_check_crop_dimensions, webp_io_init_from_options, webp_validate_decoder_config};
+use webp::dec::webp::{
+    webp_check_crop_dimensions, webp_io_init_from_options, webp_validate_decoder_config,
+};
 use webp::types::VP8StatusCode;
 use webp_difftest::Rng;
 use webp_oracle as _;
@@ -11,9 +13,24 @@ use webp_oracle as _;
 extern "C" {
     fn shim_dec_validate_config(v: *const i32) -> i32;
     fn shim_dec_check_crop(iw: i32, ih: i32, x: i32, y: i32, w: i32, h: i32) -> i32;
-    fn shim_dec_io_init_from_options(w: i32, h: i32, use_opt: i32, opt: *const i32, src_cs: i32, out: *mut i32) -> i32;
-    fn shim_dec_alloc_buffer(w: i32, h: i32, use_opt: i32, opt: *const i32, mode: i32, ext: i32, ep: *const i32,
-        out: *mut i32) -> i32;
+    fn shim_dec_io_init_from_options(
+        w: i32,
+        h: i32,
+        use_opt: i32,
+        opt: *const i32,
+        src_cs: i32,
+        out: *mut i32,
+    ) -> i32;
+    fn shim_dec_alloc_buffer(
+        w: i32,
+        h: i32,
+        use_opt: i32,
+        opt: *const i32,
+        mode: i32,
+        ext: i32,
+        ep: *const i32,
+        out: *mut i32,
+    ) -> i32;
 }
 
 fn opts_from(v: &[i32]) -> WebPDecoderOptions {
@@ -70,7 +87,11 @@ fn validate_config() {
     let mut n = 0;
     for _ in 0..200_000 {
         let mode = r.range(17) as i32 - 2;
-        let (iw, ih) = if r.range(3) == 0 { (0, 0) } else { (pick(&mut r), pick(&mut r)) };
+        let (iw, ih) = if r.range(3) == 0 {
+            (0, 0)
+        } else {
+            (pick(&mut r), pick(&mut r))
+        };
         let o = rand_opts(&mut r);
         let mut v = vec![mode, iw, ih];
         v.extend_from_slice(&o);
@@ -93,7 +114,11 @@ fn crop_dimensions() {
     for _ in 0..300_000 {
         let a: Vec<i32> = (0..6).map(|_| pick(&mut r)).collect();
         let c = unsafe { shim_dec_check_crop(a[0], a[1], a[2], a[3], a[4], a[5]) } != 0;
-        assert_eq!(webp_check_crop_dimensions(a[0], a[1], a[2], a[3], a[4], a[5]), c, "crop {a:?}");
+        assert_eq!(
+            webp_check_crop_dimensions(a[0], a[1], a[2], a[3], a[4], a[5]),
+            c,
+            "crop {a:?}"
+        );
         n += 1;
     }
     eprintln!("dec_api_buffer_crop_dimensions: {n} differential cases matched");
@@ -109,7 +134,9 @@ fn io_init_from_options() {
         let o = rand_opts(&mut r);
         let cs = [MODE_YUV, MODE_RGB, MODE_BGRA, MODE_YUVA][r.range(4) as usize];
         let mut out = [0i32; 13];
-        unsafe { shim_dec_io_init_from_options(w, h, use_opt as i32, o.as_ptr(), cs, out.as_mut_ptr()) };
+        unsafe {
+            shim_dec_io_init_from_options(w, h, use_opt as i32, o.as_ptr(), cs, out.as_mut_ptr())
+        };
         let mut io = VP8Io::new();
         io.width = w;
         io.height = h;
@@ -118,8 +145,18 @@ fn io_init_from_options() {
         assert_eq!(ret as i32, out[0], "ret w{w} h{h} {o:?} cs {cs}");
         if ret {
             let m = [
-                io.use_cropping, io.crop_left, io.crop_right, io.crop_top, io.crop_bottom, io.mb_w, io.mb_h,
-                io.use_scaling, io.scaled_width, io.scaled_height, io.bypass_filtering, io.fancy_upsampling,
+                io.use_cropping,
+                io.crop_left,
+                io.crop_right,
+                io.crop_top,
+                io.crop_bottom,
+                io.mb_w,
+                io.mb_h,
+                io.use_scaling,
+                io.scaled_width,
+                io.scaled_height,
+                io.bypass_filtering,
+                io.fancy_upsampling,
             ];
             assert_eq!(&m[..], &out[1..13], "io fields w{w} h{h} {o:?} cs {cs}");
         }
@@ -134,7 +171,11 @@ fn allocate_buffer() {
     let mut n = 0;
     let mut ok_n = 0;
     for it in 0..150_000 {
-        let mode = if r.range(10) == 0 { r.range(17) as i32 - 2 } else { r.range(13) as i32 };
+        let mode = if r.range(10) == 0 {
+            r.range(17) as i32 - 2
+        } else {
+            r.range(13) as i32
+        };
         let (w, h) = match r.range(8) {
             0 => (pick(&mut r), pick(&mut r)),
             1 => (r.range(70_000) as i32, r.range(3) as i32 + 1), // may hit INVALID/OOM-free sizes only if small
@@ -162,7 +203,11 @@ fn allocate_buffer() {
             o[8] = o[8].min(400);
             o[9] = o[9].min(400);
         }
-        let ext = if r.range(3) == 0 { 0 } else { 1 + r.range(2) as i32 };
+        let ext = if r.range(3) == 0 {
+            0
+        } else {
+            1 + r.range(2) as i32
+        };
         // external description: plausible minimal sizes, sometimes perturbed
         let (cw, ch) = {
             let (mut cw, mut ch) = (w, h);
@@ -177,7 +222,11 @@ fn allocate_buffer() {
             (cw.clamp(1, 600), ch.clamp(1, 600))
         };
         let rgb = (0..MODE_YUV).contains(&mode);
-        let bpp = if rgb { K_MODE_BPP[mode as usize] as i32 } else { 1 };
+        let bpp = if rgb {
+            K_MODE_BPP[mode as usize] as i32
+        } else {
+            1
+        };
         let jitter = |r: &mut Rng, v: i32, e: i32| -> i32 {
             let v = v + e;
             match r.range(10) {
@@ -188,29 +237,82 @@ fn allocate_buffer() {
                 _ => v,
             }
         };
-        let rs = { let e = r.range(4) as i32; jitter(&mut r, cw * bpp, e) };
-        let rsize = (rs.unsigned_abs() as usize * ch as usize).saturating_sub(r.range(3) as usize * 3) as i32;
+        let rs = {
+            let e = r.range(4) as i32;
+            jitter(&mut r, cw * bpp, e)
+        };
+        let rsize = (rs.unsigned_abs() as usize * ch as usize)
+            .saturating_sub(r.range(3) as usize * 3) as i32;
         let uvw = (cw + 1) / 2;
         let uvh = (ch + 1) / 2;
-        let ys = { let e = r.range(3) as i32; jitter(&mut r, cw, e) };
-        let us = { let e = r.range(3) as i32; jitter(&mut r, uvw, e) };
-        let as_ = { let e = r.range(3) as i32; jitter(&mut r, cw, e) };
+        let ys = {
+            let e = r.range(3) as i32;
+            jitter(&mut r, cw, e)
+        };
+        let us = {
+            let e = r.range(3) as i32;
+            jitter(&mut r, uvw, e)
+        };
+        let as_ = {
+            let e = r.range(3) as i32;
+            jitter(&mut r, cw, e)
+        };
         let ysz = ys.unsigned_abs() as i32 * ch - r.range(2) as i32;
         let usz = us.unsigned_abs() as i32 * uvh - r.range(2) as i32;
         let asz = as_.unsigned_abs() as i32 * ch - r.range(2) as i32;
-        let nm = if r.range(8) == 0 { r.range(32) as i32 } else { 0 };
-        let ep = [rs, rsize.max(0), ys, ysz.max(0), us, usz.max(0), us, usz.max(0), as_, asz.max(0), nm];
+        let nm = if r.range(8) == 0 {
+            r.range(32) as i32
+        } else {
+            0
+        };
+        let ep = [
+            rs,
+            rsize.max(0),
+            ys,
+            ysz.max(0),
+            us,
+            usz.max(0),
+            us,
+            usz.max(0),
+            as_,
+            asz.max(0),
+            nm,
+        ];
 
         let mut out = [0i32; 16];
         let cst = unsafe {
-            shim_dec_alloc_buffer(w, h, use_opt as i32, o.as_ptr(), mode, ext, ep.as_ptr(), out.as_mut_ptr())
+            shim_dec_alloc_buffer(
+                w,
+                h,
+                use_opt as i32,
+                o.as_ptr(),
+                mode,
+                ext,
+                ep.as_ptr(),
+                out.as_mut_ptr(),
+            )
         };
 
-        let mut b = WebPDecBuffer { colorspace: mode, is_external_memory: ext, ..Default::default() };
+        let mut b = WebPDecBuffer {
+            colorspace: mode,
+            is_external_memory: ext,
+            ..Default::default()
+        };
         if ext != 0 {
-            let mk = |size: i32, null: bool| if null { Vec::new() } else { vec![0u8; size as usize + 1] };
+            let mk = |size: i32, null: bool| {
+                if null {
+                    Vec::new()
+                } else {
+                    vec![0u8; size as usize + 1]
+                }
+            };
             if rgb {
-                b.rgba = WebPRGBABuffer { rgba: mk(ep[1], nm & 1 != 0), offset: 0, stride: ep[0], size: ep[1] as usize };
+                b.rgba = WebPRGBABuffer {
+                    rgba: mk(ep[1], nm & 1 != 0),
+                    offset: 0,
+                    stride: ep[0],
+                    size: ep[1] as usize,
+                };
             } else {
                 b.yuva = WebPYUVABuffer {
                     y: mk(ep[3], nm & 2 != 0),
@@ -242,25 +344,48 @@ fn allocate_buffer() {
             let internal = ext == 0;
             if rgb {
                 let g = &b.rgba;
-                assert_eq!([g.offset as i32, g.stride, g.size as i32], [out[3], out[4], out[5]], "rgba {ctx}");
+                assert_eq!(
+                    [g.offset as i32, g.stride, g.size as i32],
+                    [out[3], out[4], out[5]],
+                    "rgba {ctx}"
+                );
             } else {
                 let g = &b.yuva;
                 let (ysz_, usz_) = (g.y_size as i32, g.u_size as i32);
-                let (ub, vb, ab) = if internal { (ysz_, ysz_ + usz_, ysz_ + 2 * usz_) } else { (0, 0, 0) };
+                let (ub, vb, ab) = if internal {
+                    (ysz_, ysz_ + usz_, ysz_ + 2 * usz_)
+                } else {
+                    (0, 0, 0)
+                };
                 assert_eq!(
-                    [g.y_off as i32, g.y_stride, g.y_size as i32, g.u_off as i32 + ub, g.u_stride, g.u_size as i32,
-                     g.v_off as i32 + vb, g.v_stride, g.v_size as i32],
+                    [
+                        g.y_off as i32,
+                        g.y_stride,
+                        g.y_size as i32,
+                        g.u_off as i32 + ub,
+                        g.u_stride,
+                        g.u_size as i32,
+                        g.v_off as i32 + vb,
+                        g.v_stride,
+                        g.v_size as i32
+                    ],
                     [out[3], out[4], out[5], out[6], out[7], out[8], out[9], out[10], out[11]],
                     "yuv {ctx}"
                 );
                 assert_eq!(!g.a.is_empty() as i32, out[12], "a nonnull {ctx}");
                 if !g.a.is_empty() {
-                    assert_eq!([g.a_off as i32 + ab, g.a_stride, g.a_size as i32], [out[13], out[14], out[15]], "a {ctx}");
+                    assert_eq!(
+                        [g.a_off as i32 + ab, g.a_stride, g.a_size as i32],
+                        [out[13], out[14], out[15]],
+                        "a {ctx}"
+                    );
                 }
             }
         }
         n += 1;
     }
-    eprintln!("dec_api_buffer_allocate: {n} differential cases matched ({ok_n} successful allocations)");
+    eprintln!(
+        "dec_api_buffer_allocate: {n} differential cases matched ({ok_n} successful allocations)"
+    );
     assert!(ok_n > 5000);
 }

@@ -36,8 +36,10 @@ pub fn webp_is_premultiplied_mode(mode: i32) -> bool {
 }
 /// `WebPIsAlphaMode`.
 pub fn webp_is_alpha_mode(mode: i32) -> bool {
-    matches!(mode, MODE_RGBA | MODE_BGRA | MODE_ARGB | MODE_RGBA_4444 | MODE_YUVA)
-        || webp_is_premultiplied_mode(mode)
+    matches!(
+        mode,
+        MODE_RGBA | MODE_BGRA | MODE_ARGB | MODE_RGBA_4444 | MODE_YUVA
+    ) || webp_is_premultiplied_mode(mode)
 }
 /// `WebPIsRGBMode`.
 pub fn webp_is_rgb_mode(mode: i32) -> bool {
@@ -186,7 +188,10 @@ pub fn is_valid_colorspace(mode: i32) -> bool {
 }
 
 fn min_buffer_size(width: u64, height: i32, stride: i32) -> u64 {
-    (stride as i64).unsigned_abs().wrapping_mul((height as i64 - 1) as u64).wrapping_add(width)
+    (stride as i64)
+        .unsigned_abs()
+        .wrapping_mul((height as i64 - 1) as u64)
+        .wrapping_add(width)
 }
 
 // C: src/dec/buffer_dec.c:CheckDecBuffer
@@ -313,7 +318,12 @@ fn allocate_buffer(buffer: &mut WebPDecBuffer) -> VP8StatusCode {
             let Some(rgba) = alloc(size) else {
                 return VP8StatusCode::OutOfMemory;
             };
-            buffer.rgba = WebPRGBABuffer { rgba, offset: 0, stride, size: size as usize };
+            buffer.rgba = WebPRGBABuffer {
+                rgba,
+                offset: 0,
+                stride,
+                size: size as usize,
+            };
         }
         buffer.private_memory = true;
     }
@@ -433,30 +443,60 @@ pub fn webp_grab_dec_buffer(src: &mut WebPDecBuffer, dst: &mut WebPDecBuffer) {
 }
 
 // C: src/dec/buffer_dec.c:WebPCopyDecBufferPixels
-pub fn webp_copy_dec_buffer_pixels(src_buf: &WebPDecBuffer, dst_buf: &mut WebPDecBuffer) -> VP8StatusCode {
+pub fn webp_copy_dec_buffer_pixels(
+    src_buf: &WebPDecBuffer,
+    dst_buf: &mut WebPDecBuffer,
+) -> VP8StatusCode {
     dst_buf.width = src_buf.width;
     dst_buf.height = src_buf.height;
     if check_dec_buffer(dst_buf) != VP8StatusCode::Ok {
         return VP8StatusCode::InvalidParam;
     }
-    let ok;
-    if webp_is_rgb_mode(src_buf.colorspace) {
+    let ok = if webp_is_rgb_mode(src_buf.colorspace) {
         let (s, d) = (&src_buf.rgba, &mut dst_buf.rgba);
-        ok = webp_copy_plane(
-            &s.rgba, s.offset, s.stride, &mut d.rgba, d.offset, d.stride,
-            src_buf.width * K_MODE_BPP[src_buf.colorspace as usize] as i32, src_buf.height,
-        );
+        webp_copy_plane(
+            &s.rgba,
+            s.offset,
+            s.stride,
+            &mut d.rgba,
+            d.offset,
+            d.stride,
+            src_buf.width * K_MODE_BPP[src_buf.colorspace as usize] as i32,
+            src_buf.height,
+        )
     } else {
         let (s, d) = (&src_buf.yuva, &mut dst_buf.yuva);
         let (w, h) = (src_buf.width, src_buf.height);
-        let mut r = webp_copy_plane(&s.y, s.y_off, s.y_stride, &mut d.y, d.y_off, d.y_stride, w, h);
-        r &= webp_copy_plane(&s.u, s.u_off, s.u_stride, &mut d.u, d.u_off, d.u_stride, (w + 1) / 2, (h + 1) / 2);
-        r &= webp_copy_plane(&s.v, s.v_off, s.v_stride, &mut d.v, d.v_off, d.v_stride, (w + 1) / 2, (h + 1) / 2);
+        let mut r = webp_copy_plane(
+            &s.y, s.y_off, s.y_stride, &mut d.y, d.y_off, d.y_stride, w, h,
+        );
+        r &= webp_copy_plane(
+            &s.u,
+            s.u_off,
+            s.u_stride,
+            &mut d.u,
+            d.u_off,
+            d.u_stride,
+            (w + 1) / 2,
+            (h + 1) / 2,
+        );
+        r &= webp_copy_plane(
+            &s.v,
+            s.v_off,
+            s.v_stride,
+            &mut d.v,
+            d.v_off,
+            d.v_stride,
+            (w + 1) / 2,
+            (h + 1) / 2,
+        );
         if webp_is_alpha_mode(src_buf.colorspace) {
-            r &= webp_copy_plane(&s.a, s.a_off, s.a_stride, &mut d.a, d.a_off, d.a_stride, w, h);
+            r &= webp_copy_plane(
+                &s.a, s.a_off, s.a_stride, &mut d.a, d.a_off, d.a_stride, w, h,
+            );
         }
-        ok = r;
-    }
+        r
+    };
     if ok {
         VP8StatusCode::Ok
     } else {
@@ -465,7 +505,10 @@ pub fn webp_copy_dec_buffer_pixels(src_buf: &WebPDecBuffer, dst_buf: &mut WebPDe
 }
 
 // C: src/dec/buffer_dec.c:WebPAvoidSlowMemory
-pub fn webp_avoid_slow_memory(output: &WebPDecBuffer, features: Option<&WebPBitstreamFeatures>) -> bool {
+pub fn webp_avoid_slow_memory(
+    output: &WebPDecBuffer,
+    features: Option<&WebPBitstreamFeatures>,
+) -> bool {
     output.is_external_memory >= 2
         && webp_is_premultiplied_mode(output.colorspace)
         && features.is_some_and(|f| f.has_alpha != 0)

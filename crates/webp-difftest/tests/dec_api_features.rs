@@ -9,8 +9,21 @@ fn check(name: &str, data: &[u8], n: &mut usize) {
     let o = oracle::get_features(data);
     let mut f = WebPBitstreamFeatures::default();
     let st = webp_get_features(data, &mut f);
-    let mine = [st as i32, f.width, f.height, f.has_alpha, f.has_animation, f.format];
-    assert_eq!(mine, o, "features mismatch on {name} (len {}) first bytes {:02x?}", data.len(), &data[..data.len().min(40)]);
+    let mine = [
+        st as i32,
+        f.width,
+        f.height,
+        f.has_alpha,
+        f.has_animation,
+        f.format,
+    ];
+    assert_eq!(
+        mine,
+        o,
+        "features mismatch on {name} (len {}) first bytes {:02x?}",
+        data.len(),
+        &data[..data.len().min(40)]
+    );
     let oi = oracle::get_info(data);
     assert_eq!(webp_get_info(data), oi, "get_info mismatch on {name}");
     *n += 1;
@@ -101,35 +114,53 @@ fn features_garbage_and_headers() {
         }
     }
     // random but plausible headers: RIFF/WEBP + random chunk tags/sizes
-    let tags: [&[u8; 4]; 8] = [b"VP8 ", b"VP8L", b"VP8X", b"ALPH", b"ANIM", b"ANMF", b"ICCP", b"EXIF"];
+    let tags: [&[u8; 4]; 8] = [
+        b"VP8 ", b"VP8L", b"VP8X", b"ALPH", b"ANIM", b"ANMF", b"ICCP", b"EXIF",
+    ];
     for _ in 0..30000 {
         let mut d = Vec::new();
         if rng.range(8) != 0 {
             d.extend_from_slice(b"RIFF");
-            d.extend_from_slice(&match rng.range(4) {
-                0 => rng.next() as u32,
-                1 => 12 + rng.range(200),
-                2 => 4 + 8 + rng.range(40),
-                _ => rng.range(2000),
-            }.to_le_bytes());
+            d.extend_from_slice(
+                &match rng.range(4) {
+                    0 => rng.next() as u32,
+                    1 => 12 + rng.range(200),
+                    2 => 4 + 8 + rng.range(40),
+                    _ => rng.range(2000),
+                }
+                .to_le_bytes(),
+            );
             d.extend_from_slice(b"WEBP");
         }
         for _ in 0..rng.range(5) {
             d.extend_from_slice(tags[rng.range(8) as usize]);
-            d.extend_from_slice(&match rng.range(4) {
-                0 => 10u32,
-                1 => rng.range(64),
-                2 => rng.next() as u32,
-                _ => 0xffff_fff6u32.wrapping_add(rng.range(16)),
-            }.to_le_bytes());
+            d.extend_from_slice(
+                &match rng.range(4) {
+                    0 => 10u32,
+                    1 => rng.range(64),
+                    2 => rng.next() as u32,
+                    _ => 0xffff_fff6u32.wrapping_add(rng.range(16)),
+                }
+                .to_le_bytes(),
+            );
             let n_pay = rng.range(40) as usize;
             for _ in 0..n_pay {
                 d.push(rng.byte());
             }
             // VP8 key-frame signature sometimes
             if rng.range(3) == 0 {
-                d.extend_from_slice(&[0x10 | (rng.byte() & 0xe0), rng.byte(), rng.byte(), 0x9d, 0x01, 0x2a,
-                    rng.byte(), rng.byte() & 0x3f, rng.byte(), rng.byte() & 0x3f]);
+                d.extend_from_slice(&[
+                    0x10 | (rng.byte() & 0xe0),
+                    rng.byte(),
+                    rng.byte(),
+                    0x9d,
+                    0x01,
+                    0x2a,
+                    rng.byte(),
+                    rng.byte() & 0x3f,
+                    rng.byte(),
+                    rng.byte() & 0x3f,
+                ]);
             }
             if rng.range(3) == 0 {
                 d.extend_from_slice(&[0x2f, rng.byte(), rng.byte(), rng.byte(), rng.byte() & 0x1f]);
