@@ -23,17 +23,22 @@ claim below is "N cases matched", never "identical".
 | C ABI crate (`webp-capi`) | all 120 public functions exported | 211 C programs run against both libraries, same output |
 | Image I/O (`webp-imageio`) | PNM, WebP, writers, PNG reader differential-tested | see gaps |
 | CLI tools: `cwebp dwebp webpinfo webpmux img2webp webp_quality get_disto` | done | stdout, stderr, exit code and output files vs the C binaries |
+| CLI tools with GIF input/output: `gif2webp anim_dump anim_diff` (own port of giflib's decoder) | done | the same, against the C tools built with giflib 5.2.2 (about 3,000 generated, broken and hostile GIFs) |
+| Viewer `vwebp` and `extras/` helpers (`crates/webp-viewer`) | logic done; window layer behind the off-by-default `gui` feature (software-rendered, never run: no display on the dev host) | original `vwebp.c` built unmodified against a recording GLUT stub; extras helpers vs the C |
+| Views (`WebPPictureView`) | done, real aliasing | semantics trace vs the C |
 
 ## Known gaps (honest list)
 
-- **Not ported:** WIC (Windows-only) image I/O.
+- **Not ported:** WIC (Windows-only) image I/O; MIPS DSP/MSA code paths (no stable Rust intrinsics for them).
+- **Not verified:** the `vwebp` window layer and the SDL helpers (`vwebp_sdl`, `webp_to_sdl`; no display, no SDL on the dev host); the `-info` overlay text goes into the window title because the GLUT bitmap font is not bundled.
+- **C undefined behaviour:** where the C is undefined (out-of-range gamma sample, reads before a buffer) the port panics or returns an error instead.
 - **JPEG input is not bit-exact with libjpeg:** the `jpeg-decoder` crate differs from libjpeg's IDCT and
   upsampling; 4.45% of pixels differ by at most 3 per channel on our test set. `cwebp` fed JPEG may therefore
   produce different WebP bytes than the C tool.
 - **TIFF input** is tested functionally only (no C oracle was available); CMYK, YCbCr, bit depths below 8 and
   orientations 5-8 are rejected.
 - **PNG output** bytes differ from libpng's (different compressor); pixels are compared instead.
-  PNG/JPEG/TIFF/GIF paths of the CLI tools were not differentially compared.
+  PNG, JPEG and TIFF paths of the CLI tools were not differentially compared (GIF was, via giflib).
 - **Host coverage:** all differential testing ran on aarch64. Where GCC fuses multiply-add the port uses
   `f64::mul_add` under `cfg(target_arch = "aarch64")`; the x86-64 branch is **untested**.
 - **x86 SIMD (SSE2 / SSE4.1 / AVX2), runtime-dispatched** through `dsp::cpu` (`WEBP_RS_NO_SIMD=1` forces scalar):
@@ -53,7 +58,7 @@ claim below is "N cases matched", never "identical".
 
 - `crates/webp` - the library (no third-party dependencies; `unsafe` only in SIMD modules, behind `target_arch` cfgs).
 - `crates/webp-capi` - C ABI (`libwebp_rs`); `unsafe` confined to the FFI boundary.
-- `crates/webp-imageio`, `crates/webp-tools` - image readers/writers and the command-line tools.
+- `crates/webp-imageio`, `crates/webp-tools`, `crates/webp-viewer` - image readers/writers, the command-line tools and the viewer.
 - `crates/webp-oracle` - compiles the pinned original C as a test oracle (`scripts/fetch-oracle.sh` fetches it
   into `oracle/`, which is git-ignored).
 - `crates/webp-difftest` - the differential tests.
@@ -68,5 +73,5 @@ cargo test --release            # the encoder grid test is #[ignore]d: add -- --
 
 ## Licence
 
-BSD-3-Clause, as libwebp: see `LICENSE`, `PATENTS.libwebp` and `AUTHORS.libwebp`. This is an independent port; it
+BSD-3-Clause, as libwebp: see `LICENSE`, `PATENTS.libwebp` and `AUTHORS.libwebp`. The GIF decoder in `webp-imageio` is a port of giflib (MIT): see `LICENSE.giflib`. This is an independent port; it
 is not affiliated with or endorsed by Google or the WebP project. "WebP" is used only to name the format.
