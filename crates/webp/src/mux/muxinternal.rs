@@ -18,12 +18,9 @@ use crate::utils::misc::{get_le32, put_le32};
 // mux_types.h
 
 /// `WebPFeatureFlags`.
-pub const ANIMATION_FLAG: u32 = 0x0000_0002;
-pub const XMP_FLAG: u32 = 0x0000_0004;
-pub const EXIF_FLAG: u32 = 0x0000_0008;
-pub const ALPHA_FLAG: u32 = 0x0000_0010;
-pub const ICCP_FLAG: u32 = 0x0000_0020;
-pub const ALL_VALID_FLAGS: u32 = 0x0000_003e;
+pub use crate::types::{
+    ALL_VALID_FLAGS, ALPHA_FLAG, ANIMATION_FLAG, EXIF_FLAG, ICCP_FLAG, XMP_FLAG,
+};
 
 /// `WebPMuxAnimDispose`. C enums accept any int, and `WebPMuxPushFrame` has an error path for an out of range
 /// dispose method, so this is a transparent wrapper rather than a closed Rust enum.

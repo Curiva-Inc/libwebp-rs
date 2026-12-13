@@ -6,22 +6,22 @@
 
 use crate::utils::rescaler::{webp_rescaler_frac, Rescaler, WEBP_RESCALER_ONE, WEBP_RESCALER_RFIX};
 
-const ROUNDER: u64 = WEBP_RESCALER_ONE >> 1;
+pub(crate) const ROUNDER: u64 = WEBP_RESCALER_ONE >> 1;
 
 // MULT_FIX(x, y) / MULT_FIX_FLOOR(x, y) (src/dsp/rescaler.c:25). All arithmetic is uint64_t and wraps.
 #[inline(always)]
-fn mult_fix(x: u64, y: u64) -> u64 {
+pub(crate) fn mult_fix(x: u64, y: u64) -> u64 {
     x.wrapping_mul(y).wrapping_add(ROUNDER) >> WEBP_RESCALER_RFIX
 }
 
 #[inline(always)]
-fn mult_fix_floor(x: u64, y: u64) -> u64 {
+pub(crate) fn mult_fix_floor(x: u64, y: u64) -> u64 {
     x.wrapping_mul(y) >> WEBP_RESCALER_RFIX
 }
 
 // `(v > 255) ? 255u : (uint8_t)v` on the `(int)` truncation of a uint64_t.
 #[inline(always)]
-fn clip_out(v: u64) -> u8 {
+pub(crate) fn clip_out(v: u64) -> u8 {
     let v = v as i32;
     if v > 255 {
         255
@@ -32,7 +32,6 @@ fn clip_out(v: u64) -> u8 {
 
 // ---- Row import ----
 
-// C: src/dsp/rescaler.c:29 (WebPRescalerImportRowExpand_C)
 pub fn webp_rescaler_import_row_expand(wrk: &mut Rescaler, src: &[u8]) {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
@@ -43,6 +42,7 @@ pub fn webp_rescaler_import_row_expand(wrk: &mut Rescaler, src: &[u8]) {
     webp_rescaler_import_row_expand_c(wrk, src)
 }
 
+// C: src/dsp/rescaler.c:29 (WebPRescalerImportRowExpand_C)
 pub fn webp_rescaler_import_row_expand_c(wrk: &mut Rescaler, src: &[u8]) {
     let x_stride = wrk.num_channels as usize;
     let x_out_max = (wrk.dst_width * wrk.num_channels) as usize;
@@ -81,7 +81,6 @@ pub fn webp_rescaler_import_row_expand_c(wrk: &mut Rescaler, src: &[u8]) {
     }
 }
 
-// C: src/dsp/rescaler.c:63 (WebPRescalerImportRowShrink_C)
 pub fn webp_rescaler_import_row_shrink(wrk: &mut Rescaler, src: &[u8]) {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
@@ -92,6 +91,7 @@ pub fn webp_rescaler_import_row_shrink(wrk: &mut Rescaler, src: &[u8]) {
     webp_rescaler_import_row_shrink_c(wrk, src)
 }
 
+// C: src/dsp/rescaler.c:63 (WebPRescalerImportRowShrink_C)
 pub fn webp_rescaler_import_row_shrink_c(wrk: &mut Rescaler, src: &[u8]) {
     let x_stride = wrk.num_channels as usize;
     let x_out_max = (wrk.dst_width * wrk.num_channels) as usize;
@@ -128,16 +128,6 @@ pub fn webp_rescaler_import_row_shrink_c(wrk: &mut Rescaler, src: &[u8]) {
 // ---- Row export ----
 
 // C: src/dsp/rescaler.c:100 (WebPRescalerExportRowExpand_C)
-pub fn webp_rescaler_export_row_expand(wrk: &mut Rescaler, dst: &mut [u8]) {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        if super::cpu::have_sse2() {
-            return super::rescaler_sse2::webp_rescaler_export_row_expand(wrk, dst);
-        }
-    }
-    webp_rescaler_export_row_expand_c(wrk, dst)
-}
-
 pub fn webp_rescaler_export_row_expand_c(wrk: &mut Rescaler, dst: &mut [u8]) {
     let x_out_max = (wrk.dst_width * wrk.num_channels) as usize;
     let dst = &mut dst[wrk.dst_off..];
@@ -163,17 +153,22 @@ pub fn webp_rescaler_export_row_expand_c(wrk: &mut Rescaler, dst: &mut [u8]) {
     }
 }
 
-// C: src/dsp/rescaler.c:132 (WebPRescalerExportRowShrink_C): EXPORT_ROW_SHRINK on the 32-bit `irow`.
-pub fn webp_rescaler_export_row_shrink(wrk: &mut Rescaler, dst: &mut [u8]) {
+#[inline]
+pub fn webp_rescaler_export_row_expand(wrk: &mut Rescaler, dst: &mut [u8]) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::rescaler_neon::webp_rescaler_export_row_expand(wrk, dst);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
-            return super::rescaler_sse2::webp_rescaler_export_row_shrink(wrk, dst);
+            return super::rescaler_sse2::webp_rescaler_export_row_expand(wrk, dst);
         }
     }
-    webp_rescaler_export_row_shrink_c(wrk, dst)
+    webp_rescaler_export_row_expand_c(wrk, dst)
 }
 
+// C: src/dsp/rescaler.c:132 (WebPRescalerExportRowShrink_C): EXPORT_ROW_SHRINK on the 32-bit `irow`.
 pub fn webp_rescaler_export_row_shrink_c(wrk: &mut Rescaler, dst: &mut [u8]) {
     let x_out_max = (wrk.dst_width * wrk.num_channels) as usize;
     let dst = &mut dst[wrk.dst_off..];
@@ -198,6 +193,21 @@ pub fn webp_rescaler_export_row_shrink_c(wrk: &mut Rescaler, dst: &mut [u8]) {
             wrk.irow[x_out] = 0;
         }
     }
+}
+
+#[inline]
+pub fn webp_rescaler_export_row_shrink(wrk: &mut Rescaler, dst: &mut [u8]) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::rescaler_neon::webp_rescaler_export_row_shrink(wrk, dst);
+    }
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::rescaler_sse2::webp_rescaler_export_row_shrink(wrk, dst);
+        }
+    }
+    webp_rescaler_export_row_shrink_c(wrk, dst)
 }
 
 // C: src/dsp/rescaler.c:136 (RescalerExportRowShrink64_C): EXPORT_ROW_SHRINK on the 64-bit `irow64`.

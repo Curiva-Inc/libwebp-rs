@@ -725,7 +725,7 @@ pub fn random_file(rng: &mut Rng) -> Vec<u8> {
     for _ in 0..n {
         let c = match rng.range(11) {
             0 => anim(rng.next() as u32, rng.range(70000) as u16),
-            1 | 2 | 3 => {
+            1..=3 => {
                 let (w, h) = (1 + rng.range(40), 1 + rng.range(40));
                 let sub: Vec<Vec<u8>> = (0..rng.range(4))
                     .map(|_| match rng.range(4) {

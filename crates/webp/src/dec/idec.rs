@@ -14,11 +14,16 @@
 //! * `VP8Decoder<'a>` / `VP8Io<'a>` / `WebPDecParams<'a>` borrow the input and the output buffer; the
 //!   persistent decoder keeps them detached (`'static`, empty slices) and re-attaches them on every call.
 //! * External output planes are `Vec<u8>`s moved into the decoder; `WebPIDecGetRGB` & co. return views.
-//! * Not ported: `WebPISetIOHooks` (the VP8L decoder in `vp8l.rs` calls the default hooks directly) and the
-//!   worker-thread synchronisation (`mt_method` is always 0).
+//! * `WebPISetIOHooks(put, setup, teardown, user_data)` is [`WebPIDecoder::set_io_hooks`]: the three function
+//!   pointers and `user_data` become one `Box<dyn VP8IoHooks>` (a NULL hook is the trait's default method).
+//!   The VP8L decoder never calls `io->put/setup/teardown` in C (it writes through `io->opaque`, read as a
+//!   `WebPDecParams*`, which is only defined when the caller's `user_data` is such a pointer); with hooks set
+//!   the lossless path here decodes into the output buffer as in C, never calls the hooks, and (as in C, where
+//!   `last_y` lands in the caller's params) the decoder's own `last_y` stays 0.
+//! * The worker thread (`mt_method`) lives in the persistent decoder across calls; see dec/frame.rs.
 use crate::dec::buffer::*;
 use crate::dec::frame::{
-    vp8_enter_critical, vp8_exit_critical, vp8_init_dithering, vp8_init_frame, vp8_process_row,
+    vp8_enter_critical, vp8_exit_critical, vp8_get_thread_method, vp8_init_dithering, vp8_init_frame, vp8_process_row,
     VP8DitheringOptions,
 };
 use crate::dec::io::{VP8Io, VP8IoHooks, WebPDecParams, WebPDecParamsState};
@@ -112,6 +117,8 @@ pub struct WebPIDecoder {
     user_output: Option<WebPDecBuffer>,
     /// `params.output == user_output` (otherwise `params.output == &output`).
     out_in_user: bool,
+    /// Hooks installed by `WebPISetIOHooks` (None: the default `CustomSetup/Put/Teardown` of `params`).
+    user_hooks: Option<Box<dyn VP8IoHooks>>,
     /// C: `final_output != NULL` (slow-memory output still to be copied).
     final_pending: bool,
     /// `config->input` (only meaningful when created through [`webp_i_decode`] with a config).
@@ -204,6 +211,7 @@ fn detach_vp8(d: VP8Decoder<'_>) -> VP8Decoder<'static> {
         filter_hdr: d.filter_hdr,
         segment_hdr: d.segment_hdr,
         mt_method: d.mt_method,
+        mt: d.mt,
         cache_id: d.cache_id,
         num_caches: d.num_caches,
         thread_ctx: d.thread_ctx,
@@ -241,6 +249,7 @@ fn detach_vp8(d: VP8Decoder<'_>) -> VP8Decoder<'static> {
         filter_type: d.filter_type,
         fstrengths: d.fstrengths,
         alpha_data: None,
+        alpha_bytes: d.alpha_bytes,
         is_alpha_decoded: d.is_alpha_decoded,
         alpha_plane: d.alpha_plane,
         alpha_dithering: d.alpha_dithering,
@@ -272,6 +281,17 @@ fn slice_at(buf: &[u8], l: Loc) -> &[u8] {
 //------------------------------------------------------------------------------
 // One incremental decoding step (C: everything from DoRemap's reader fix-ups to IDecode).
 
+/// The hooks `io->put/setup/teardown` stand for: the caller's (`WebPISetIOHooks`) or the default ones.
+fn pick_hooks<'x>(
+    user: &'x mut Option<Box<dyn VP8IoHooks>>,
+    params: &'x mut WebPDecParams<'_>,
+) -> &'x mut dyn VP8IoHooks {
+    match user {
+        Some(h) => &mut **h,
+        None => params,
+    }
+}
+
 enum R {
     /// a status to return as is (OK = "stage done, continue with the next one")
     Status(VP8StatusCode),
@@ -288,6 +308,7 @@ struct Run<'a, 'p> {
     dec: Option<DecKind<'a>>,
     io: VP8Io<'a>,
     params: WebPDecParams<'p>,
+    user_hooks: Option<Box<dyn VP8IoHooks>>,
     final_out: Option<&'p mut WebPDecBuffer>,
     final_pending: bool,
     chunk_size: usize,
@@ -344,7 +365,7 @@ impl<'a, 'p> Run<'a, 'p> {
         if self.state == DecState::Vp8Data {
             // Synchronize the thread, clean-up and check for errors.
             if let Some(DecKind::Vp8(dec)) = &mut self.dec {
-                let hooks: &mut dyn VP8IoHooks = &mut self.params;
+                let hooks = pick_hooks(&mut self.user_hooks, &mut self.params);
                 let _ = vp8_exit_critical(dec, &self.io, hooks);
             }
         }
@@ -506,7 +527,11 @@ impl<'a, 'p> Run<'a, 'p> {
         if dec.status != VP8StatusCode::Ok {
             return R::Err(dec.status);
         }
-        // dec.mt_method = VP8GetThreadMethod(..) is 0: threads are not ported.
+        dec.mt_method = vp8_get_thread_method(
+            self.params.options.is_some_and(|o| o.use_threads != 0),
+            self.io.width,
+            self.io.height,
+        );
         let dopts = self.params.options.map(|o| VP8DitheringOptions {
             dithering_strength: o.dithering_strength,
             alpha_dithering_strength: o.alpha_dithering_strength,
@@ -532,7 +557,7 @@ impl<'a, 'p> Run<'a, 'p> {
         }
 
         // Finish setting up the decoding parameters. Will call io->setup().
-        let hooks: &mut dyn VP8IoHooks = &mut self.params;
+        let hooks = pick_hooks(&mut self.user_hooks, &mut self.params);
         if vp8_enter_critical(dec, &mut self.io, hooks) != VP8StatusCode::Ok {
             return R::Err(if self.params.status != VP8StatusCode::Ok {
                 self.params.status
@@ -609,7 +634,7 @@ impl<'a, 'p> Run<'a, 'p> {
             vp8_init_scanline(dec); // Prepare for next scanline
 
             // Reconstruct, filter and emit the row.
-            let hooks: &mut dyn VP8IoHooks = &mut self.params;
+            let hooks = pick_hooks(&mut self.user_hooks, &mut self.params);
             if !vp8_process_row(dec, &mut self.io, hooks) {
                 return R::Err(if dec.status != VP8StatusCode::Ok {
                     dec.status
@@ -620,7 +645,7 @@ impl<'a, 'p> Run<'a, 'p> {
             dec.mb_y += 1;
         }
         // Synchronize the thread and check for errors.
-        let hooks: &mut dyn VP8IoHooks = &mut self.params;
+        let hooks = pick_hooks(&mut self.user_hooks, &mut self.params);
         if !vp8_exit_critical(dec, &self.io, hooks) {
             let st = dec.status;
             self.state = DecState::Error; // prevent re-entry in IDecError
@@ -686,6 +711,10 @@ impl<'a, 'p> Run<'a, 'p> {
         if !vp8l_decode_image(dec, &mut self.io, &mut self.params) {
             let st = dec.status;
             return self.error_status_lossless(st);
+        }
+        if self.user_hooks.is_some() {
+            // C: `params->last_y = dec->last_out_row` goes to the caller's params, not to `idec->params`.
+            self.params.last_y = 0;
         }
         debug_assert!(dec.status == VP8StatusCode::Ok || dec.status == VP8StatusCode::Suspended);
         if dec.status == VP8StatusCode::Suspended {
@@ -758,6 +787,7 @@ fn new_decoder(
         output: WebPDecBuffer::default(),
         user_output: None,
         out_in_user: false,
+        user_hooks: None,
         final_pending: false,
         config_input: None,
         chunk_size: 0,
@@ -1008,6 +1038,7 @@ impl WebPIDecoder {
             output,
             user_output,
             out_in_user,
+            user_hooks,
             final_pending,
             chunk_size,
             chunk_bytes_left,
@@ -1040,6 +1071,7 @@ impl WebPIDecoder {
             dec: dec.take(),
             io: io.clone(),
             params,
+            user_hooks: user_hooks.take(),
             final_out: final_ref,
             final_pending: *final_pending,
             chunk_size: *chunk_size,
@@ -1060,6 +1092,7 @@ impl WebPIDecoder {
         *last_mb_y = run.last_mb_y;
         *io = detach_io(&run.io);
         *dec = run.dec.map(detach_kind);
+        *user_hooks = run.user_hooks;
         *params_state = Some(run.params.into_state());
         status
     }
@@ -1096,6 +1129,15 @@ impl WebPIDecoder {
             return VP8StatusCode::InvalidParam;
         }
         self.run()
+    }
+
+    /// C: `WebPISetIOHooks`. Returns false (hooks unchanged) once decoding has started past the WebP header.
+    pub fn set_io_hooks(&mut self, hooks: Box<dyn VP8IoHooks>) -> bool {
+        if self.state > DecState::WebpHeader {
+            return false;
+        }
+        self.user_hooks = Some(hooks);
+        true
     }
 
     /// The configuration given to [`webp_i_decode`] (with `input` as parsed and `output` the caller's buffer).

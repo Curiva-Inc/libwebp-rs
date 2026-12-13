@@ -277,7 +277,9 @@ fn make_animation(rng: &mut Rng, seed: u64) -> Vec<u8> {
     riff(&c)
 }
 
-fn c_anim(data: &[u8], mode: i32) -> Option<([u32; 5], [i32; 2], Vec<i32>, Vec<u8>)> {
+type AnimTrace = ([u32; 5], [i32; 2], Vec<i32>, Vec<u8>);
+
+fn c_anim(data: &[u8], mode: i32) -> Option<AnimTrace> {
     let mut hdr = [0u32; 5];
     let mut out = vec![0u8; 1 << 26];
     let mut ts = vec![0i32; 256];
@@ -307,7 +309,7 @@ fn c_anim(data: &[u8], mode: i32) -> Option<([u32; 5], [i32; 2], Vec<i32>, Vec<u
 }
 
 /// The Rust anim decoder driven by the ORIGINAL still decoder.
-fn rust_anim(data: &[u8], mode: i32) -> Option<([u32; 5], [i32; 2], Vec<i32>, Vec<u8>)> {
+fn rust_anim(data: &[u8], mode: i32) -> Option<AnimTrace> {
     let opt = WebPAnimDecoderOptions {
         color_mode: mode,
         use_threads: 0,
@@ -322,7 +324,7 @@ fn rust_anim(data: &[u8], mode: i32) -> Option<([u32; 5], [i32; 2], Vec<i32>, Ve
         info.frame_count,
     ];
     let (mut out, mut ts, mut counts) = (Vec::new(), Vec::new(), [0i32; 2]);
-    for pass in 0..2 {
+    for count in counts.iter_mut() {
         while webp_anim_decoder_has_more_frames(&dec) {
             let mut oracle_decode = |d: &[u8], t: &mut FrameTarget| -> VP8StatusCode {
                 let r = oracle::decode(d, mode, &[]);
@@ -347,7 +349,7 @@ fn rust_anim(data: &[u8], mode: i32) -> Option<([u32; 5], [i32; 2], Vec<i32>, Ve
             };
             out.extend_from_slice(buf);
             ts.push(t);
-            counts[pass] += 1;
+            *count += 1;
         }
         webp_anim_decoder_reset(&mut dec);
     }
@@ -405,7 +407,7 @@ fn anim_decode_matches_c() {
 }
 
 /// The Rust anim decoder with the PORT's own still decoder (`dec::webp::webp_decode`).
-fn rust_anim_native(data: &[u8], mode: i32) -> Option<([u32; 5], [i32; 2], Vec<i32>, Vec<u8>)> {
+fn rust_anim_native(data: &[u8], mode: i32) -> Option<AnimTrace> {
     let opt = WebPAnimDecoderOptions {
         color_mode: mode,
         use_threads: 0,
@@ -420,14 +422,14 @@ fn rust_anim_native(data: &[u8], mode: i32) -> Option<([u32; 5], [i32; 2], Vec<i
         info.frame_count,
     ];
     let (mut out, mut ts, mut counts) = (Vec::new(), Vec::new(), [0i32; 2]);
-    for pass in 0..2 {
+    for count in counts.iter_mut() {
         while webp_anim_decoder_has_more_frames(&dec) {
             let Some((buf, t)) = webp_anim_decoder_get_next(&mut dec) else {
                 break;
             };
             out.extend_from_slice(buf);
             ts.push(t);
-            counts[pass] += 1;
+            *count += 1;
         }
         webp_anim_decoder_reset(&mut dec);
     }

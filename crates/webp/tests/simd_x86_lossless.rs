@@ -82,20 +82,20 @@ type AddFn = fn(&[u32], &mut [u32], usize, usize, usize);
 
 fn scalar_add(mode: usize) -> AddFn {
     match mode {
-        0 => sc::predictor_add0_c,
-        1 => sc::predictor_add1_c,
-        2 => sc::predictor_add2_c,
-        3 => sc::predictor_add3_c,
-        4 => sc::predictor_add4_c,
-        5 => sc::predictor_add5_c,
-        6 => sc::predictor_add6_c,
-        7 => sc::predictor_add7_c,
-        8 => sc::predictor_add8_c,
-        9 => sc::predictor_add9_c,
-        10 => sc::predictor_add10_c,
-        11 => sc::predictor_add11_c,
-        12 => sc::predictor_add12_c,
-        13 => sc::predictor_add13_c,
+        0 => sc::predictor_add0,
+        1 => sc::predictor_add1,
+        2 => sc::predictor_add2,
+        3 => sc::predictor_add3,
+        4 => sc::predictor_add4,
+        5 => sc::predictor_add5,
+        6 => sc::predictor_add6,
+        7 => sc::predictor_add7,
+        8 => sc::predictor_add8,
+        9 => sc::predictor_add9,
+        10 => sc::predictor_add10,
+        11 => sc::predictor_add11,
+        12 => sc::predictor_add12,
+        13 => sc::predictor_add13,
         _ => unreachable!(),
     }
 }
@@ -153,15 +153,15 @@ fn single_pixel_predictors_sse2() {
     need(CpuFeature::SSE2);
     let mut r = Rng(0x1234_5678_9abc_def1);
     let fns: [(usize, sc::PredictorFn, sc::PredictorFn); 9] = [
-        (5, sc::vp8l_predictor5_c, sse2::vp8l_predictor5),
-        (6, sc::vp8l_predictor6_c, sse2::vp8l_predictor6),
-        (7, sc::vp8l_predictor7_c, sse2::vp8l_predictor7),
-        (8, sc::vp8l_predictor8_c, sse2::vp8l_predictor8),
-        (9, sc::vp8l_predictor9_c, sse2::vp8l_predictor9),
-        (10, sc::vp8l_predictor10_c, sse2::vp8l_predictor10),
-        (11, sc::vp8l_predictor11_c, sse2::vp8l_predictor11),
-        (12, sc::vp8l_predictor12_c, sse2::vp8l_predictor12),
-        (13, sc::vp8l_predictor13_c, sse2::vp8l_predictor13),
+        (5, sc::vp8l_predictor5, sse2::vp8l_predictor5),
+        (6, sc::vp8l_predictor6, sse2::vp8l_predictor6),
+        (7, sc::vp8l_predictor7, sse2::vp8l_predictor7),
+        (8, sc::vp8l_predictor8, sse2::vp8l_predictor8),
+        (9, sc::vp8l_predictor9, sse2::vp8l_predictor9),
+        (10, sc::vp8l_predictor10, sse2::vp8l_predictor10),
+        (11, sc::vp8l_predictor11, sse2::vp8l_predictor11),
+        (12, sc::vp8l_predictor12, sse2::vp8l_predictor12),
+        (13, sc::vp8l_predictor13, sse2::vp8l_predictor13),
     ];
     let mut total = 0usize;
     for (mode, c, s) in fns {
@@ -472,15 +472,15 @@ fn dispatchers_match_scalar() {
                     sc::vp8l_predictor2,
                     sc::vp8l_predictor3,
                     sc::vp8l_predictor4,
-                    sc::vp8l_predictor5_c,
-                    sc::vp8l_predictor6_c,
-                    sc::vp8l_predictor7_c,
-                    sc::vp8l_predictor8_c,
-                    sc::vp8l_predictor9_c,
-                    sc::vp8l_predictor10_c,
-                    sc::vp8l_predictor11_c,
-                    sc::vp8l_predictor12_c,
-                    sc::vp8l_predictor13_c,
+                    sc::vp8l_predictor5,
+                    sc::vp8l_predictor6,
+                    sc::vp8l_predictor7,
+                    sc::vp8l_predictor8,
+                    sc::vp8l_predictor9,
+                    sc::vp8l_predictor10,
+                    sc::vp8l_predictor11,
+                    sc::vp8l_predictor12,
+                    sc::vp8l_predictor13,
                 ][mode](left, &top, t)
             } else {
                 sc::vp8l_predictor0(left, &top, t)

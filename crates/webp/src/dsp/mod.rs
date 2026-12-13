@@ -55,3 +55,33 @@ pub mod rescaler_sse2;
 pub mod cost_sse2;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub mod ssim_sse2;
+
+#[cfg(target_arch = "aarch64")]
+pub mod yuv_neon;
+
+#[cfg(target_arch = "aarch64")]
+pub mod alpha_processing_neon;
+
+#[cfg(target_arch = "aarch64")]
+pub mod upsampling_neon;
+
+#[cfg(target_arch = "aarch64")]
+pub mod lossless_neon;
+
+#[cfg(target_arch = "aarch64")]
+pub mod lossless_enc_neon;
+
+#[cfg(target_arch = "aarch64")]
+pub mod filters_neon;
+
+#[cfg(target_arch = "aarch64")]
+pub mod rescaler_neon;
+
+#[cfg(target_arch = "aarch64")]
+pub mod cost_neon;
+
+#[cfg(target_arch = "aarch64")]
+pub mod dec_neon;
+
+#[cfg(target_arch = "aarch64")]
+pub mod enc_neon;

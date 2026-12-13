@@ -2,10 +2,11 @@
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 //! Main entry of the lossless (VP8L) encoder.
 //!
-//! DEVIATIONS (see also vp8li.rs): the `(pic, percent)` pair is an [`EncProgress`]; the stream is encoded on
-//! the calling thread only (`thread_level` is ignored: the best-of selection of the main/side split is the same
-//! as the sequential first-strict-minimum); `WebPPicture::error_code` is only written back when the call
-//! returns.
+//! DEVIATIONS (see also vp8li.rs): the `(pic, percent)` pair is an [`EncProgress`];
+//! `WebPPicture::error_code` is only written back when the call returns. With `thread_level > 0` the side
+//! thread's [`vp8l_encode_stream`] job owns copies of everything it reads (config, the ARGB plane of the "side
+//! picture" and a side encoder it builds itself) and returns its bit writer, stats and error code through a
+//! mutex-protected slot, exactly the data the C hands back through `params_side` / `picture_side`.
 #![allow(clippy::needless_range_loop)]
 #![allow(clippy::too_many_arguments)]
 
@@ -27,6 +28,7 @@ use crate::enc::histogram::{
 };
 use crate::enc::near_lossless::vp8_apply_near_lossless_raw;
 use crate::enc::picture::{WebPAuxStats, WebPPicture};
+use crate::enc::webp::webp_report_progress;
 use crate::enc::predictor::{
     vp8l_color_space_transform, vp8l_optimize_sampling, vp8l_residual_image,
 };
@@ -39,6 +41,8 @@ use crate::types::{
     VP8L_MAGIC_BYTE, VP8L_SIGNATURE_SIZE, VP8L_VERSION, VP8L_VERSION_BITS,
 };
 use crate::utils::bit_writer::VP8LBitWriter;
+use crate::utils::thread::{webp_get_worker_interface, WebPWorker};
+use std::sync::{Arc, Mutex};
 use crate::utils::huffman_encode::{
     vp8l_create_compressed_huffman_tree, vp8l_create_huffman_tree, HuffmanTree, HuffmanTreeCode,
     HuffmanTreeToken,
@@ -51,59 +55,8 @@ use crate::utils::palette::{
 
 /// C: common_dec.h `MAX_HUFF_IMAGE_SIZE`.
 const MAX_HUFF_IMAGE_SIZE: i32 = 2600;
-const ENC_ERROR_OUT_OF_MEMORY: i32 = EncodingError::OutOfMemory as i32;
 
 // ---------------------------------------------------------------------------------------------------------
-// Helpers over WebPPicture / EncProgress (C: WebPEncodingSetError, WebPReportProgress).
-
-fn error_from_i32(code: i32) -> EncodingError {
-    match code {
-        0 => EncodingError::Ok,
-        1 => EncodingError::OutOfMemory,
-        2 => EncodingError::BitstreamOutOfMemory,
-        3 => EncodingError::NullParameter,
-        4 => EncodingError::InvalidConfiguration,
-        5 => EncodingError::BadDimension,
-        6 => EncodingError::Partition0Overflow,
-        7 => EncodingError::PartitionOverflow,
-        8 => EncodingError::BadWrite,
-        9 => EncodingError::FileTooBig,
-        _ => EncodingError::UserAbort,
-    }
-}
-
-/// C: `WebPEncodingSetError` (the oldest error wins). Returns false.
-fn pic_set_error(pic: &mut WebPPicture, error: EncodingError) -> bool {
-    if pic.error_code == EncodingError::Ok {
-        pic.error_code = error;
-    }
-    false
-}
-
-/// C: `WebPReportProgress(pic, percent, percent_store)` on the picture itself.
-fn pic_report_progress(pic: &mut WebPPicture, percent: i32, store: &mut i32) -> bool {
-    if percent != *store {
-        *store = percent;
-        if let Some(hook) = pic.progress_hook.clone() {
-            if !(hook.borrow_mut())(percent) {
-                return pic_set_error(pic, EncodingError::UserAbort);
-            }
-        }
-    }
-    true
-}
-
-/// An [`EncProgress`] mirroring the picture's `error_code` and `progress_hook`.
-fn progress_of(pic: &WebPPicture) -> EncProgress {
-    let hook = pic.progress_hook.clone();
-    EncProgress {
-        error_code: pic.error_code as i32,
-        percent: 0,
-        progress_hook: hook
-            .map(|h| Box::new(move |p: i32| (h.borrow_mut())(p)) as Box<dyn FnMut(i32) -> bool>),
-    }
-}
-
 /// C: `WebPPictureHasTransparency` for an ARGB picture.
 fn picture_has_transparency(pic: &WebPPicture) -> bool {
     if pic.argb.is_empty() {
@@ -114,8 +67,9 @@ fn picture_has_transparency(pic: &WebPPicture) -> bool {
         pic.height as usize,
         pic.argb_stride as usize,
     );
+    let argb = pic.argb.read();
     (0..h).any(|y| {
-        pic.argb[y * stride..y * stride + w]
+        argb[y * stride..y * stride + w]
             .iter()
             .any(|&p| (p >> 24) != 0xff)
     })
@@ -464,8 +418,9 @@ fn encoder_analyze(
     debug_assert!(!pic.argb.is_empty());
 
     // Check whether a palette is possible.
+    let pic_argb = pic.argb.read();
     let pimg = PaletteImage {
-        argb: &pic.argb,
+        argb: &pic_argb,
         argb_stride: pic.argb_stride,
         width,
         height,
@@ -505,7 +460,7 @@ fn encoder_analyze(
             1
         };
         let an = analyze_entropy(
-            &pic.argb,
+            &pic_argb,
             width,
             height,
             pic.argb_stride,
@@ -950,7 +905,7 @@ fn store_image_to_bit_mask(
         }
     }
     if bw.error {
-        return prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+        return prog.set_error(EncodingError::OutOfMemory);
     }
     true
 }
@@ -1015,7 +970,7 @@ fn encode_image_no_huffman(
         // Create Huffman bit lengths and codes for each histogram image.
         debug_assert!(histogram_image.size == 1);
         if !get_huff_bit_lengths_and_codes(&mut histogram_image, &mut huffman_codes) {
-            prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+            prog.set_error(EncodingError::OutOfMemory);
             break 'body;
         }
 
@@ -1040,7 +995,7 @@ fn encode_image_no_huffman(
             break 'body;
         }
     }
-    prog.error_code == 0
+    prog.is_ok()
 }
 
 // C: vp8l_enc.c:893 `EncodeImageInternal`. `refs_array` has 4 entries.
@@ -1084,13 +1039,13 @@ fn encode_image_internal(
 
     'body: {
         if !bw_best_ok {
-            prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+            prog.set_error(EncodingError::OutOfMemory);
             break 'body;
         }
 
         // Make sure we can allocate the different objects.
         if !vp8l_hash_chain_init(&mut hash_chain_histogram, histogram_image_xysize as i32) {
-            prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+            prog.set_error(EncodingError::OutOfMemory);
             break 'body;
         }
 
@@ -1120,7 +1075,7 @@ fn encode_image_internal(
         if (config.sub_configs_size > 1 || config.sub_configs[0].do_no_cache != 0)
             && !bw.clone_into_writer(&mut bw_best)
         {
-            prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+            prog.set_error(EncodingError::OutOfMemory);
             break 'body;
         }
 
@@ -1186,7 +1141,7 @@ fn encode_image_internal(
                 let mut huffman_codes: Vec<HuffmanTreeCode> =
                     vec![HuffmanTreeCode::default(); bit_array_size];
                 if !get_huff_bit_lengths_and_codes(&mut hi, &mut huffman_codes) {
-                    prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+                    prog.set_error(EncodingError::OutOfMemory);
                     break 'body;
                 }
                 // Free combined histograms.
@@ -1283,7 +1238,7 @@ fn encode_image_internal(
             break 'body;
         }
     }
-    prog.error_code == 0
+    prog.is_ok()
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -1483,20 +1438,20 @@ fn write_image(pic: &mut WebPPicture, bw: &mut VP8LBitWriter) -> Option<usize> {
     let riff_size = TAG_SIZE + CHUNK_HEADER_SIZE + vp8l_size + pad;
 
     if bw.error {
-        pic_set_error(pic, EncodingError::OutOfMemory);
+        pic.set_error(EncodingError::OutOfMemory);
         return None;
     }
 
     if !write_riff_header(pic, riff_size, vp8l_size) || !pic_write(pic, &webpll_data[..webpll_size])
     {
-        pic_set_error(pic, EncodingError::BadWrite);
+        pic.set_error(EncodingError::BadWrite);
         return None;
     }
 
     if pad != 0 {
         let pad_byte = [0u8; 1];
         if !pic_write(pic, &pad_byte) {
-            pic_set_error(pic, EncodingError::BadWrite);
+            pic.set_error(EncodingError::BadWrite);
             return None;
         }
     }
@@ -1559,8 +1514,9 @@ fn make_input_image_copy(enc: &mut VP8LEncoder) -> bool {
     }
     {
         let (w, stride) = (width as usize, picture.argb_stride as usize);
+        let pargb = picture.argb.read();
         for y in 0..height as usize {
-            enc.argb[y * w..y * w + w].copy_from_slice(&picture.argb[y * stride..y * stride + w]);
+            enc.argb[y * w..y * w + w].copy_from_slice(&pargb[y * stride..y * stride + w]);
         }
     }
     enc.argb_content = VP8LEncoderARGBContent::ARGB;
@@ -1798,7 +1754,7 @@ fn map_image_from_palette(enc: &mut VP8LEncoder) -> bool {
     }
     let cw = enc.current_width;
     if !apply_palette(
-        &pic.argb,
+        &pic.argb.read(),
         pic.argb_stride,
         &mut enc.argb,
         cw,
@@ -1929,7 +1885,7 @@ fn encode_stream_hook(
 
     'body: {
         if !bw_best_ok || (num_crunch_configs > 1 && !bw.clone_into_writer(&mut bw_best)) {
-            prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+            prog.set_error(EncodingError::OutOfMemory);
             break 'body;
         }
 
@@ -1973,7 +1929,7 @@ fn encode_stream_hook(
                 }
                 if enc.argb_content != VP8LEncoderARGBContent::NearLossless
                     && !vp8_apply_near_lossless_raw(
-                        &picture.argb,
+                        &picture.argb.read(),
                         width,
                         height,
                         picture.argb_stride,
@@ -1981,7 +1937,7 @@ fn encode_stream_hook(
                         &mut enc.argb,
                     )
                 {
-                    prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+                    prog.set_error(EncodingError::OutOfMemory);
                     break 'body;
                 }
                 enc.argb_content = VP8LEncoderARGBContent::NearLossless;
@@ -1993,8 +1949,9 @@ fn encode_stream_hook(
             if enc.use_palette != 0 {
                 let mut is_duplicate = false;
                 let palette_size = enc.palette_size as usize;
+                let picture_argb = picture.argb.read();
                 let pimg = PaletteImage {
-                    argb: &picture.argb,
+                    argb: &picture_argb,
                     argb_stride: picture.argb_stride,
                     width: picture.width,
                     height: picture.height,
@@ -2006,7 +1963,7 @@ fn encode_stream_hook(
                     enc.palette_size as u32,
                     &mut enc.palette,
                 ) {
-                    prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+                    prog.set_error(EncodingError::OutOfMemory);
                     break 'body;
                 }
                 if idx == 0
@@ -2167,7 +2124,95 @@ fn encode_stream_hook(
         VP8LBitWriter::swap(&mut bw_best, bw);
     }
     // The hook should return false in case of error.
-    prog.error_code == 0
+    prog.is_ok()
+}
+
+/// Everything the side thread of [`vp8l_encode_stream`] reads (all owned, the job is `'static`).
+struct SideJob {
+    config: WebPConfig,
+    width: i32,
+    height: i32,
+    argb: super::plane::Plane<u32>,
+    argb_stride: i32,
+    histo_bits: i32,
+    predictor_transform_bits: i32,
+    cross_color_transform_bits: i32,
+    palette_size: i32,
+    palette: [u32; MAX_PALETTE_SIZE],
+    palette_sorted: [u32; MAX_PALETTE_SIZE],
+    crunch_configs: [CrunchConfig; CRUNCH_CONFIGS_MAX],
+    num_crunch_configs: usize,
+    red_and_blue_transformed_always_zero: bool,
+    stats: Option<WebPAuxStats>,
+    bw: VP8LBitWriter,
+}
+
+/// What the side thread hands back (C: `bw_side`, `stats_side`, `picture_side.error_code`).
+struct SideStream {
+    bw: VP8LBitWriter,
+    stats: Option<WebPAuxStats>,
+    error_code: EncodingError,
+}
+
+impl Default for SideStream {
+    fn default() -> Self {
+        SideStream {
+            bw: VP8LBitWriter::init(0).0,
+            stats: None,
+            error_code: EncodingError::Ok,
+        }
+    }
+}
+
+/// C: `EncodeStreamHook` run on the side thread with `params_side` (the side picture is a copy of the main one).
+fn run_side_job(slot: &Mutex<SideStream>, job: &SideJob) -> bool {
+    let mut bw = VP8LBitWriter {
+        bits: job.bw.bits,
+        used: job.bw.used,
+        buf: job.bw.buf.clone(),
+        cur: job.bw.cur,
+        error: job.bw.error,
+    };
+    let side_pic = WebPPicture {
+        use_argb: 1,
+        width: job.width,
+        height: job.height,
+        argb: job.argb.alias(),
+        argb_stride: job.argb_stride,
+        progress_hook: None, // Progress hook is not thread-safe.
+        ..Default::default()
+    };
+    let mut prog = EncProgress::default();
+    let mut stats = job.stats;
+    let mut enc_side = vp8l_encoder_new(&job.config, &side_pic);
+    let ok = if !encoder_init(&mut enc_side) {
+        prog.set_error(EncodingError::OutOfMemory);
+        false
+    } else {
+        // Copy the values that were computed for the main encoder.
+        enc_side.histo_bits = job.histo_bits;
+        enc_side.predictor_transform_bits = job.predictor_transform_bits;
+        enc_side.cross_color_transform_bits = job.cross_color_transform_bits;
+        enc_side.palette_size = job.palette_size;
+        enc_side.palette = job.palette;
+        enc_side.palette_sorted = job.palette_sorted;
+        encode_stream_hook(
+            &job.config,
+            &side_pic,
+            &mut bw,
+            &mut enc_side,
+            &job.crunch_configs,
+            job.num_crunch_configs,
+            job.red_and_blue_transformed_always_zero,
+            &mut stats,
+            &mut prog,
+        )
+    };
+    let mut s = slot.lock().unwrap_or_else(|e| e.into_inner());
+    s.bw = bw;
+    s.stats = stats;
+    s.error_code = prog.error_code();
+    ok
 }
 
 /// C: vp8l_enc.c:1732 `VP8LEncodeStream`: encodes the main image stream using the supplied bit writer.
@@ -2178,7 +2223,7 @@ pub fn vp8l_encode_stream(
     bw_main: &mut VP8LBitWriter,
 ) -> bool {
     let mut crunch_configs = [CrunchConfig::default(); CRUNCH_CONFIGS_MAX];
-    let mut prog = progress_of(picture);
+    let mut prog = EncProgress::new(picture);
     let mut stats = picture.stats.take();
     {
         let pic: &WebPPicture = picture;
@@ -2189,28 +2234,113 @@ pub fn vp8l_encode_stream(
             let (num_crunch_configs_main, red_and_blue_transformed_always_zero) = match analysis {
                 Some(a) if encoder_init(&mut enc_main) => a,
                 _ => {
-                    prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+                    prog.set_error(EncodingError::OutOfMemory);
                     break 'body;
                 }
             };
-            // DEVIATION: threads are not ported: every config is run by the main encoder in order.
-            let ok_main = encode_stream_hook(
-                config,
-                pic,
-                bw_main,
-                &mut enc_main,
-                &crunch_configs,
-                num_crunch_configs_main,
-                red_and_blue_transformed_always_zero,
-                &mut stats,
-                &mut prog,
-            );
-            let _ = ok_main;
+            // Split the configs between the main and side threads (if any).
+            let mut num_crunch_configs_main = num_crunch_configs_main;
+            let mut num_crunch_configs_side = 0;
+            let mut side_configs = [CrunchConfig::default(); CRUNCH_CONFIGS_MAX];
+            if config.thread_level > 0 {
+                num_crunch_configs_side = num_crunch_configs_main / 2;
+                for idx in 0..num_crunch_configs_side {
+                    side_configs[idx] =
+                        crunch_configs[num_crunch_configs_main - num_crunch_configs_side + idx];
+                }
+            }
+            num_crunch_configs_main -= num_crunch_configs_side;
+
+            let wi = webp_get_worker_interface();
+            let mut worker_side = WebPWorker::new();
+            let side_slot = Arc::new(Mutex::new(SideStream::default()));
+            let mut side_ok = true;
+            'launch: {
+                if num_crunch_configs_side != 0 {
+                    // Create the side parameters: a side picture (the error_code is not thread-safe), a side
+                    // bit writer (a clone of the main one) and, in the job, a side encoder.
+                    let (mut bw_side, ok) = VP8LBitWriter::init(0);
+                    if !ok || !bw_main.clone_into_writer(&mut bw_side) {
+                        prog.set_error(EncodingError::OutOfMemory);
+                        side_ok = false;
+                        break 'launch;
+                    }
+                    let side = SideJob {
+                        config: *config,
+                        width: pic.width,
+                        height: pic.height,
+                        argb: pic.argb.alias(),
+                        argb_stride: pic.argb_stride,
+                        histo_bits: enc_main.histo_bits,
+                        predictor_transform_bits: enc_main.predictor_transform_bits,
+                        cross_color_transform_bits: enc_main.cross_color_transform_bits,
+                        palette_size: enc_main.palette_size,
+                        palette: enc_main.palette,
+                        palette_sorted: enc_main.palette_sorted,
+                        crunch_configs: side_configs,
+                        num_crunch_configs: num_crunch_configs_side,
+                        red_and_blue_transformed_always_zero,
+                        // C: `memcpy(&stats_side, picture->stats)` at launch time
+                        stats,
+                        bw: bw_side,
+                    };
+                    wi.init(&mut worker_side);
+                    let slot = Arc::clone(&side_slot);
+                    worker_side.hook = Some(Box::new(move || run_side_job(&slot, &side)));
+                    // Start the second thread if needed.
+                    if !wi.reset(&mut worker_side) {
+                        prog.set_error(EncodingError::OutOfMemory);
+                        side_ok = false;
+                        break 'launch;
+                    }
+                    wi.launch(&mut worker_side);
+                }
+            }
+            if side_ok {
+                // Execute the main thread (same call as the C worker_main hook).
+                let main_pic = pic;
+                let enc_ref = &mut enc_main;
+                let stats_ref = &mut stats;
+                let prog_ref = &mut prog;
+                let crunch_ref = &crunch_configs;
+                let bw_ref: &mut VP8LBitWriter = bw_main;
+                // `Execute` runs the hook on this thread: a scoped closure over local borrows cannot be a
+                // `'static` worker hook, so the main job is called directly (identical to Execute + Sync).
+                let ok_main = encode_stream_hook(
+                    config,
+                    main_pic,
+                    bw_ref,
+                    enc_ref,
+                    crunch_ref,
+                    num_crunch_configs_main,
+                    red_and_blue_transformed_always_zero,
+                    stats_ref,
+                    prog_ref,
+                );
+                if num_crunch_configs_side != 0 {
+                    // Wait for the second thread.
+                    let ok_side = wi.sync(&mut worker_side);
+                    wi.end(&mut worker_side);
+                    let mut side = side_slot.lock().unwrap_or_else(|e| e.into_inner());
+                    if !ok_main || !ok_side {
+                        if prog.is_ok() {
+                            prog.set_error(side.error_code);
+                        }
+                    } else if side.bw.num_bytes() < bw_main.num_bytes() {
+                        VP8LBitWriter::swap(bw_main, &mut side.bw);
+                        if stats.is_some() {
+                            stats = side.stats;
+                        }
+                    }
+                }
+            } else {
+                wi.end(&mut worker_side);
+            }
         }
     }
     picture.stats = stats;
-    if prog.error_code != 0 {
-        pic_set_error(picture, error_from_i32(prog.error_code));
+    if !prog.is_ok() {
+        picture.set_error(prog.error_code());
     }
     picture.error_code == EncodingError::Ok
 }
@@ -2229,12 +2359,12 @@ pub fn vp8l_encode_image(config: &WebPConfig, picture: &mut WebPPicture) -> bool
     let (mut bw, ok) = VP8LBitWriter::init(initial_size.max(0) as usize);
     'body: {
         if !ok {
-            pic_set_error(picture, EncodingError::OutOfMemory);
+            picture.set_error(EncodingError::OutOfMemory);
             break 'body;
         }
 
-        if !pic_report_progress(picture, 1, &mut percent) {
-            pic_set_error(picture, EncodingError::UserAbort);
+        if !webp_report_progress(picture, 1, &mut percent) {
+            picture.set_error(EncodingError::UserAbort);
             break 'body;
         }
         // Reset stats (for pure lossless coding)
@@ -2245,19 +2375,19 @@ pub fn vp8l_encode_image(config: &WebPConfig, picture: &mut WebPPicture) -> bool
 
         // Write image size.
         if !write_image_size(picture, &mut bw) {
-            pic_set_error(picture, EncodingError::OutOfMemory);
+            picture.set_error(EncodingError::OutOfMemory);
             break 'body;
         }
 
         let has_alpha = picture_has_transparency(picture);
         // Write the non-trivial Alpha flag and lossless version.
         if !write_real_alpha_and_version(&mut bw, has_alpha) {
-            pic_set_error(picture, EncodingError::OutOfMemory);
+            picture.set_error(EncodingError::OutOfMemory);
             break 'body;
         }
 
-        if !pic_report_progress(picture, 2, &mut percent) {
-            pic_set_error(picture, EncodingError::UserAbort);
+        if !webp_report_progress(picture, 2, &mut percent) {
+            picture.set_error(EncodingError::UserAbort);
             break 'body;
         }
 
@@ -2266,8 +2396,8 @@ pub fn vp8l_encode_image(config: &WebPConfig, picture: &mut WebPPicture) -> bool
             break 'body;
         }
 
-        if !pic_report_progress(picture, 99, &mut percent) {
-            pic_set_error(picture, EncodingError::UserAbort);
+        if !webp_report_progress(picture, 99, &mut percent) {
+            picture.set_error(EncodingError::UserAbort);
             break 'body;
         }
 
@@ -2277,8 +2407,8 @@ pub fn vp8l_encode_image(config: &WebPConfig, picture: &mut WebPPicture) -> bool
             None => break 'body,
         };
 
-        if !pic_report_progress(picture, 100, &mut percent) {
-            pic_set_error(picture, EncodingError::UserAbort);
+        if !webp_report_progress(picture, 100, &mut percent) {
+            picture.set_error(EncodingError::UserAbort);
             break 'body;
         }
 
@@ -2297,7 +2427,7 @@ pub fn vp8l_encode_image(config: &WebPConfig, picture: &mut WebPPicture) -> bool
         }
     }
     if bw.error {
-        pic_set_error(picture, EncodingError::OutOfMemory);
+        picture.set_error(EncodingError::OutOfMemory);
     }
     bw.wipe_out();
     picture.error_code == EncodingError::Ok

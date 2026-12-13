@@ -79,8 +79,9 @@ pub fn webp_replace_transparent_pixels(pic: &mut WebPPicture, color: u32) {
         let color = color & 0xff_ffff; // force alpha=0
         let stride = pic.argb_stride as usize;
         let width = pic.width as usize;
+        let mut argb = pic.argb.write();
         for y in 0..pic.height as usize {
-            webp_alpha_replace(&mut pic.argb[y * stride..], width, color);
+            webp_alpha_replace(&mut argb[y * stride..], width, color);
         }
     }
 }
@@ -97,16 +98,17 @@ pub fn webp_cleanup_transparent_area(pic: &mut WebPPicture) {
     if pic.use_argb != 0 {
         let stride = pic.argb_stride as usize;
         let mut argb_value = 0u32;
+        let mut argb = pic.argb.write();
         for y in 0..h {
             let mut need_reset = true;
             for x in 0..w {
                 let off = (y * stride + x) * SIZE;
-                if is_transparent_argb_area(&pic.argb, off, stride, SIZE) {
+                if is_transparent_argb_area(&argb, off, stride, SIZE) {
                     if need_reset {
-                        argb_value = pic.argb[off];
+                        argb_value = argb[off];
                         need_reset = false;
                     }
-                    flatten_argb(&mut pic.argb, off, argb_value, stride, SIZE);
+                    flatten_argb(&mut argb, off, argb_value, stride, SIZE);
                 } else {
                     need_reset = true;
                 }
@@ -122,6 +124,8 @@ pub fn webp_cleanup_transparent_area(pic: &mut WebPPicture) {
             return;
         }
         let (mut y_ptr, mut u_ptr, mut v_ptr, mut a_ptr) = (0usize, 0usize, 0usize, 0usize);
+        let (pa, mut py, mut pu, mut pv) =
+            (pic.a.read(), pic.y.write(), pic.u.write(), pic.v.write());
         let mut values = [0u8; 3];
         let mut y = 0usize;
         while y + SIZE <= height {
@@ -129,24 +133,24 @@ pub fn webp_cleanup_transparent_area(pic: &mut WebPPicture) {
             let mut x = 0usize;
             while x + SIZE <= width {
                 if smoothen_block(
-                    &pic.a,
+                    &pa,
                     a_ptr + x,
                     a_stride,
-                    &mut pic.y,
+                    &mut py,
                     y_ptr + x,
                     y_stride,
                     SIZE,
                     SIZE,
                 ) {
                     if need_reset {
-                        values[0] = pic.y[y_ptr + x];
-                        values[1] = pic.u[u_ptr + (x >> 1)];
-                        values[2] = pic.v[v_ptr + (x >> 1)];
+                        values[0] = py[y_ptr + x];
+                        values[1] = pu[u_ptr + (x >> 1)];
+                        values[2] = pv[v_ptr + (x >> 1)];
                         need_reset = false;
                     }
-                    flatten(&mut pic.y, y_ptr + x, values[0], y_stride, SIZE);
-                    flatten(&mut pic.u, u_ptr + (x >> 1), values[1], uv_stride, SIZE2);
-                    flatten(&mut pic.v, v_ptr + (x >> 1), values[2], uv_stride, SIZE2);
+                    flatten(&mut py, y_ptr + x, values[0], y_stride, SIZE);
+                    flatten(&mut pu, u_ptr + (x >> 1), values[1], uv_stride, SIZE2);
+                    flatten(&mut pv, v_ptr + (x >> 1), values[2], uv_stride, SIZE2);
                 } else {
                     need_reset = true;
                 }
@@ -154,10 +158,10 @@ pub fn webp_cleanup_transparent_area(pic: &mut WebPPicture) {
             }
             if x < width {
                 smoothen_block(
-                    &pic.a,
+                    &pa,
                     a_ptr + x,
                     a_stride,
-                    &mut pic.y,
+                    &mut py,
                     y_ptr + x,
                     y_stride,
                     width - x,
@@ -175,10 +179,10 @@ pub fn webp_cleanup_transparent_area(pic: &mut WebPPicture) {
             let mut x = 0usize;
             while x + SIZE <= width {
                 smoothen_block(
-                    &pic.a,
+                    &pa,
                     a_ptr + x,
                     a_stride,
-                    &mut pic.y,
+                    &mut py,
                     y_ptr + x,
                     y_stride,
                     SIZE,
@@ -188,10 +192,10 @@ pub fn webp_cleanup_transparent_area(pic: &mut WebPPicture) {
             }
             if x < width {
                 smoothen_block(
-                    &pic.a,
+                    &pa,
                     a_ptr + x,
                     a_stride,
-                    &mut pic.y,
+                    &mut py,
                     y_ptr + x,
                     y_stride,
                     width - x,
@@ -248,13 +252,18 @@ pub fn webp_blend_alpha(picture: &mut WebPPicture, background_rgb: u32) {
             picture.a_stride as usize,
         );
         let (mut y_ptr, mut u_ptr, mut v_ptr, mut a_ptr) = (0usize, 0usize, 0usize, 0usize);
+        let (mut pa, mut py, mut pu, mut pv) = (
+            picture.a.write(),
+            picture.y.write(),
+            picture.u.write(),
+            picture.v.write(),
+        );
         for y in 0..picture.height as usize {
             // Luma blending
             for x in 0..width {
-                let alpha = picture.a[a_ptr + x];
+                let alpha = pa[a_ptr + x];
                 if alpha < 0xff {
-                    picture.y[y_ptr + x] =
-                        blend(y0, picture.y[y_ptr + x] as i32, alpha as i32) as u8;
+                    py[y_ptr + x] = blend(y0, py[y_ptr + x] as i32, alpha as i32) as u8;
                 }
             }
             // Chroma blending every even line
@@ -264,32 +273,28 @@ pub fn webp_blend_alpha(picture: &mut WebPPicture, background_rgb: u32) {
                 } else {
                     a_ptr + a_stride
                 };
-                let a = &picture.a;
+                let a = &pa;
                 for x in 0..uv_width {
                     // Average four alpha values into a single blending weight.
                     let alpha = a[a_ptr + 2 * x] as u32
                         + a[a_ptr + 2 * x + 1] as u32
                         + a[a_ptr2 + 2 * x] as u32
                         + a[a_ptr2 + 2 * x + 1] as u32;
-                    picture.u[u_ptr + x] =
-                        blend_10bit(u0, picture.u[u_ptr + x] as i32, alpha) as u8;
-                    picture.v[v_ptr + x] =
-                        blend_10bit(v0, picture.v[v_ptr + x] as i32, alpha) as u8;
+                    pu[u_ptr + x] = blend_10bit(u0, pu[u_ptr + x] as i32, alpha) as u8;
+                    pv[v_ptr + x] = blend_10bit(v0, pv[v_ptr + x] as i32, alpha) as u8;
                 }
                 if picture.width & 1 != 0 {
                     // rightmost pixel
                     let x = uv_width;
                     let alpha = 2 * (a[a_ptr + 2 * x] as u32 + a[a_ptr2 + 2 * x] as u32);
-                    picture.u[u_ptr + x] =
-                        blend_10bit(u0, picture.u[u_ptr + x] as i32, alpha) as u8;
-                    picture.v[v_ptr + x] =
-                        blend_10bit(v0, picture.v[v_ptr + x] as i32, alpha) as u8;
+                    pu[u_ptr + x] = blend_10bit(u0, pu[u_ptr + x] as i32, alpha) as u8;
+                    pv[v_ptr + x] = blend_10bit(v0, pv[v_ptr + x] as i32, alpha) as u8;
                 }
             } else {
                 u_ptr += uv_stride;
                 v_ptr += uv_stride;
             }
-            picture.a[a_ptr..a_ptr + width].fill(0xff); // reset alpha value to opaque
+            pa[a_ptr..a_ptr + width].fill(0xff); // reset alpha value to opaque
             a_ptr += a_stride;
             y_ptr += y_stride;
         }
@@ -297,9 +302,10 @@ pub fn webp_blend_alpha(picture: &mut WebPPicture, background_rgb: u32) {
         let background = make_argb32(red, green, blue);
         let stride = picture.argb_stride as usize;
         let width = picture.width as usize;
+        let mut argb = picture.argb.write();
         for y in 0..picture.height as usize {
             for x in 0..width {
-                let px = &mut picture.argb[y * stride + x];
+                let px = &mut argb[y * stride + x];
                 let alpha = ((*px >> 24) & 0xff) as i32;
                 if alpha != 0xff {
                     if alpha > 0 {

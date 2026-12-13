@@ -3,11 +3,18 @@
 //! `WebPPicture` (the encoder's input/IO structure), `WebPAuxStats` and the memory writer.
 //!
 //! DEVIATIONS from C (all structural, see the port report):
-//! * Planes are owned (`Vec`) instead of raw pointers. An empty `Vec` is the C `NULL` pointer. `memory_` /
-//!   `memory_argb_` / `pad*` do not exist.
-//! * A *view* (`WebPPictureView`) cannot alias its source in safe Rust: it is a **copy** of the sub-rectangle
-//!   (`webp_picture_is_view` is then true). Writes through a view do not propagate to the source picture.
-//! * Strides are always `>= width` (non-negative) because the planes are owned.
+//! * Planes are [`Plane`]s (shared `Arc<RwLock<Vec>>` storage plus an offset) instead of raw pointers. An empty
+//!   plane is the C `NULL` pointer. `memory_` / `memory_argb_` / `pad*` do not exist; `owns_yuva` / `owns_argb`
+//!   stand for `memory_ != NULL` / `memory_argb_ != NULL`.
+//! * A *view* (`WebPPictureView`) **aliases** the source: its planes are `Plane::view`s of the source's planes
+//!   (same storage, an offset, the source's strides), so writes through a view are visible in the source and vice
+//!   versa, `webp_picture_is_view` is true, and freeing/dropping a view never touches the source's memory. The one
+//!   C behaviour that is not mirrored: freeing the *source* while a view is alive leaves C's view dangling; here
+//!   the storage stays alive until the last handle goes (a safe superset). Access goes through `Plane::read` /
+//!   `Plane::write` guards (one lock per stage, not per pixel); do not hold a write guard while locking another
+//!   plane of the same storage.
+//! * `Clone` of a picture deep-copies the planes (like the old `Vec` fields); `Plane::alias` shares them.
+//! * Strides are always `>= width` (non-negative) because the planes are owned storage.
 //! * `writer` / `progress_hook` are shared closures; `custom_ptr` is replaced by closure capture (use
 //!   [`WebPPicture::set_memory_writer`] for the memory writer). The `picture` argument of the C callbacks is
 //!   dropped. `stats` is an owned `Option` (C: pointer to a caller struct).
@@ -15,6 +22,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use super::plane::Plane;
 use crate::types::{EncodingError, ENCODER_ABI_VERSION};
 use crate::utils::misc::check_stride;
 
@@ -114,15 +122,15 @@ pub struct WebPPicture {
     pub colorspace: i32,
     pub width: i32,
     pub height: i32,
-    pub y: Vec<u8>,
-    pub u: Vec<u8>,
-    pub v: Vec<u8>,
+    pub y: Plane<u8>,
+    pub u: Plane<u8>,
+    pub v: Plane<u8>,
     pub y_stride: i32,
     pub uv_stride: i32,
     /// Alpha plane (empty = no alpha plane).
-    pub a: Vec<u8>,
+    pub a: Plane<u8>,
     pub a_stride: i32,
-    pub argb: Vec<u32>,
+    pub argb: Plane<u32>,
     /// Stride in pixel units.
     pub argb_stride: i32,
     /// `None` is the C `NULL` writer (WebPEncode fails with `NullParameter`); `WebPPictureInit` sets the
@@ -166,14 +174,14 @@ impl Default for WebPPicture {
             colorspace: 0,
             width: 0,
             height: 0,
-            y: Vec::new(),
-            u: Vec::new(),
-            v: Vec::new(),
+            y: Plane::new(),
+            u: Plane::new(),
+            v: Plane::new(),
             y_stride: 0,
             uv_stride: 0,
-            a: Vec::new(),
+            a: Plane::new(),
             a_stride: 0,
-            argb: Vec::new(),
+            argb: Plane::new(),
             argb_stride: 0,
             writer: Some(dummy_writer()),
             extra_info_type: 0,
@@ -331,16 +339,16 @@ pub fn webp_validate_allocated_picture(picture: &mut WebPPicture) -> bool {
 
 fn reset_buffer_argb(picture: &mut WebPPicture) {
     picture.owns_argb = false;
-    picture.argb = Vec::new();
+    picture.argb = Plane::new();
     picture.argb_stride = 0;
 }
 
 pub(crate) fn reset_buffer_yuva(picture: &mut WebPPicture) {
     picture.owns_yuva = false;
-    picture.y = Vec::new();
-    picture.u = Vec::new();
-    picture.v = Vec::new();
-    picture.a = Vec::new();
+    picture.y = Plane::new();
+    picture.u = Plane::new();
+    picture.v = Plane::new();
+    picture.a = Plane::new();
     picture.y_stride = 0;
     picture.uv_stride = 0;
     picture.a_stride = 0;
@@ -363,7 +371,7 @@ pub fn webp_picture_alloc_argb(picture: &mut WebPPicture) -> bool {
     let argb_size = width as u64 * height as u64;
     match crate::utils::misc::safe_malloc::<u32>(argb_size) {
         Some(v) => {
-            picture.argb = v;
+            picture.argb = Plane::from_vec(v);
             picture.owns_argb = true;
             picture.argb_stride = width;
             true
@@ -397,11 +405,11 @@ pub fn webp_picture_alloc_yuva(picture: &mut WebPPicture) -> bool {
     picture.y_stride = y_stride;
     picture.uv_stride = uv_stride;
     picture.a_stride = a_stride;
-    picture.y = vec![0u8; y_size as usize];
-    picture.u = vec![0u8; uv_size as usize];
-    picture.v = vec![0u8; uv_size as usize];
+    picture.y = Plane::from_vec(vec![0u8; y_size as usize]);
+    picture.u = Plane::from_vec(vec![0u8; uv_size as usize]);
+    picture.v = Plane::from_vec(vec![0u8; uv_size as usize]);
     if a_size > 0 {
-        picture.a = vec![0u8; a_size as usize];
+        picture.a = Plane::from_vec(vec![0u8; a_size as usize]);
     }
     true
 }

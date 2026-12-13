@@ -293,7 +293,7 @@ pub fn predictor_add0(
     // SAFETY: SSE2 support verified by `assert_hw`; the callee asserts all bounds itself.
     let i = unsafe { predictor_add0_main(inp, out, out_pos, upper_pos, num_pixels) };
     if i != num_pixels {
-        scalar::predictor_add0_c(&inp[i..], out, out_pos + i, 0, num_pixels - i);
+        scalar::predictor_add0(&inp[i..], out, out_pos + i, 0, num_pixels - i);
     }
 }
 
@@ -353,7 +353,7 @@ pub fn predictor_add1(
     // SAFETY: SSE2 support verified by `assert_hw`; the callee asserts all bounds itself.
     let i = unsafe { predictor_add1_main(inp, out, out_pos, upper_pos, num_pixels) };
     if i != num_pixels {
-        scalar::predictor_add1_c(&inp[i..], out, out_pos + i, upper_pos + i, num_pixels - i);
+        scalar::predictor_add1(&inp[i..], out, out_pos + i, upper_pos + i, num_pixels - i);
     }
 }
 
@@ -414,11 +414,11 @@ macro_rules! generate_predictor_1 {
     };
 }
 // Predictor2: Top.
-generate_predictor_1!(predictor_add2_main, predictor_add2, predictor_add2_c, 0);
+generate_predictor_1!(predictor_add2_main, predictor_add2, predictor_add2, 0);
 // Predictor3: Top-right.
-generate_predictor_1!(predictor_add3_main, predictor_add3, predictor_add3_c, 1);
+generate_predictor_1!(predictor_add3_main, predictor_add3, predictor_add3, 1);
 // Predictor4: Top-left.
-generate_predictor_1!(predictor_add4_main, predictor_add4, predictor_add4_c, -1);
+generate_predictor_1!(predictor_add4_main, predictor_add4, predictor_add4, -1);
 
 // Per-pixel batch predictor built on a one-pixel predictor.
 // C: src/dsp/lossless_common.h:196 (`GENERATE_PREDICTOR_ADD`)
@@ -513,7 +513,7 @@ macro_rules! generate_predictor_2 {
 generate_predictor_2!(
     predictor_add8_main,
     predictor_add8,
-    predictor_add8_c,
+    predictor_add8,
     -1,
     0,
     -1
@@ -522,7 +522,7 @@ generate_predictor_2!(
 generate_predictor_2!(
     predictor_add9_main,
     predictor_add9,
-    predictor_add9_c,
+    predictor_add9,
     0,
     1,
     1
@@ -601,7 +601,7 @@ pub fn predictor_add10(
     // SAFETY: SSE2 support verified by `assert_hw`; the callee asserts all bounds itself.
     let i = unsafe { predictor_add10_main(inp, out, out_pos, upper_pos, num_pixels) };
     if i != num_pixels {
-        scalar::predictor_add10_c(&inp[i..], out, out_pos + i, upper_pos + i, num_pixels - i);
+        scalar::predictor_add10(&inp[i..], out, out_pos + i, upper_pos + i, num_pixels - i);
     }
 }
 
@@ -694,7 +694,7 @@ pub fn predictor_add11(
     // SAFETY: SSE2 support verified by `assert_hw`; the callee asserts all bounds itself.
     let i = unsafe { predictor_add11_main(inp, out, out_pos, upper_pos, num_pixels) };
     if i != num_pixels {
-        scalar::predictor_add11_c(&inp[i..], out, out_pos + i, upper_pos + i, num_pixels - i);
+        scalar::predictor_add11(&inp[i..], out, out_pos + i, upper_pos + i, num_pixels - i);
     }
 }
 
@@ -781,7 +781,7 @@ pub fn predictor_add12(
     // SAFETY: SSE2 support verified by `assert_hw`; the callee asserts all bounds itself.
     let i = unsafe { predictor_add12_main(inp, out, out_pos, upper_pos, num_pixels) };
     if i != num_pixels {
-        scalar::predictor_add12_c(&inp[i..], out, out_pos + i, upper_pos + i, num_pixels - i);
+        scalar::predictor_add12(&inp[i..], out, out_pos + i, upper_pos + i, num_pixels - i);
     }
 }
 

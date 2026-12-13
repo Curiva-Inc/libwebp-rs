@@ -67,7 +67,11 @@ fn with_override<R>(v: u8, f: impl FnOnce() -> R) -> R {
 
 fn env_disabled() -> bool {
     static ENV: OnceLock<bool> = OnceLock::new();
-    *ENV.get_or_init(|| std::env::var("WEBP_RS_NO_SIMD").map(|v| !v.is_empty() && v != "0").unwrap_or(false))
+    *ENV.get_or_init(|| {
+        std::env::var("WEBP_RS_NO_SIMD")
+            .map(|v| !v.is_empty() && v != "0")
+            .unwrap_or(false)
+    })
 }
 
 /// True when SIMD may be used right now (no override/env disabling it).

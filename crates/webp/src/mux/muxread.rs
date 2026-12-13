@@ -2,63 +2,13 @@
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 //! Port of `src/mux/muxread.c`: building a mux from a RIFF file and the `Get` API.
 //!
-//! DEVIATION: `VP8GetInfo` / `VP8LGetInfo` / `VP8LCheckSignature` (src/dec) are owned by the decoder
-//! siblings; until they land the three tiny header probes are reproduced verbatim below as private helpers.
 //! NULL-pointer argument checks of the C API (`mux == NULL`, ...) are enforced by the Rust types.
 
 use super::muxinternal::*;
+use crate::dec::vp8::vp8_get_info;
+use crate::dec::vp8l::vp8l_get_info;
 use crate::types::*;
 use crate::utils::misc::{get_le16, get_le24};
-
-// ---------------------------------------------------------------------------------------------------------
-// Local copies of the dec header probes (see module docs).
-
-// C: src/dec/vp8_dec.c `VP8GetInfo` (+ `VP8CheckSignature`).
-fn vp8_get_info(data: &[u8], chunk_size: usize) -> Option<(i32, i32)> {
-    if data.len() < VP8_FRAME_HEADER_SIZE {
-        return None;
-    }
-    if !(data[3] == 0x9d && data[4] == 0x01 && data[5] == 0x2a) {
-        return None;
-    }
-    let bits = data[0] as u32 | ((data[1] as u32) << 8) | ((data[2] as u32) << 16);
-    let key_frame = bits & 1 == 0;
-    let w = (((data[7] as i32) << 8) | data[6] as i32) & 0x3fff;
-    let h = (((data[9] as i32) << 8) | data[8] as i32) & 0x3fff;
-    if !key_frame {
-        return None;
-    }
-    if ((bits >> 1) & 7) > 3 {
-        return None;
-    }
-    if (bits >> 4) & 1 == 0 {
-        return None;
-    }
-    if (bits >> 5) as usize >= chunk_size {
-        return None;
-    }
-    if w == 0 || h == 0 {
-        return None;
-    }
-    Some((w, h))
-}
-
-// C: src/dec/vp8l_dec.c `VP8LCheckSignature`.
-pub(crate) fn vp8l_check_signature(data: &[u8]) -> bool {
-    data.len() >= VP8L_FRAME_HEADER_SIZE && data[0] == VP8L_MAGIC_BYTE && (data[4] >> 5) == 0
-}
-
-// C: src/dec/vp8l_dec.c `VP8LGetInfo` (exactly the first 40 bits; the bit reader cannot hit EOS on 5 bytes).
-fn vp8l_get_info(data: &[u8]) -> Option<(i32, i32, bool)> {
-    if data.len() < VP8L_FRAME_HEADER_SIZE || !vp8l_check_signature(data) {
-        return None;
-    }
-    let bits = u64::from_le_bytes([data[0], data[1], data[2], data[3], data[4], 0, 0, 0]);
-    let w = ((bits >> 8) & 0x3fff) as i32 + 1;
-    let h = ((bits >> 22) & 0x3fff) as i32 + 1;
-    let a = (bits >> 36) & 1 != 0;
-    Some((w, h, a))
-}
 
 // ---------------------------------------------------------------------------------------------------------
 
@@ -117,7 +67,7 @@ pub fn mux_image_finalize(wpi: &mut WebPMuxImage) -> bool {
         Some(b) => {
             if is_lossless {
                 match vp8l_get_info(b) {
-                    Some((w, h, a)) => (true, w, h, a),
+                    Some((w, h, a)) => (true, w, h, a != 0),
                     None => (false, 0, 0, false),
                 }
             } else {

@@ -12,6 +12,7 @@ pub mod iterator;
 pub mod near_lossless;
 pub mod picture_csp;
 pub mod picture;
+pub mod plane;
 pub mod picture_psnr;
 pub mod picture_rescale;
 pub mod picture_tools;

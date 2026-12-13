@@ -11,7 +11,7 @@ use webp::enc::config::*;
 use webp::enc::picture::*;
 use webp::enc::picture_csp::{webp_picture_has_transparency, webp_picture_yuva_to_argb};
 use webp::enc::picture_psnr::webp_picture_distortion;
-use webp::enc::picture_rescale::{webp_picture_copy, webp_picture_rescale, webp_picture_view};
+use webp::enc::picture_rescale::{webp_picture_copy, webp_picture_crop, webp_picture_rescale};
 use webp::enc::picture_tools::webp_blend_alpha;
 use webp::enc::webp::{webp_encode, webp_get_encoder_version};
 use webp::sharpyuv::sharpyuv::sharp_yuv_get_version;
@@ -52,11 +52,11 @@ fn read_yuv(ctx: &mut Ctx, data: &[u8], pic: &mut WebPPicture) -> bool {
         return false;
     }
     let (w, h) = (pic.width, pic.height);
-    img_io_util_copy_plane(data, w, &mut pic.y, pic.y_stride, w, h);
+    img_io_util_copy_plane(data, w, &mut pic.y.write(), pic.y_stride, w, h);
     img_io_util_copy_plane(
         &data[y_plane_size..],
         uv_width as i32,
-        &mut pic.u,
+        &mut pic.u.write(),
         pic.uv_stride,
         uv_width as i32,
         uv_height as i32,
@@ -64,7 +64,7 @@ fn read_yuv(ctx: &mut Ctx, data: &[u8], pic: &mut WebPPicture) -> bool {
     img_io_util_copy_plane(
         &data[y_plane_size + uv_plane_size..],
         uv_width as i32,
-        &mut pic.v,
+        &mut pic.v.write(),
         pic.uv_stride,
         uv_width as i32,
         uv_height as i32,
@@ -361,7 +361,7 @@ fn dump_picture(picture: &WebPPicture, pgm_name: &str) -> bool {
         v.get(off..off + n).map(|s| s.to_vec())
     };
     for y in 0..picture.height as usize {
-        let Some(r) = get(&picture.y, y * picture.y_stride as usize, w) else {
+        let Some(r) = get(&picture.y.read(), y * picture.y_stride as usize, w) else {
             return false;
         };
         f.extend_from_slice(&r);
@@ -370,17 +370,17 @@ fn dump_picture(picture: &WebPPicture, pgm_name: &str) -> bool {
         }
     }
     for y in 0..uv_height {
-        let Some(u) = get(&picture.u, y * picture.uv_stride as usize, uv_width) else {
+        let Some(u) = get(&picture.u.read(), y * picture.uv_stride as usize, uv_width) else {
             return false;
         };
-        let Some(v) = get(&picture.v, y * picture.uv_stride as usize, uv_width) else {
+        let Some(v) = get(&picture.v.read(), y * picture.uv_stride as usize, uv_width) else {
             return false;
         };
         f.extend_from_slice(&u);
         f.extend_from_slice(&v);
     }
     for y in 0..alpha_height {
-        let Some(a) = get(&picture.a, y * picture.a_stride as usize, w) else {
+        let Some(a) = get(&picture.a.read(), y * picture.a_stride as usize, w) else {
             return false;
         };
         f.extend_from_slice(&a);
@@ -1075,12 +1075,10 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
     // Crop & resize.
     let _ = lap(&mut t_last);
     if crop {
-        match webp_picture_view(&picture, crop_x, crop_y, crop_w, crop_h) {
-            Some(v) => picture = v,
-            None => {
-                err!(ctx, "Error! Cannot crop picture\n");
-                fail!();
-            }
+        // C: WebPPictureCrop on the same picture (no extra storage).
+        if !webp_picture_crop(&mut picture, crop_x, crop_y, crop_w, crop_h) {
+            err!(ctx, "Error! Cannot crop picture\n");
+            fail!();
         }
     }
     apply_resize_mode(resize_mode, &picture, &mut resize_w, &mut resize_h);
@@ -1088,8 +1086,8 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
         let mut picture_no_alpha: Option<WebPPicture> = None;
         if config.exact != 0 {
             match webp_picture_copy(&picture) {
-                Ok(mut p) => {
-                    for px in p.argb.iter_mut() {
+                Ok(p) => {
+                    for px in p.argb.write().iter_mut() {
                         *px |= 0xff000000;
                     }
                     picture_no_alpha = Some(p);
@@ -1111,11 +1109,12 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
         }
         if let Some(p) = picture_no_alpha {
             let (w, h) = (p.width as usize, p.height as usize);
+            let (p_argb, mut pic_argb) = (p.argb.read(), picture.argb.write());
             for y in 0..h {
                 for x in 0..w {
                     let i = y * p.argb_stride as usize + x;
                     let j = y * picture.argb_stride as usize + x;
-                    picture.argb[j] = (picture.argb[j] & 0xff000000) | (p.argb[i] & 0x00ffffff);
+                    pic_argb[j] = (pic_argb[j] & 0xff000000) | (p_argb[i] & 0x00ffffff);
                 }
             }
         }

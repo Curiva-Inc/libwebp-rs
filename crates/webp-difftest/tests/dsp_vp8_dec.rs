@@ -89,8 +89,23 @@ fn dsp_vp8_dec_clip_tables_match_c() {
     eprintln!("dec_clip_tables: {n} table entries matched");
 }
 
+/// The C oracle is built scalar by default and with NEON under `--features simd`. Out-of-contract inputs (full-range
+/// int16 coefficients) make the C NEON transforms saturate where the scalar C wraps, so each Rust path is compared
+/// with the matching C build: scalar Rust vs scalar C by default, Rust NEON vs C NEON under `simd`.
+fn matching_build<R>(f: impl FnOnce() -> R) -> R {
+    if cfg!(feature = "simd") {
+        f()
+    } else {
+        webp::dsp::cpu::with_simd_disabled(f)
+    }
+}
+
 #[test]
 fn dsp_vp8_dec_transform_match_c() {
+    matching_build(dsp_vp8_dec_transform_match_c_impl);
+}
+
+fn dsp_vp8_dec_transform_match_c_impl() {
     init();
     let mut r = rng(11);
     let mut cases = 0;
@@ -226,10 +241,10 @@ fn dsp_vp8_dec_predictors_match_c() {
     let mut cases = 0;
     for style_round in 0..400u32 {
         let buf0 = vec_u8(&mut r, PRED_ROWS * BPS, style_round);
-        for mode in 0..NUM_BMODES {
+        for (mode, pred) in VP8_PRED_LUMA4.iter().enumerate().take(NUM_BMODES) {
             let (mut a, mut b) = (buf0.clone(), buf0.clone());
             unsafe { shim_vp8dec_pred_luma4(mode as c_int, a.as_mut_ptr().add(PRED_D)) };
-            VP8_PRED_LUMA4[mode](&mut b, PRED_D);
+            pred(&mut b, PRED_D);
             assert_eq!(a, b, "luma4 mode {mode} style {}", style_round % U8_STYLES);
             cases += 1;
         }

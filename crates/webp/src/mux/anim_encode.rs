@@ -4,12 +4,12 @@
 //! lossless/lossy candidate generation, keyframe selection, mux assembly).
 //!
 //! DEVIATIONS from C (all structural):
-//! * `WebPPictureView` returns a COPY in this port, so a view can not alias `curr_canvas_copy`. The C code creates
-//!   the sub-frame views once (in `GetSubRects`) and relies on the aliasing to see the in-place pixel edits
-//!   (`IncreaseTransparency`, `FlattenSimilarBlocks`, ...) made afterwards. Here only the rectangles are kept
-//!   and the view is created from the up-to-date `curr_canvas_copy` right where C reads/encodes it
-//!   (`WebPGetColorPalette` and `EncodeCandidate`). The `canvas_carryover` / `curr_canvas` views of `CacheFrame`
-//!   are replaced by explicit rectangle loops over the underlying pictures.
+//! * `WebPPictureView` ALIASES its source here (see `enc/plane.rs`), so the C structure is kept: the sub-frame
+//!   views live in `SubFrameParams`, are made once in `GetSubRects` and see the in-place pixel edits
+//!   (`IncreaseTransparency`, `FlattenSimilarBlocks`, ...) made afterwards on `curr_canvas_copy`; `CacheFrame`
+//!   copies through views of `curr_canvas` and `canvas_carryover`.
+//! * `FrameToFullCanvas` decodes into a temporary BGRA buffer and writes it through a view of the canvas (the
+//!   decoder's output buffer is a byte buffer, not a view-able ARGB plane).
 //! * `enc->curr_canvas` (a pointer to the caller's picture, only valid during `WebPAnimEncoderAdd`) is passed down
 //!   as an argument instead of being stored.
 //! * `WebPMemoryWriter` output is moved (not aliased) into the `WebPData` of the encoded frame.
@@ -225,10 +225,11 @@ const TRANSPARENT_COLOR: u32 = 0x0000_0000;
 /// C: `ClearRectangle`.
 fn clear_rectangle(picture: &mut WebPPicture, left: i32, top: i32, width: i32, height: i32) {
     let stride = picture.argb_stride as usize;
+    let mut argb = picture.argb.write();
     for j in top..top + height {
         let row = j as usize * stride;
         for i in left..left + width {
-            picture.argb[row + i as usize] = TRANSPARENT_COLOR;
+            argb[row + i as usize] = TRANSPARENT_COLOR;
         }
     }
 }
@@ -458,6 +459,7 @@ fn minimize_change_rectangle(
         max_allowed_diff_lossy
     };
     let (sstride, dstride) = (src.argb_stride as usize, dst.argb_stride as usize);
+    let (src_argb, dst_argb) = (src.argb.read(), dst.argb.read());
 
     debug_assert!(src.width == dst.width && src.height == dst.height);
     debug_assert!(rect.x_offset + rect.width <= dst.width);
@@ -474,10 +476,10 @@ fn minimize_change_rectangle(
             let so = rect.y_offset as usize * sstride + i as usize;
             let d_o = rect.y_offset as usize * dstride + i as usize;
             if compare_pixels(
-                &src.argb,
+                &src_argb,
                 so,
                 sstride,
-                &dst.argb,
+                &dst_argb,
                 d_o,
                 dstride,
                 rect.height,
@@ -501,10 +503,10 @@ fn minimize_change_rectangle(
             let so = rect.y_offset as usize * sstride + i as usize;
             let d_o = rect.y_offset as usize * dstride + i as usize;
             if compare_pixels(
-                &src.argb,
+                &src_argb,
                 so,
                 sstride,
-                &dst.argb,
+                &dst_argb,
                 d_o,
                 dstride,
                 rect.height,
@@ -527,10 +529,10 @@ fn minimize_change_rectangle(
             let so = j as usize * sstride + rect.x_offset as usize;
             let d_o = j as usize * dstride + rect.x_offset as usize;
             if compare_pixels(
-                &src.argb,
+                &src_argb,
                 so,
                 1,
-                &dst.argb,
+                &dst_argb,
                 d_o,
                 1,
                 rect.width,
@@ -554,10 +556,10 @@ fn minimize_change_rectangle(
             let so = j as usize * sstride + rect.x_offset as usize;
             let d_o = j as usize * dstride + rect.x_offset as usize;
             if compare_pixels(
-                &src.argb,
+                &src_argb,
                 so,
                 1,
-                &dst.argb,
+                &dst_argb,
                 d_o,
                 1,
                 rect.width,
@@ -593,14 +595,15 @@ fn snap_to_even_offsets(rect: &mut FrameRectangle) {
     rect.y_offset &= !1;
 }
 
-/// C: `SubFrameParams`. The `sub_frame_ll` / `sub_frame_lossy` views are re-created on demand (see the module
-/// DEVIATIONS); only their rectangles are kept.
-#[derive(Clone, Copy, Debug, Default)]
+/// C: `SubFrameParams`. `sub_frame_ll` / `sub_frame_lossy` are views of `curr_canvas_copy` for the rectangles.
+#[derive(Clone, Debug, Default)]
 struct SubFrameParams {
     should_try: bool,
     empty_rect_allowed: bool,
     rect_ll: FrameRectangle,
+    sub_frame_ll: WebPPicture,
     rect_lossy: FrameRectangle,
+    sub_frame_lossy: WebPPicture,
 }
 
 impl SubFrameParams {
@@ -612,17 +615,6 @@ impl SubFrameParams {
             ..Default::default()
         }
     }
-}
-
-/// True when `WebPPictureView(canvas, rect, ...)` would succeed.
-fn view_is_valid(canvas: &WebPPicture, rect: &FrameRectangle) -> bool {
-    validate_allocated_picture_error(canvas).is_none()
-        && rect.x_offset >= 0
-        && rect.y_offset >= 0
-        && rect.width > 0
-        && rect.height > 0
-        && rect.width <= canvas.width - rect.x_offset
-        && rect.height <= canvas.height - rect.y_offset
 }
 
 /// C: `GetSubRect`. Picks the optimal rectangle for the current frame given `is_lossless` and the other
@@ -637,6 +629,7 @@ fn get_sub_rect(
     is_lossless: bool,
     quality: f32,
     rect: &mut FrameRectangle,
+    sub_frame: &mut WebPPicture,
 ) -> bool {
     if !is_key_frame || is_first_frame {
         // Optimize frame rectangle. This behaves as expected for the first frame, as 'prev_canvas' is
@@ -658,7 +651,19 @@ fn get_sub_rect(
     }
 
     snap_to_even_offsets(rect);
-    view_is_valid(curr_canvas, rect)
+    match webp_picture_view(
+        curr_canvas,
+        rect.x_offset,
+        rect.y_offset,
+        rect.width,
+        rect.height,
+    ) {
+        Some(v) => {
+            *sub_frame = v;
+            true
+        }
+        None => false,
+    }
 }
 
 /// C: `GetSubRects`. Picks optimal frame rectangle for both lossless and lossy compression.
@@ -687,6 +692,7 @@ fn get_sub_rects(
         true,
         quality,
         &mut rect_ll,
+        &mut params.sub_frame_ll,
     );
     params.rect_ll = rect_ll;
     if !ok {
@@ -704,6 +710,7 @@ fn get_sub_rects(
         false,
         quality,
         &mut rect_lossy,
+        &mut params.sub_frame_lossy,
     );
     params.rect_lossy = rect_lossy;
     ok
@@ -794,10 +801,11 @@ fn is_lossless_blending_possible(
     rect: &FrameRectangle,
 ) -> bool {
     debug_assert!(src.width == dst.width && src.height == dst.height);
+    let (src_argb, dst_argb) = (src.argb.read(), dst.argb.read());
     for j in rect.y_offset..rect.y_offset + rect.height {
         for i in rect.x_offset..rect.x_offset + rect.width {
-            let src_pixel = src.argb[j as usize * src.argb_stride as usize + i as usize];
-            let dst_pixel = dst.argb[j as usize * dst.argb_stride as usize + i as usize];
+            let src_pixel = src_argb[j as usize * src.argb_stride as usize + i as usize];
+            let dst_pixel = dst_argb[j as usize * dst.argb_stride as usize + i as usize];
             let dst_alpha = dst_pixel >> 24;
             if dst_alpha != 0xff && src_pixel != dst_pixel {
                 // Blending can't attain the desired 'dst_pixel' value for this pixel.
@@ -817,10 +825,11 @@ fn is_lossy_blending_possible(
 ) -> bool {
     let max_allowed_diff_lossy = quality_to_max_diff(quality);
     debug_assert!(src.width == dst.width && src.height == dst.height);
+    let (src_argb, dst_argb) = (src.argb.read(), dst.argb.read());
     for j in rect.y_offset..rect.y_offset + rect.height {
         for i in rect.x_offset..rect.x_offset + rect.width {
-            let src_pixel = src.argb[j as usize * src.argb_stride as usize + i as usize];
-            let dst_pixel = dst.argb[j as usize * dst.argb_stride as usize + i as usize];
+            let src_pixel = src_argb[j as usize * src.argb_stride as usize + i as usize];
+            let dst_pixel = dst_argb[j as usize * dst.argb_stride as usize + i as usize];
             let dst_alpha = dst_pixel >> 24;
             if dst_alpha != 0xff
                 && !pixels_are_similar(src_pixel, dst_pixel, max_allowed_diff_lossy)
@@ -843,13 +852,14 @@ fn increase_transparency(
     let mut modified = false;
     let mut carryover_row = 0usize; // carryover_mask spans over the rect part of the canvas.
     debug_assert!(src.width == dst.width && src.height == dst.height);
+    let (src_argb, mut dst_argb) = (src.argb.read(), dst.argb.write());
     for j in rect.y_offset..rect.y_offset + rect.height {
         let psrc = j as usize * src.argb_stride as usize;
         let pdst = j as usize * dst.argb_stride as usize;
         for i in rect.x_offset..rect.x_offset + rect.width {
-            let (s, d) = (src.argb[psrc + i as usize], dst.argb[pdst + i as usize]);
+            let (s, d) = (src_argb[psrc + i as usize], dst_argb[pdst + i as usize]);
             if s == d && d != TRANSPARENT_COLOR {
-                dst.argb[pdst + i as usize] = TRANSPARENT_COLOR;
+                dst_argb[pdst + i as usize] = TRANSPARENT_COLOR;
                 carryover_mask[carryover_row + (i - rect.x_offset) as usize] = 1;
                 modified = true;
             }
@@ -877,6 +887,7 @@ fn flatten_similar_blocks(
     let x_end = (rect.x_offset + rect.width) & !(block_size - 1);
     let (sstride, dstride) = (src.argb_stride as usize, dst.argb_stride as usize);
     debug_assert!(src.width == dst.width && src.height == dst.height);
+    let (src_argb, mut dst_argb) = (src.argb.read(), dst.argb.write());
 
     // Iterate over each block and count similar pixels.
     let mut j = y_start;
@@ -889,12 +900,12 @@ fn flatten_similar_blocks(
             let pdst = j as usize * dstride + i as usize;
             for y in 0..block_size as usize {
                 for x in 0..block_size as usize {
-                    let src_pixel = src.argb[psrc + x + y * sstride];
+                    let src_pixel = src_argb[psrc + x + y * sstride];
                     let alpha = src_pixel >> 24;
                     if alpha == 0xff
                         && pixels_are_similar(
                             src_pixel,
-                            dst.argb[pdst + x + y * dstride],
+                            dst_argb[pdst + x + y * dstride],
                             max_allowed_diff_lossy,
                         )
                     {
@@ -915,7 +926,7 @@ fn flatten_similar_blocks(
                     + (i - rect.x_offset) as usize;
                 for y in 0..block_size as usize {
                     for x in 0..block_size as usize {
-                        dst.argb[pdst + x + y * dstride] = color;
+                        dst_argb[pdst + x + y * dstride] = color;
                         carryover_mask[mask_block + y * rect.width as usize + x] = 1;
                     }
                 }
@@ -937,12 +948,13 @@ fn clear_semi_transparent_pixels(
 ) -> bool {
     let mut modified = false;
     let mut carryover_row = 0usize;
+    let mut dst_argb = dst.argb.write();
     for j in rect.y_offset..rect.y_offset + rect.height {
         let pdst = j as usize * dst.argb_stride as usize;
         for i in rect.x_offset..rect.x_offset + rect.width {
-            let alpha = dst.argb[pdst + i as usize] >> 24;
+            let alpha = dst_argb[pdst + i as usize] >> 24;
             if alpha != 0x00 && alpha != 0xff {
-                dst.argb[pdst + i as usize] &= 0x00ff_ffffu32;
+                dst_argb[pdst + i as usize] &= 0x00ff_ffffu32;
                 carryover_mask[carryover_row + (i - rect.x_offset) as usize] = 1;
                 modified = true;
             }
@@ -972,9 +984,9 @@ struct Candidate {
     carries_over: bool,
 }
 
-/// C: `EncodeCandidate`. `sub_frame` is the view of the (current) `curr_canvas_copy` for `rect`.
+/// C: `EncodeCandidate`. `sub_frame` is the view of `curr_canvas_copy` for `rect` (made by `GetSubRects`).
 fn encode_candidate(
-    canvas: &WebPPicture,
+    sub_frame: &mut WebPPicture,
     rect: &FrameRectangle,
     encoder_config: &WebPConfig,
     use_blending: bool,
@@ -996,22 +1008,12 @@ fn encode_candidate(
     };
     candidate.info.duration = 0; // Set in next call to WebPAnimEncoderAdd().
 
-    let Some(mut sub_frame) = webp_picture_view(
-        canvas,
-        rect.x_offset,
-        rect.y_offset,
-        rect.width,
-        rect.height,
-    ) else {
-        return EncodingError::InvalidConfiguration;
-    };
-
     if config.lossless == 0 && use_blending {
         // Disable filtering to avoid blockiness in reconstructed frames at the time of decoding.
         config.autofilter = 0;
         config.filter_strength = 0;
     }
-    match encode_frame(&config, &mut sub_frame) {
+    match encode_frame(&config, sub_frame) {
         Some(mem) => {
             candidate.mem = mem;
             EncodingError::Ok
@@ -1036,9 +1038,9 @@ impl WebPAnimEncoder {
         if self.curr_canvas_copy_modified {
             let c = &mut self.curr_canvas_copy;
             let ok = webp_copy_pixels(
-                &curr.argb,
+                &curr.argb.read(),
                 curr.argb_stride,
-                &mut c.argb,
+                &mut c.argb.write(),
                 c.argb_stride,
                 c.width,
                 c.height,
@@ -1133,7 +1135,7 @@ impl WebPAnimEncoder {
         canvas_carryover: &WebPPicture,
         is_lossless: bool,
         is_key_frame: bool,
-        params: &SubFrameParams,
+        params: &mut SubFrameParams,
         config_ll: &WebPConfig,
         config_lossy: &WebPConfig,
         best_candidate: &mut Option<usize>,
@@ -1170,16 +1172,14 @@ impl WebPAnimEncoder {
             evaluate_ll = true;
             evaluate_lossy = true;
         } else {
-            // Use a heuristic for trying lossless and/or lossy compression. `sub_frame_ll` is the view of
-            // `curr_canvas_copy` for `rect_ll` (pristine copy of the current frame here).
-            let r = &params.rect_ll;
-            let c = &self.curr_canvas_copy;
-            let off = r.y_offset as usize * c.argb_stride as usize + r.x_offset as usize;
+            // Use a heuristic for trying lossless and/or lossy compression.
+            let sub = &params.sub_frame_ll;
+            let sub_argb = sub.argb.read();
             let img = PaletteImage {
-                argb: &c.argb[off..],
-                argb_stride: c.argb_stride,
-                width: r.width,
-                height: r.height,
+                argb: &sub_argb,
+                argb_stride: sub.argb_stride,
+                width: sub.width,
+                height: sub.height,
             };
             let num_colors = webp_get_color_palette(&img, None);
             evaluate_ll = num_colors < MAX_COLORS_LOSSLESS;
@@ -1201,7 +1201,7 @@ impl WebPAnimEncoder {
                 );
             }
             let error_code = encode_candidate(
-                &self.curr_canvas_copy,
+                &mut params.sub_frame_ll,
                 &params.rect_ll,
                 config_ll,
                 use_blending_ll,
@@ -1244,7 +1244,7 @@ impl WebPAnimEncoder {
                 }
             }
             let error_code = encode_candidate(
-                &self.curr_canvas_copy,
+                &mut params.sub_frame_lossy,
                 &params.rect_lossy,
                 config_lossy,
                 use_blending_lossy,
@@ -1468,7 +1468,7 @@ impl WebPAnimEncoder {
                     &canvas_carryover,
                     is_lossless,
                     is_key_frame,
-                    &dispose_none_params,
+                    &mut dispose_none_params,
                     &config_ll,
                     &config_lossy,
                     &mut best_candidate,
@@ -1493,7 +1493,7 @@ impl WebPAnimEncoder {
                     disposed,
                     is_lossless,
                     is_key_frame,
-                    &dispose_bg_params,
+                    &mut dispose_bg_params,
                     &config_ll,
                     &config_lossy,
                     &mut best_candidate,
@@ -1653,9 +1653,9 @@ impl WebPAnimEncoder {
                     // A keyframe does not carry any pixels over from previous frames.
                     let c = &mut self.canvas_carryover;
                     let ok2 = webp_copy_pixels(
-                        &curr.argb,
+                        &curr.argb.read(),
                         curr.argb_stride,
-                        &mut c.argb,
+                        &mut c.argb.write(),
                         c.argb_stride,
                         c.width,
                         c.height,
@@ -1679,48 +1679,57 @@ impl WebPAnimEncoder {
                     );
 
                     // The pixels outside the current frame rectangle are not carried over. Focus on the
-                    // current frame rectangle (views of 'curr' and 'canvas_carryover' in C).
-                    if !view_is_valid(curr, &curr_rect)
-                        || !view_is_valid(&self.canvas_carryover, &curr_rect)
-                    {
+                    // current frame rectangle.
+                    let (Some(curr_canvas_in_curr_rect), Some(canvas_carryover_in_curr_rect)) = (
+                        webp_picture_view(
+                            curr,
+                            curr_rect.x_offset,
+                            curr_rect.y_offset,
+                            curr_rect.width,
+                            curr_rect.height,
+                        ),
+                        webp_picture_view(
+                            &self.canvas_carryover,
+                            curr_rect.x_offset,
+                            curr_rect.y_offset,
+                            curr_rect.width,
+                            curr_rect.height,
+                        ),
+                    ) else {
                         error_code = EncodingError::InvalidConfiguration;
                         break 'end;
-                    }
-                    let carry_stride = self.canvas_carryover.argb_stride as usize;
-                    let curr_stride = curr.argb_stride as usize;
-                    let (rx, ry) = (curr_rect.x_offset as usize, curr_rect.y_offset as usize);
-                    let (rw, rh) = (curr_rect.width as usize, curr_rect.height as usize);
+                    };
 
                     if self.best_candidate_carries_over {
                         // Carry over the pixels that were set to fully transparent in the current frame
                         // (they are left untouched in canvas_carryover). Copy the other pixels (the
                         // explicitly encoded ones) from the original input canvas to next frame's
-                        // canvas_carryover (C: CopyMaskedPixels).
-                        for y in 0..rh {
-                            for x in 0..rw {
-                                if self.best_candidate_carryover_mask[y * rw + x] == 0 {
-                                    self.canvas_carryover.argb[(ry + y) * carry_stride + rx + x] =
-                                        curr.argb[(ry + y) * curr_stride + rx + x];
-                                }
-                            }
-                        }
+                        // canvas_carryover.
+                        copy_masked_pixels(
+                            &curr_canvas_in_curr_rect,
+                            &self.best_candidate_carryover_mask,
+                            &canvas_carryover_in_curr_rect,
+                        );
                     } else {
                         // No pixel is carried over from previous frames, either because the current subframe
                         // is not blended, or because no pixel was set to TRANSPARENT_COLOR.
-                        for y in 0..rh {
-                            let s = (ry + y) * curr_stride + rx;
-                            let d = (ry + y) * carry_stride + rx;
-                            self.canvas_carryover.argb[d..d + rw]
-                                .copy_from_slice(&curr.argb[s..s + rw]);
-                        }
+                        let ok2 = webp_copy_pixels(
+                            &curr_canvas_in_curr_rect.argb.read(),
+                            curr_canvas_in_curr_rect.argb_stride,
+                            &mut canvas_carryover_in_curr_rect.argb.write(),
+                            canvas_carryover_in_curr_rect.argb_stride,
+                            canvas_carryover_in_curr_rect.width,
+                            canvas_carryover_in_curr_rect.height,
+                        );
+                        debug_assert!(ok2);
                     }
                 }
 
                 // Save the current frame environment as the previous frame environment for the next call.
                 let ok2 = webp_copy_pixels(
-                    &curr.argb,
+                    &curr.argb.read(),
                     curr.argb_stride,
-                    &mut self.prev_canvas.argb,
+                    &mut self.prev_canvas.argb.write(),
                     self.prev_canvas.argb_stride,
                     self.prev_canvas.width,
                     self.prev_canvas.height,
@@ -1958,9 +1967,15 @@ impl WebPAnimEncoder {
             width: config.input.width,
             height: config.input.height,
         };
-        if !view_is_valid(canvas, &rect) {
+        let Some(sub_image) = webp_picture_view(
+            canvas,
+            rect.x_offset,
+            rect.y_offset,
+            rect.width,
+            rect.height,
+        ) else {
             return false;
-        }
+        };
         // C decodes (BGRA) straight into the canvas sub-image; here into a temporary buffer that is copied back.
         let (w, h) = (rect.width as usize, rect.height as usize);
         let stride = w * 4;
@@ -1976,13 +1991,13 @@ impl WebPAnimEncoder {
             return false;
         }
         let buf = &config.output.rgba.rgba;
-        let cstride = canvas.argb_stride as usize;
+        let cstride = sub_image.argb_stride as usize;
+        let mut canvas_argb = sub_image.argb.write();
         for y in 0..h {
             for x in 0..w {
                 let o = y * stride + x * 4;
                 let px = u32::from_le_bytes([buf[o], buf[o + 1], buf[o + 2], buf[o + 3]]);
-                canvas.argb[(rect.y_offset as usize + y) * cstride + rect.x_offset as usize + x] =
-                    px;
+                canvas_argb[y * cstride + x] = px;
             }
         }
         true
@@ -2157,17 +2172,34 @@ fn key_frame_penalty(encoded_frame: &EncodedFrame) -> i64 {
         - encoded_frame.sub_frame.bitstream.size() as i64
 }
 
+/// C: `CopyMaskedPixels`: copies the pixels of `src` whose `mask` entry is 0 to `dst` (same size; `dst` is
+/// typically a view of the canvas, so the pixels land in it).
+fn copy_masked_pixels(src: &WebPPicture, mask: &[u8], dst: &WebPPicture) {
+    let (width, height) = (src.width as usize, src.height as usize);
+    let (sstride, dstride) = (src.argb_stride as usize, dst.argb_stride as usize);
+    debug_assert!(src.width == dst.width && src.height == dst.height);
+    let (src_argb, mut dst_argb) = (src.argb.read(), dst.argb.write());
+    for y in 0..height {
+        for x in 0..width {
+            if mask[y * width + x] == 0 {
+                dst_argb[y * dstride + x] = src_argb[y * sstride + x];
+            }
+        }
+    }
+}
+
 /// C: `CopyIdenticalPixels`: copies the pixels that are identical in `a` and `b` to `dst`.
 fn copy_identical_pixels(a: &WebPPicture, b: &WebPPicture, dst: &mut WebPPicture) {
     debug_assert!(a.width == b.width && a.height == b.height);
     debug_assert!(a.width == dst.width && a.height == dst.height);
+    let (a_argb, b_argb, mut dst_argb) = (a.argb.read(), b.argb.read(), dst.argb.write());
     for y in 0..a.height as usize {
         let ra = y * a.argb_stride as usize;
         let rb = y * b.argb_stride as usize;
         let rd = y * dst.argb_stride as usize;
         for x in 0..a.width as usize {
-            if a.argb[ra + x] == b.argb[rb + x] {
-                dst.argb[rd + x] = a.argb[ra + x];
+            if a_argb[ra + x] == b_argb[rb + x] {
+                dst_argb[rd + x] = a_argb[ra + x];
             }
         }
     }

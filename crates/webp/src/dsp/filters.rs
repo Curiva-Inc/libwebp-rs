@@ -14,8 +14,8 @@ pub const WEBP_FILTER_GRADIENT: i32 = 3;
 /// End marker.
 pub const WEBP_FILTER_LAST: i32 = WEBP_FILTER_GRADIENT + 1;
 /// Meta-types.
-pub const WEBP_FILTER_BEST: i32 = WEBP_FILTER_LAST;
-pub const WEBP_FILTER_FAST: i32 = WEBP_FILTER_LAST + 1;
+pub const WEBP_FILTER_BEST: i32 = WEBP_FILTER_LAST + 1;
+pub const WEBP_FILTER_FAST: i32 = WEBP_FILTER_LAST + 2;
 
 /// `WebPFilterFunc`: filters the `stride * height` image `data` (only `width` bytes of each line are used)
 /// into `filtered_data`.
@@ -105,22 +105,6 @@ fn do_gradient_filter(in_: &[u8], width: usize, height: usize, stride: usize, ou
 }
 
 // C: src/dsp/filters.c:130 (HorizontalFilter_C)
-pub fn horizontal_filter(
-    data: &[u8],
-    width: usize,
-    height: usize,
-    stride: usize,
-    filtered_data: &mut [u8],
-) {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        if super::cpu::have_sse2() {
-            return super::filters_sse2::horizontal_filter(data, width, height, stride, filtered_data);
-        }
-    }
-    horizontal_filter_c(data, width, height, stride, filtered_data);
-}
-
 pub fn horizontal_filter_c(
     data: &[u8],
     width: usize,
@@ -131,23 +115,28 @@ pub fn horizontal_filter_c(
     do_horizontal_filter(data, width, height, stride, filtered_data);
 }
 
-// C: src/dsp/filters.c:136 (VerticalFilter_C)
-pub fn vertical_filter(
+#[inline]
+pub fn horizontal_filter(
     data: &[u8],
     width: usize,
     height: usize,
     stride: usize,
     filtered_data: &mut [u8],
 ) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::filters_neon::horizontal_filter(data, width, height, stride, filtered_data);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
-            return super::filters_sse2::vertical_filter(data, width, height, stride, filtered_data);
+            return super::filters_sse2::horizontal_filter(data, width, height, stride, filtered_data);
         }
     }
-    vertical_filter_c(data, width, height, stride, filtered_data);
+    horizontal_filter_c(data, width, height, stride, filtered_data)
 }
 
+// C: src/dsp/filters.c:136 (VerticalFilter_C)
 pub fn vertical_filter_c(
     data: &[u8],
     width: usize,
@@ -158,23 +147,28 @@ pub fn vertical_filter_c(
     do_vertical_filter(data, width, height, stride, filtered_data);
 }
 
-// C: src/dsp/filters.c:142 (GradientFilter_C)
-pub fn gradient_filter(
+#[inline]
+pub fn vertical_filter(
     data: &[u8],
     width: usize,
     height: usize,
     stride: usize,
     filtered_data: &mut [u8],
 ) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::filters_neon::vertical_filter(data, width, height, stride, filtered_data);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
-            return super::filters_sse2::gradient_filter(data, width, height, stride, filtered_data);
+            return super::filters_sse2::vertical_filter(data, width, height, stride, filtered_data);
         }
     }
-    gradient_filter_c(data, width, height, stride, filtered_data);
+    vertical_filter_c(data, width, height, stride, filtered_data)
 }
 
+// C: src/dsp/filters.c:142 (GradientFilter_C)
 pub fn gradient_filter_c(
     data: &[u8],
     width: usize,
@@ -185,6 +179,27 @@ pub fn gradient_filter_c(
     do_gradient_filter(data, width, height, stride, filtered_data);
 }
 
+#[inline]
+pub fn gradient_filter(
+    data: &[u8],
+    width: usize,
+    height: usize,
+    stride: usize,
+    filtered_data: &mut [u8],
+) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::filters_neon::gradient_filter(data, width, height, stride, filtered_data);
+    }
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::filters_sse2::gradient_filter(data, width, height, stride, filtered_data);
+        }
+    }
+    gradient_filter_c(data, width, height, stride, filtered_data)
+}
+
 // ---- Unfilters ----
 
 // C: src/dsp/filters.c:152 (NoneUnfilter_C)
@@ -193,7 +208,20 @@ pub fn none_unfilter(_prev: Option<&[u8]>, input: &[u8], out: &mut [u8], width: 
 }
 
 // C: src/dsp/filters.c:158 (HorizontalUnfilter_C)
+pub fn horizontal_unfilter_c(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], width: usize) {
+    let mut pred: u8 = prev.map_or(0, |p| p[0]);
+    for i in 0..width {
+        out[i] = pred.wrapping_add(input[i]);
+        pred = out[i];
+    }
+}
+
+#[inline]
 pub fn horizontal_unfilter(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], width: usize) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::filters_neon::horizontal_unfilter(prev, input, out, width);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
@@ -203,16 +231,24 @@ pub fn horizontal_unfilter(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], wi
     horizontal_unfilter_c(prev, input, out, width)
 }
 
-pub fn horizontal_unfilter_c(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], width: usize) {
-    let mut pred: u8 = prev.map_or(0, |p| p[0]);
-    for i in 0..width {
-        out[i] = pred.wrapping_add(input[i]);
-        pred = out[i];
+// C: src/dsp/filters.c:170 (VerticalUnfilter_C)
+pub fn vertical_unfilter_c(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], width: usize) {
+    match prev {
+        None => horizontal_unfilter(None, input, out, width),
+        Some(prev) => {
+            for i in 0..width {
+                out[i] = prev[i].wrapping_add(input[i]);
+            }
+        }
     }
 }
 
-// C: src/dsp/filters.c:170 (VerticalUnfilter_C)
+#[inline]
 pub fn vertical_unfilter(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], width: usize) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::filters_neon::vertical_unfilter(prev, input, out, width);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
@@ -222,18 +258,6 @@ pub fn vertical_unfilter(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], widt
     vertical_unfilter_c(prev, input, out, width)
 }
 
-pub fn vertical_unfilter_c(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], width: usize) {
-    match prev {
-        None => horizontal_unfilter_c(None, input, out, width),
-        Some(prev) => {
-            for i in 0..width {
-                out[i] = prev[i].wrapping_add(input[i]);
-            }
-        }
-    }
-}
-
-// C: src/dsp/filters.c:182 (GradientUnfilter_C)
 pub fn gradient_unfilter(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], width: usize) {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
@@ -244,9 +268,10 @@ pub fn gradient_unfilter(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], widt
     gradient_unfilter_c(prev, input, out, width)
 }
 
+// C: src/dsp/filters.c:182 (GradientUnfilter_C)
 pub fn gradient_unfilter_c(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], width: usize) {
     match prev {
-        None => horizontal_unfilter_c(None, input, out, width),
+        None => horizontal_unfilter(None, input, out, width),
         Some(prev) => {
             let mut top = prev[0];
             let mut top_left = top;
@@ -265,7 +290,20 @@ pub fn gradient_unfilter_c(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], wi
 
 pub fn none_unfilter_in_place(_prev: Option<&[u8]>, _buf: &mut [u8], _width: usize) {}
 
+pub fn horizontal_unfilter_in_place_c(prev: Option<&[u8]>, buf: &mut [u8], width: usize) {
+    let mut pred: u8 = prev.map_or(0, |p| p[0]);
+    for b in buf.iter_mut().take(width) {
+        *b = pred.wrapping_add(*b);
+        pred = *b;
+    }
+}
+
+#[inline]
 pub fn horizontal_unfilter_in_place(prev: Option<&[u8]>, buf: &mut [u8], width: usize) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::filters_neon::horizontal_unfilter_in_place(prev, buf, width);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
@@ -275,15 +313,23 @@ pub fn horizontal_unfilter_in_place(prev: Option<&[u8]>, buf: &mut [u8], width: 
     horizontal_unfilter_in_place_c(prev, buf, width)
 }
 
-pub fn horizontal_unfilter_in_place_c(prev: Option<&[u8]>, buf: &mut [u8], width: usize) {
-    let mut pred: u8 = prev.map_or(0, |p| p[0]);
-    for b in buf.iter_mut().take(width) {
-        *b = pred.wrapping_add(*b);
-        pred = *b;
+pub fn vertical_unfilter_in_place_c(prev: Option<&[u8]>, buf: &mut [u8], width: usize) {
+    match prev {
+        None => horizontal_unfilter_in_place(None, buf, width),
+        Some(prev) => {
+            for i in 0..width {
+                buf[i] = prev[i].wrapping_add(buf[i]);
+            }
+        }
     }
 }
 
+#[inline]
 pub fn vertical_unfilter_in_place(prev: Option<&[u8]>, buf: &mut [u8], width: usize) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::filters_neon::vertical_unfilter_in_place(prev, buf, width);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
@@ -291,17 +337,6 @@ pub fn vertical_unfilter_in_place(prev: Option<&[u8]>, buf: &mut [u8], width: us
         }
     }
     vertical_unfilter_in_place_c(prev, buf, width)
-}
-
-pub fn vertical_unfilter_in_place_c(prev: Option<&[u8]>, buf: &mut [u8], width: usize) {
-    match prev {
-        None => horizontal_unfilter_in_place_c(None, buf, width),
-        Some(prev) => {
-            for i in 0..width {
-                buf[i] = prev[i].wrapping_add(buf[i]);
-            }
-        }
-    }
 }
 
 pub fn gradient_unfilter_in_place(prev: Option<&[u8]>, buf: &mut [u8], width: usize) {
@@ -316,7 +351,7 @@ pub fn gradient_unfilter_in_place(prev: Option<&[u8]>, buf: &mut [u8], width: us
 
 pub fn gradient_unfilter_in_place_c(prev: Option<&[u8]>, buf: &mut [u8], width: usize) {
     match prev {
-        None => horizontal_unfilter_in_place_c(None, buf, width),
+        None => horizontal_unfilter_in_place(None, buf, width),
         Some(prev) => {
             let mut top = prev[0];
             let mut top_left = top;

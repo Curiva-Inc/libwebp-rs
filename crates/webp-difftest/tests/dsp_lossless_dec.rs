@@ -123,6 +123,7 @@ fn dsp_lossless_dec_predictors() {
     init();
     let mut r = Rng(0xdead_beef_0001);
     let mut n = 0u64;
+    #[allow(clippy::needless_range_loop)]
     for mode in 0..16usize {
         for it in 0..200_000u32 {
             let k = it % KINDS;
@@ -172,7 +173,16 @@ fn dsp_lossless_dec_predictor_add() {
                             cbuf.as_mut_ptr().add(out_pos),
                         );
                     }
-                    rs::vp8l_predictor_add(mode, &inp, &mut rbuf, out_pos, upper_pos, w);
+                    // table 0 is the C run-time dispatch (NEON only when the oracle is built with `simd`); table 1 is
+                    // always the scalar C. This layout overlaps `upper[w]` with `out[0]` (num_pixels == width), which
+                    // the decoder never does; there the C NEON (reads the row above before writing) and the C scalar
+                    // (sequential) legitimately differ, so each Rust path is compared to its matching C table.
+                    let run = |rbuf: &mut Vec<u32>| rs::vp8l_predictor_add(mode, &inp, rbuf, out_pos, upper_pos, w);
+                    if table == 0 && cfg!(feature = "simd") {
+                        run(&mut rbuf);
+                    } else {
+                        webp::dsp::cpu::with_simd_disabled(|| run(&mut rbuf));
+                    }
                     assert_eq!(rbuf, cbuf, "add mode {mode} w {w} gap {gap}");
                     n += 1;
                 }
@@ -217,7 +227,7 @@ fn dsp_lossless_dec_add_green_and_color_inverse() {
     }
     // Exhaustive over the multiplier byte pairs on a fixed pixel set.
     let src: Vec<u32> = (0..256u32)
-        .map(|g| 0x7f00_0000 | (g << 8) | (g * 37 & 0xff) | ((255 - g) << 16))
+        .map(|g| 0x7f00_0000 | (g << 8) | ((g * 37) & 0xff) | ((255 - g) << 16))
         .collect();
     for g2r in 0..=255u8 {
         for g2b in (0..=255u8).step_by(5) {
@@ -338,7 +348,7 @@ fn dsp_lossless_dec_convert() {
     // Exhaustive alpha x colour byte coverage for the premultiplied paths.
     for a in 0..=255u32 {
         let src: Vec<u32> = (0..256u32)
-            .map(|v| (a << 24) | (v << 16) | ((255 - v) << 8) | (v * 7 & 0xff))
+            .map(|v| (a << 24) | (v << 16) | ((255 - v) << 8) | ((v * 7) & 0xff))
             .collect();
         for (mode, cmode, bpp) in modes {
             let mut c = vec![0xaau8; 256 * bpp];

@@ -314,19 +314,6 @@ pub fn webp_sampler(mode: CspMode) -> Option<SamplerRowFunc> {
 // ---- yuv.c: ARGB -> YUV converters ----
 
 // C: src/dsp/yuv.c:402 (ConvertARGBToY_C; `WebPConvertARGBToY`)
-pub fn convert_argb_to_y(argb: &[u32], y: &mut [u8], width: usize) {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        if super::cpu::have_sse4_1() {
-            return super::yuv_sse41::convert_argb_to_y(argb, y, width);
-        }
-        if super::cpu::have_sse2() {
-            return super::yuv_sse2::convert_argb_to_y(argb, y, width);
-        }
-    }
-    convert_argb_to_y_c(argb, y, width)
-}
-
 pub fn convert_argb_to_y_c(argb: &[u32], y: &mut [u8], width: usize) {
     for i in 0..width {
         let p = argb[i];
@@ -339,21 +326,26 @@ pub fn convert_argb_to_y_c(argb: &[u32], y: &mut [u8], width: usize) {
     }
 }
 
-// C: src/dsp/yuv.c:412 (WebPConvertARGBToUV_C; `WebPConvertARGBToUV`). `do_store` is true for even lines
-// and false for odd ones; `src_width` is the original width, not the U/V one.
-pub fn webp_convert_argb_to_uv(argb: &[u32], u: &mut [u8], v: &mut [u8], src_width: usize, do_store: bool) {
+#[inline]
+pub fn convert_argb_to_y(argb: &[u32], y: &mut [u8], width: usize) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::yuv_neon::convert_argb_to_y(argb, y, width);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse4_1() {
-            return super::yuv_sse41::webp_convert_argb_to_uv(argb, u, v, src_width, do_store);
+            return super::yuv_sse41::convert_argb_to_y(argb, y, width);
         }
         if super::cpu::have_sse2() {
-            return super::yuv_sse2::webp_convert_argb_to_uv(argb, u, v, src_width, do_store);
+            return super::yuv_sse2::convert_argb_to_y(argb, y, width);
         }
     }
-    webp_convert_argb_to_uv_c(argb, u, v, src_width, do_store)
+    convert_argb_to_y_c(argb, y, width)
 }
 
+// C: src/dsp/yuv.c:412 (WebPConvertARGBToUV_C; `WebPConvertARGBToUV`). `do_store` is true for even lines
+// and false for odd ones; `src_width` is the original width, not the U/V one.
 pub fn webp_convert_argb_to_uv_c(
     argb: &[u32],
     u: &mut [u8],
@@ -402,22 +394,33 @@ pub fn webp_convert_argb_to_uv_c(
     }
 }
 
-// ---- yuv.c: RGB/BGR -> Y, accumulated RGBA32 -> UV ----
-
-// C: src/dsp/yuv.c:456 (ConvertRGBToY_C; `WebPConvertRGBToY`). `step` is 3 (RGB) or 4 (RGBA).
-pub fn convert_rgb_to_y(rgb: &[u8], y: &mut [u8], width: usize, step: usize) {
+#[inline]
+pub fn webp_convert_argb_to_uv(
+    argb: &[u32],
+    u: &mut [u8],
+    v: &mut [u8],
+    src_width: usize,
+    do_store: bool,
+) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::yuv_neon::webp_convert_argb_to_uv(argb, u, v, src_width, do_store);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse4_1() {
-            return super::yuv_sse41::convert_rgb_to_y(rgb, y, width, step);
+            return super::yuv_sse41::webp_convert_argb_to_uv(argb, u, v, src_width, do_store);
         }
         if super::cpu::have_sse2() {
-            return super::yuv_sse2::convert_rgb_to_y(rgb, y, width, step);
+            return super::yuv_sse2::webp_convert_argb_to_uv(argb, u, v, src_width, do_store);
         }
     }
-    convert_rgb_to_y_c(rgb, y, width, step)
+    webp_convert_argb_to_uv_c(argb, u, v, src_width, do_store)
 }
 
+// ---- yuv.c: RGB/BGR -> Y, accumulated RGBA32 -> UV ----
+
+// C: src/dsp/yuv.c:456 (ConvertRGBToY_C; `WebPConvertRGBToY`). `step` is 3 (RGB) or 4 (RGBA).
 pub fn convert_rgb_to_y_c(rgb: &[u8], y: &mut [u8], width: usize, step: usize) {
     for (i, yv) in y.iter_mut().enumerate().take(width) {
         let p = i * step;
@@ -430,20 +433,25 @@ pub fn convert_rgb_to_y_c(rgb: &[u8], y: &mut [u8], width: usize, step: usize) {
     }
 }
 
-// C: src/dsp/yuv.c:464 (ConvertBGRToY_C; `WebPConvertBGRToY`). `step` is 3 (BGR) or 4 (BGRA).
-pub fn convert_bgr_to_y(bgr: &[u8], y: &mut [u8], width: usize, step: usize) {
+#[inline]
+pub fn convert_rgb_to_y(rgb: &[u8], y: &mut [u8], width: usize, step: usize) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::yuv_neon::convert_rgb_to_y(rgb, y, width, step);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse4_1() {
-            return super::yuv_sse41::convert_bgr_to_y(bgr, y, width, step);
+            return super::yuv_sse41::convert_rgb_to_y(rgb, y, width, step);
         }
         if super::cpu::have_sse2() {
-            return super::yuv_sse2::convert_bgr_to_y(bgr, y, width, step);
+            return super::yuv_sse2::convert_rgb_to_y(rgb, y, width, step);
         }
     }
-    convert_bgr_to_y_c(bgr, y, width, step)
+    convert_rgb_to_y_c(rgb, y, width, step)
 }
 
+// C: src/dsp/yuv.c:464 (ConvertBGRToY_C; `WebPConvertBGRToY`). `step` is 3 (BGR) or 4 (BGRA).
 pub fn convert_bgr_to_y_c(bgr: &[u8], y: &mut [u8], width: usize, step: usize) {
     for (i, yv) in y.iter_mut().enumerate().take(width) {
         let p = i * step;
@@ -456,8 +464,40 @@ pub fn convert_bgr_to_y_c(bgr: &[u8], y: &mut [u8], width: usize, step: usize) {
     }
 }
 
+#[inline]
+pub fn convert_bgr_to_y(bgr: &[u8], y: &mut [u8], width: usize, step: usize) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::yuv_neon::convert_bgr_to_y(bgr, y, width, step);
+    }
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse4_1() {
+            return super::yuv_sse41::convert_bgr_to_y(bgr, y, width, step);
+        }
+        if super::cpu::have_sse2() {
+            return super::yuv_sse2::convert_bgr_to_y(bgr, y, width, step);
+        }
+    }
+    convert_bgr_to_y_c(bgr, y, width, step)
+}
+
 // C: src/dsp/yuv.c:472 (WebPConvertRGBA32ToUV_C; `WebPConvertRGBA32ToUV`). `rgb` holds 4 u16 per pixel.
+pub fn webp_convert_rgba32_to_uv_c(rgb: &[u16], u: &mut [u8], v: &mut [u8], width: usize) {
+    for i in 0..width {
+        let p = 4 * i;
+        let (r, g, b) = (rgb[p] as i32, rgb[p + 1] as i32, rgb[p + 2] as i32);
+        u[i] = vp8_rgb_to_u(r, g, b, YUV_HALF << 2) as u8;
+        v[i] = vp8_rgb_to_v(r, g, b, YUV_HALF << 2) as u8;
+    }
+}
+
+#[inline]
 pub fn webp_convert_rgba32_to_uv(rgb: &[u16], u: &mut [u8], v: &mut [u8], width: usize) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::yuv_neon::webp_convert_rgba32_to_uv(rgb, u, v, width);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse4_1() {
@@ -468,15 +508,6 @@ pub fn webp_convert_rgba32_to_uv(rgb: &[u16], u: &mut [u8], v: &mut [u8], width:
         }
     }
     webp_convert_rgba32_to_uv_c(rgb, u, v, width)
-}
-
-pub fn webp_convert_rgba32_to_uv_c(rgb: &[u16], u: &mut [u8], v: &mut [u8], width: usize) {
-    for i in 0..width {
-        let p = 4 * i;
-        let (r, g, b) = (rgb[p] as i32, rgb[p + 1] as i32, rgb[p + 2] as i32);
-        u[i] = vp8_rgb_to_u(r, g, b, YUV_HALF << 2) as u8;
-        v[i] = vp8_rgb_to_v(r, g, b, YUV_HALF << 2) as u8;
-    }
 }
 
 // ---- yuv.c: gamma correction (USE_GAMMA_COMPRESSION) ----

@@ -3,9 +3,12 @@
 #![cfg_attr(not(feature = "oracle"), forbid(unsafe_code))]
 #![cfg_attr(feature = "oracle", deny(unsafe_code))]
 
+pub mod anim_util;
 pub mod example_util;
 pub mod image_dec;
 pub mod image_enc;
+pub mod gifdec;
+pub mod giflib;
 pub mod imageio_util;
 pub mod jpegdec;
 pub mod metadata;

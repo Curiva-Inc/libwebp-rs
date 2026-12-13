@@ -251,8 +251,10 @@ fn random_params(rng: &mut Rng) -> Vec<i32> {
     params(&dedup)
 }
 
+type Case = (String, Vec<i32>, Kind, Alpha, usize, usize, u64);
+
 /// Runs `cases` on all cores; returns the failures.
-fn run_all(cases: Vec<(String, Vec<i32>, Kind, Alpha, usize, usize, u64)>) -> Vec<String> {
+fn run_all(cases: Vec<Case>) -> Vec<String> {
     let n = cases.len();
     let nt = std::thread::available_parallelism()
         .map_or(4, |n| n.get())
@@ -311,7 +313,7 @@ fn enc_vp8frame_encode_smoke() {
     .unwrap();
 }
 
-fn grid(alpha_images: bool) -> Vec<(String, Vec<i32>, Kind, Alpha, usize, usize, u64)> {
+fn grid(alpha_images: bool) -> Vec<Case> {
     let settings = lossy_grid();
     let mut cases = Vec::new();
     let mut n = 0usize;
@@ -323,7 +325,7 @@ fn grid(alpha_images: bool) -> Vec<(String, Vec<i32>, Kind, Alpha, usize, usize,
                 }
                 n += 1;
                 // alpha grid: a rotating subset of the (kind, alpha) pairs per setting keeps it tractable
-                if alpha_images && (ki * 4 + ai + si + n) % 3 != 0 {
+                if alpha_images && !(ki * 4 + ai + si + n).is_multiple_of(3) {
                     continue;
                 }
                 let (w, h) = SIZES[(n * 7 + si) % SIZES.len()];
@@ -362,7 +364,7 @@ fn random_cases(
     alpha_images: bool,
     count: usize,
     seed: u64,
-) -> Vec<(String, Vec<i32>, Kind, Alpha, usize, usize, u64)> {
+) -> Vec<Case> {
     let mut rng = Rng(seed);
     let mut cases = Vec::new();
     for i in 0..count {

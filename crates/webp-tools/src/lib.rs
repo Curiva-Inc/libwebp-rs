@@ -6,9 +6,12 @@
 //! the real file system.
 #![forbid(unsafe_code)]
 
+pub mod anim_diff;
+pub mod anim_dump;
 pub mod cwebp;
 pub mod dwebp;
 pub mod get_disto;
+pub mod gif2webp;
 pub mod img2webp;
 pub mod util;
 pub mod webp_quality;
@@ -78,6 +81,9 @@ macro_rules! err {
 pub fn run(name: &str, args: &[String], stdin: &[u8]) -> Output {
     let mut ctx = Ctx::new(stdin);
     let code = match name {
+        "anim_diff" => anim_diff::main(&mut ctx, args),
+        "anim_dump" => anim_dump::main(&mut ctx, args),
+        "gif2webp" => gif2webp::main(&mut ctx, args),
         "cwebp" => cwebp::main(&mut ctx, args),
         "dwebp" => dwebp::main(&mut ctx, args),
         "webpinfo" => webpinfo::main(&mut ctx, args),
@@ -106,10 +112,14 @@ pub fn bin_main(name: &str) -> ! {
         ..Default::default()
     };
     // stdin is only consumed when the command line names "-" (or a tool is argument-less and reads a file list).
-    if args.iter().any(|a| a == "-") {
+    // anim_dump/anim_diff read "-" through `webp_imageio` (which reads the process stdin itself).
+    if args.iter().any(|a| a == "-") && !matches!(name, "anim_dump" | "anim_diff") {
         let _ = std::io::stdin().read_to_end(&mut ctx.stdin);
     }
     let code = match name {
+        "anim_diff" => anim_diff::main(&mut ctx, &args),
+        "anim_dump" => anim_dump::main(&mut ctx, &args),
+        "gif2webp" => gif2webp::main(&mut ctx, &args),
         "cwebp" => cwebp::main(&mut ctx, &args),
         "dwebp" => dwebp::main(&mut ctx, &args),
         "webpinfo" => webpinfo::main(&mut ctx, &args),

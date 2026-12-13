@@ -298,8 +298,23 @@ fn dec_vp8_decode_cropping() {
     println!("{cases} differential cases matched");
 }
 
+/// Mutated/truncated streams carry out-of-contract coefficients, where the C NEON build differs from the scalar C
+/// (see simd_neon_dec.rs). Compare each Rust path with the matching C build: scalar Rust vs scalar C by default,
+/// Rust NEON vs C NEON under `simd`.
+fn matching_build<R>(f: impl FnOnce() -> R) -> R {
+    if cfg!(feature = "simd") {
+        f()
+    } else {
+        webp::dsp::cpu::with_simd_disabled(f)
+    }
+}
+
 #[test]
 fn dec_vp8_decode_abort_truncated_mutated() {
+    matching_build(dec_vp8_decode_abort_truncated_mutated_impl);
+}
+
+fn dec_vp8_decode_abort_truncated_mutated_impl() {
     let mut cases = 0;
     let mut rng = Rng(33);
     for (name, v, _) in lossy_corpus() {

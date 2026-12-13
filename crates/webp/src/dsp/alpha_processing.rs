@@ -50,7 +50,6 @@ fn mult_argb_pixel(argb: u32, inverse: bool) -> u32 {
     }
 }
 
-// Dispatcher mirroring the `WebPInitAlphaProcessing` function-pointer slot: `webp_mult_argb_row_c`, overridden by the SSE2 version.
 pub fn webp_mult_argb_row(ptr: &mut [u32], width: usize, inverse: bool) {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
@@ -68,7 +67,6 @@ pub fn webp_mult_argb_row_c(ptr: &mut [u32], width: usize, inverse: bool) {
     }
 }
 
-// Dispatcher mirroring the `WebPInitAlphaProcessing` function-pointer slot: `webp_mult_row_c`, overridden by the SSE2 version.
 pub fn webp_mult_row(ptr: &mut [u8], alpha: &[u8], width: usize, inverse: bool) {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
@@ -146,17 +144,6 @@ fn premultiply(x: u8, m: u32) -> u8 {
     ((x as u32).wrapping_mul(m) >> 23) as u8
 }
 
-// Dispatcher mirroring the `WebPInitAlphaProcessing` function-pointer slot: `webp_apply_alpha_multiply_c`, overridden by the SSE2 version.
-pub fn webp_apply_alpha_multiply(rgba: &mut [u8], alpha_first: bool, w: usize, h: usize, stride: usize) {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        if super::cpu::have_sse2() {
-            return super::alpha_processing_sse2::webp_apply_alpha_multiply(rgba, alpha_first, w, h, stride);
-        }
-    }
-    webp_apply_alpha_multiply_c(rgba, alpha_first, w, h, stride)
-}
-
 // C: src/dsp/alpha_processing.c:205 (ApplyAlphaMultiply_C; `WebPApplyAlphaMultiply`)
 pub fn webp_apply_alpha_multiply_c(
     rgba: &mut [u8],
@@ -184,6 +171,27 @@ pub fn webp_apply_alpha_multiply_c(
         }
         base += stride;
     }
+}
+
+#[inline]
+pub fn webp_apply_alpha_multiply(
+    rgba: &mut [u8],
+    alpha_first: bool,
+    w: usize,
+    h: usize,
+    stride: usize,
+) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::alpha_processing_neon::webp_apply_alpha_multiply(rgba, alpha_first, w, h, stride);
+    }
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::alpha_processing_sse2::webp_apply_alpha_multiply(rgba, alpha_first, w, h, stride);
+        }
+    }
+    webp_apply_alpha_multiply_c(rgba, alpha_first, w, h, stride)
 }
 
 // rgbA4444
@@ -241,17 +249,6 @@ pub fn webp_apply_alpha_multiply4444(rgba4444: &mut [u8], w: usize, h: usize, st
 
 // ---- Alpha plane extraction / dispatch ----
 
-// Dispatcher mirroring the `WebPInitAlphaProcessing` function-pointer slot: `webp_dispatch_alpha_c`, overridden by the SSE2 version.
-pub fn webp_dispatch_alpha(alpha: &[u8], alpha_stride: usize, width: usize, height: usize, dst: &mut [u8], dst_stride: usize) -> bool {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        if super::cpu::have_sse2() {
-            return super::alpha_processing_sse2::webp_dispatch_alpha(alpha, alpha_stride, width, height, dst, dst_stride);
-        }
-    }
-    webp_dispatch_alpha_c(alpha, alpha_stride, width, height, dst, dst_stride)
-}
-
 // C: src/dsp/alpha_processing.c:282 (DispatchAlpha_C; `WebPDispatchAlpha`). Writes `alpha` into every 4th
 // byte of `dst`. Returns true if some alpha value is not 0xff (NB: the opposite sense of
 // `webp_extract_alpha`).
@@ -277,15 +274,26 @@ pub fn webp_dispatch_alpha_c(
     alpha_mask != 0xff
 }
 
-// Dispatcher mirroring the `WebPInitAlphaProcessing` function-pointer slot: `webp_dispatch_alpha_to_green_c`, overridden by the SSE2 version.
-pub fn webp_dispatch_alpha_to_green(alpha: &[u8], alpha_stride: usize, width: usize, height: usize, dst: &mut [u32], dst_stride: usize) {
+#[inline]
+pub fn webp_dispatch_alpha(
+    alpha: &[u8],
+    alpha_stride: usize,
+    width: usize,
+    height: usize,
+    dst: &mut [u8],
+    dst_stride: usize,
+) -> bool {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::alpha_processing_neon::webp_dispatch_alpha(alpha, alpha_stride, width, height, dst, dst_stride);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
-            return super::alpha_processing_sse2::webp_dispatch_alpha_to_green(alpha, alpha_stride, width, height, dst, dst_stride);
+            return super::alpha_processing_sse2::webp_dispatch_alpha(alpha, alpha_stride, width, height, dst, dst_stride);
         }
     }
-    webp_dispatch_alpha_to_green_c(alpha, alpha_stride, width, height, dst, dst_stride)
+    webp_dispatch_alpha_c(alpha, alpha_stride, width, height, dst, dst_stride)
 }
 
 // C: src/dsp/alpha_processing.c:300 (DispatchAlphaToGreen_C; `WebPDispatchAlphaToGreen`).
@@ -308,18 +316,26 @@ pub fn webp_dispatch_alpha_to_green_c(
     }
 }
 
-// Dispatcher mirroring the `WebPInitAlphaProcessing` function-pointer slot: `webp_extract_alpha_c`, overridden by the SSE2 (then SSE4.1) version.
-pub fn webp_extract_alpha(argb: &[u8], argb_stride: usize, width: usize, height: usize, alpha: &mut [u8], alpha_stride: usize) -> bool {
+#[inline]
+pub fn webp_dispatch_alpha_to_green(
+    alpha: &[u8],
+    alpha_stride: usize,
+    width: usize,
+    height: usize,
+    dst: &mut [u32],
+    dst_stride: usize,
+) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::alpha_processing_neon::webp_dispatch_alpha_to_green(alpha, alpha_stride, width, height, dst, dst_stride);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
-            if super::cpu::have_sse4_1() {
-                return super::alpha_processing_sse41::webp_extract_alpha(argb, argb_stride, width, height, alpha, alpha_stride);
-            }
-            return super::alpha_processing_sse2::webp_extract_alpha(argb, argb_stride, width, height, alpha, alpha_stride);
+            return super::alpha_processing_sse2::webp_dispatch_alpha_to_green(alpha, alpha_stride, width, height, dst, dst_stride);
         }
     }
-    webp_extract_alpha_c(argb, argb_stride, width, height, alpha, alpha_stride)
+    webp_dispatch_alpha_to_green_c(alpha, alpha_stride, width, height, dst, dst_stride)
 }
 
 // C: src/dsp/alpha_processing.c:313 (ExtractAlpha_C; `WebPExtractAlpha`). Reads every 4th byte of `argb`.
@@ -346,15 +362,29 @@ pub fn webp_extract_alpha_c(
     alpha_mask == 0xff
 }
 
-// Dispatcher mirroring the `WebPInitAlphaProcessing` function-pointer slot: `webp_extract_green_c`, overridden by the SSE2 version.
-pub fn webp_extract_green(argb: &[u32], alpha: &mut [u8], size: usize) {
+#[inline]
+pub fn webp_extract_alpha(
+    argb: &[u8],
+    argb_stride: usize,
+    width: usize,
+    height: usize,
+    alpha: &mut [u8],
+    alpha_stride: usize,
+) -> bool {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::alpha_processing_neon::webp_extract_alpha(argb, argb_stride, width, height, alpha, alpha_stride);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
-            return super::alpha_processing_sse2::webp_extract_green(argb, alpha, size);
+            if super::cpu::have_sse4_1() {
+                return super::alpha_processing_sse41::webp_extract_alpha(argb, argb_stride, width, height, alpha, alpha_stride);
+            }
+            return super::alpha_processing_sse2::webp_extract_alpha(argb, argb_stride, width, height, alpha, alpha_stride);
         }
     }
-    webp_extract_green_c(argb, alpha, size)
+    webp_extract_alpha_c(argb, argb_stride, width, height, alpha, alpha_stride)
 }
 
 // C: src/dsp/alpha_processing.c:330 (ExtractGreen_C; `WebPExtractGreen`)
@@ -364,9 +394,23 @@ pub fn webp_extract_green_c(argb: &[u32], alpha: &mut [u8], size: usize) {
     }
 }
 
+#[inline]
+pub fn webp_extract_green(argb: &[u32], alpha: &mut [u8], size: usize) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::alpha_processing_neon::webp_extract_green(argb, alpha, size);
+    }
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::alpha_processing_sse2::webp_extract_green(argb, alpha, size);
+        }
+    }
+    webp_extract_green_c(argb, alpha, size)
+}
+
 // ---- Detection / replacement ----
 
-// Dispatcher mirroring the `WebPInitAlphaProcessing` function-pointer slot: `webp_has_alpha8b_c`, overridden by the SSE2 version.
 pub fn webp_has_alpha8b(src: &[u8], length: usize) -> bool {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
@@ -382,7 +426,6 @@ pub fn webp_has_alpha8b_c(src: &[u8], length: usize) -> bool {
     src[..length].iter().any(|&v| v != 0xff)
 }
 
-// Dispatcher mirroring the `WebPInitAlphaProcessing` function-pointer slot: `webp_has_alpha32b_c`, overridden by the SSE2 version.
 pub fn webp_has_alpha32b(src: &[u8], length: usize) -> bool {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
@@ -398,7 +441,6 @@ pub fn webp_has_alpha32b_c(src: &[u8], length: usize) -> bool {
     (0..length).any(|i| src[4 * i] != 0xff)
 }
 
-// Dispatcher mirroring the `WebPInitAlphaProcessing` function-pointer slot: `webp_alpha_replace_c`, overridden by the SSE2 version.
 pub fn webp_alpha_replace(src: &mut [u32], length: usize, color: u32) {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {

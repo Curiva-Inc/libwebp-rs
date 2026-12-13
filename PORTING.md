@@ -26,6 +26,11 @@ except to add a `pub fn` re-export line in `mod.rs` (ask the lead otherwise).
    plain call at the top of the public scalar function that routes to the SIMD module when `dsp::cpu` says the
    host supports it (`VP8GetCPUInfo` equivalent: `dsp::cpu::have_neon()` etc.). `WEBP_RS_NO_SIMD=1` (or
    `dsp::cpu::set_cpu_override(Some(false))`, or the thread-local `with_simd_disabled`) forces scalar.
+   Where the C NEON build differs from the scalar C on out-of-contract inputs (full-range int16 transform coefficients,
+   loop-filter thresholds above 255, asymmetric `TDisto` weights, ...), the port's NEON path follows the C NEON, and
+   a difftest that feeds such inputs compares each Rust path with the matching C build (scalar Rust vs scalar C by
+   default, Rust NEON vs C NEON under feature `simd`); see `simd_neon_dec.rs` / `simd_neon_enc.rs` for the measured
+   divergences.
 2. Names: C `VP8LSubtractGreen_C` -> `vp8l_subtract_green`. Keep the C function order within a file so diffs against
    the C stay readable. Keep a `// C: src/dec/vp8l_dec.c:123` comment on each ported function.
 3. Integer semantics are the whole game: use explicit `wrapping_*`/`as` casts exactly where C relies on wrap or
@@ -36,8 +41,10 @@ except to add a `pub fn` re-export line in `mod.rs` (ask the lead otherwise).
    `#![allow(unsafe_code)]`. Every `unsafe` block carries a `// SAFETY:` comment naming the bounds invariant
    (public SIMD entry points `assert!` slice lengths before taking raw pointers). List new `unsafe` in your report.
 5. Memory-limit/allocation-failure paths: preserve the observable behaviour (a status/error code), not the allocator.
-   Threads (`thread_utils.c`, `use_threads`, `thread_level`) are not ported: single-threaded output is identical by
-   libwebp's contract; the options are accepted and ignored.
+   Threads are ported (`utils/thread.rs` = `thread_utils.c` on `std::thread`, no unsafe, no crates): `use_threads`
+   (lossy decode, `mt_method` 2) and `thread_level` (alpha job, analysis side job, lossless side thread). Threaded
+   output must equal single-threaded output byte-for-byte; `crates/webp-difftest/tests/threads_*.rs` check it against
+   the C built with pthreads (oracle feature `threads`, on by default).
 6. No third-party crates in `webp` (zero dependencies). Tests may use dev-dependencies via `webp-difftest` only.
 7. Upstream's `assert()`s become `debug_assert!`. Behaviour on malformed input must match C (error code), never panic:
    index every buffer in a way that returns the same status instead of aborting.

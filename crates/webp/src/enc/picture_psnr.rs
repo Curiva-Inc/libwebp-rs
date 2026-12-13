@@ -234,7 +234,7 @@ pub fn webp_picture_distortion(
         }
         out
     };
-    let (b0, b1) = (to_bytes(&p0.argb), to_bytes(&p1.argb));
+    let (b0, b1) = (to_bytes(&p0.argb.read()), to_bytes(&p1.argb.read()));
     let blue_offset = if cfg!(target_endian = "big") { 3 } else { 0 };
     let mut results = [0f32; 5];
     let mut total_size = 0.0f64;

@@ -26,7 +26,8 @@ use super::iterator::{
     vp8_iterator_next, vp8_iterator_nz_to_bytes, vp8_iterator_progress, vp8_iterator_save_boundary,
 };
 use super::quant::{vp8_decimate, vp8_set_segment_params};
-use super::syntax::{vp8_enc_free_bit_writers, webp_report_progress};
+use super::syntax::vp8_enc_free_bit_writers;
+use super::webp::webp_report_progress;
 use super::token::{
     flatten_coeffs, vp8_emit_tokens, vp8_estimate_token_size, vp8_record_coeff_tokens,
 };

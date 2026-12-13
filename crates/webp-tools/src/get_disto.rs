@@ -194,15 +194,16 @@ fn ssim_scale_channel(
 
 // C: get_disto.c:ConvertToGray
 fn convert_to_gray(pic: &mut WebPPicture) {
+    let mut pargb = pic.argb.write();
     for y in 0..pic.height as usize {
         for x in 0..pic.width as usize {
             let i = y * pic.argb_stride as usize + x;
-            let argb = pic.argb[i];
+            let argb = pargb[i];
             let r = ((argb >> 16) & 0xff) as f64;
             let g = ((argb >> 8) & 0xff) as f64;
             let b = (argb & 0xff) as f64;
             let yy = (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.5) as u32;
-            pic.argb[i] = (argb & 0xff00_0000) | yy.wrapping_mul(0x010101);
+            pargb[i] = (argb & 0xff00_0000) | yy.wrapping_mul(0x010101);
         }
     }
 }
@@ -316,9 +317,25 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
                 let (w, h, stride) = (pic1.width, pic1.height, pic1.argb_stride);
                 for n in 0..3u32 {
                     let range = if type_ == 1 {
-                        ssim_scale_channel(&mut pic1.argb, &pic2.argb, n, stride, w, h, scale)
+                        ssim_scale_channel(
+                            &mut pic1.argb.write(),
+                            &pic2.argb.read(),
+                            n,
+                            stride,
+                            w,
+                            h,
+                            scale,
+                        )
                     } else {
-                        diff_scale_channel(&mut pic1.argb, &pic2.argb, n, stride, w, h, scale)
+                        diff_scale_channel(
+                            &mut pic1.argb.write(),
+                            &pic2.argb.read(),
+                            n,
+                            stride,
+                            w,
+                            h,
+                            scale,
+                        )
                     };
                     if range < 0 {
                         err!(ctx, "\nError computing diff map\n");
@@ -333,7 +350,12 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
                 err!(ctx, "Can only compute the difference map in ARGB format.\n");
                 break 'end;
             }
-            let bytes: Vec<u8> = pic1.argb.iter().flat_map(|v| v.to_le_bytes()).collect();
+            let bytes: Vec<u8> = pic1
+                .argb
+                .read()
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect();
             let Some(data) =
                 webp_encode_lossless_bgra(&bytes, pic1.width, pic1.height, pic1.argb_stride * 4)
             else {

@@ -717,4 +717,6 @@ pub fn vp8_clear(dec: &mut VP8Decoder) {
     dec.cache_v = Vec::new();
     dec.br = empty_bit_reader();
     dec.ready = false;
+    // WebPGetWorkerInterface()->End(&dec->worker): dropping the state ends the worker thread.
+    dec.mt = None;
 }

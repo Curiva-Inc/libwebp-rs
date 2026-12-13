@@ -38,9 +38,49 @@ fn load_uv(u: u8, v: u8) -> u32 {
 
 // C: src/dsp/upsampling.c:38 (UPSAMPLE_FUNC). All uint32_t arithmetic wraps like C.
 macro_rules! upsample_func {
-    ($name:ident, $func:ident, $xstep:expr) => {
+    ($name:ident, $cname:ident, $neon:ident, $func:ident, $xstep:expr $(, $sse41:ident)?) => {
+        // Dispatching entry point (C: the `WebPUpsamplers[mode]` slot after `WebPInitUpsamplers`).
         #[allow(clippy::too_many_arguments)]
         pub fn $name(
+            top_y: &[u8],
+            bottom_y: Option<&[u8]>,
+            top_u: &[u8],
+            top_v: &[u8],
+            cur_u: &[u8],
+            cur_v: &[u8],
+            top_dst: &mut [u8],
+            bottom_dst: Option<&mut [u8]>,
+            len: usize,
+        ) {
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            {
+                // C `WebPInitUpsamplers`: SSE2 for every slot, SSE4.1 overrides the RGB/BGR slots.
+                $(
+                    #[allow(clippy::let_underscore_untyped)]
+                    let _ = stringify!($sse41);
+                    if crate::dsp::cpu::have_sse4_1() {
+                        return crate::dsp::upsampling_sse41::$name(
+                            top_y, bottom_y, top_u, top_v, cur_u, cur_v, top_dst, bottom_dst, len,
+                        );
+                    }
+                )?
+                if crate::dsp::cpu::have_sse2() {
+                    return crate::dsp::upsampling_sse2::$name(
+                        top_y, bottom_y, top_u, top_v, cur_u, cur_v, top_dst, bottom_dst, len,
+                    );
+                }
+            }
+            #[cfg(target_arch = "aarch64")]
+            if crate::dsp::cpu::have_neon() {
+                return crate::dsp::upsampling_neon::$neon(
+                    top_y, bottom_y, top_u, top_v, cur_u, cur_v, top_dst, bottom_dst, len,
+                );
+            }
+            $cname(top_y, bottom_y, top_u, top_v, cur_u, cur_v, top_dst, bottom_dst, len)
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        pub fn $cname(
             top_y: &[u8],
             bottom_y: Option<&[u8]>,
             top_u: &[u8],
@@ -154,57 +194,57 @@ macro_rules! upsample_func {
 }
 
 // All variants implemented.
-upsample_func!(upsample_rgba_line_pair_c, vp8_yuv_to_rgba, 4);
-upsample_func!(upsample_bgra_line_pair_c, vp8_yuv_to_bgra, 4);
-upsample_func!(upsample_argb_line_pair_c, vp8_yuv_to_argb, 4);
-upsample_func!(upsample_rgb_line_pair_c, vp8_yuv_to_rgb, 3);
-upsample_func!(upsample_bgr_line_pair_c, vp8_yuv_to_bgr, 3);
-upsample_func!(upsample_rgba4444_line_pair_c, vp8_yuv_to_rgba4444, 2);
-upsample_func!(upsample_rgb565_line_pair_c, vp8_yuv_to_rgb565, 2);
-
-// Dispatchers mirroring `WebPInitUpsamplers` (C versions, then SSE2, then SSE4.1 overriding, each guarded by its
-// own `VP8GetCPUInfo` check): the `_c` function is installed unless a SIMD module provides the slot.
-macro_rules! upsample_dispatch {
-    ($name:ident, $c:ident, $sse2:ident $(, $sse41:ident)?) => {
-        #[allow(clippy::too_many_arguments)]
-        pub fn $name(
-            top_y: &[u8],
-            bottom_y: Option<&[u8]>,
-            top_u: &[u8],
-            top_v: &[u8],
-            cur_u: &[u8],
-            cur_v: &[u8],
-            top_dst: &mut [u8],
-            bottom_dst: Option<&mut [u8]>,
-            len: usize,
-        ) {
-            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-            {
-                $(
-                    if super::cpu::have_sse4_1() {
-                        return super::upsampling_sse41::$sse41(
-                            top_y, bottom_y, top_u, top_v, cur_u, cur_v, top_dst, bottom_dst, len,
-                        );
-                    }
-                )?
-                if super::cpu::have_sse2() {
-                    return super::upsampling_sse2::$sse2(
-                        top_y, bottom_y, top_u, top_v, cur_u, cur_v, top_dst, bottom_dst, len,
-                    );
-                }
-            }
-            $c(top_y, bottom_y, top_u, top_v, cur_u, cur_v, top_dst, bottom_dst, len)
-        }
-    };
-}
-
-upsample_dispatch!(upsample_rgba_line_pair, upsample_rgba_line_pair_c, upsample_rgba_line_pair);
-upsample_dispatch!(upsample_bgra_line_pair, upsample_bgra_line_pair_c, upsample_bgra_line_pair);
-upsample_dispatch!(upsample_argb_line_pair, upsample_argb_line_pair_c, upsample_argb_line_pair);
-upsample_dispatch!(upsample_rgb_line_pair, upsample_rgb_line_pair_c, upsample_rgb_line_pair, upsample_rgb_line_pair);
-upsample_dispatch!(upsample_bgr_line_pair, upsample_bgr_line_pair_c, upsample_bgr_line_pair, upsample_bgr_line_pair);
-upsample_dispatch!(upsample_rgba4444_line_pair, upsample_rgba4444_line_pair_c, upsample_rgba4444_line_pair);
-upsample_dispatch!(upsample_rgb565_line_pair, upsample_rgb565_line_pair_c, upsample_rgb565_line_pair);
+upsample_func!(
+    upsample_rgba_line_pair,
+    upsample_rgba_line_pair_c,
+    upsample_rgba_line_pair,
+    vp8_yuv_to_rgba,
+    4
+);
+upsample_func!(
+    upsample_bgra_line_pair,
+    upsample_bgra_line_pair_c,
+    upsample_bgra_line_pair,
+    vp8_yuv_to_bgra,
+    4
+);
+upsample_func!(
+    upsample_argb_line_pair,
+    upsample_argb_line_pair_c,
+    upsample_argb_line_pair,
+    vp8_yuv_to_argb,
+    4
+);
+upsample_func!(
+    upsample_rgb_line_pair,
+    upsample_rgb_line_pair_c,
+    upsample_rgb_line_pair,
+    vp8_yuv_to_rgb,
+    3,
+    sse41
+);
+upsample_func!(
+    upsample_bgr_line_pair,
+    upsample_bgr_line_pair_c,
+    upsample_bgr_line_pair,
+    vp8_yuv_to_bgr,
+    3,
+    sse41
+);
+upsample_func!(
+    upsample_rgba4444_line_pair,
+    upsample_rgba4444_line_pair_c,
+    upsample_rgba4444_line_pair,
+    vp8_yuv_to_rgba4444,
+    2
+);
+upsample_func!(
+    upsample_rgb565_line_pair,
+    upsample_rgb565_line_pair_c,
+    upsample_rgb565_line_pair,
+    vp8_yuv_to_rgb565,
+    2
+);
 
 /// C: `WebPUpsamplers[mode]` (filled by `WebPInitUpsamplers`, src/dsp/upsampling.c:289). `None` for the
 /// YUV/YUVA modes, whose table entries are NULL in C.

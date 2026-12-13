@@ -60,12 +60,24 @@ const CASES: usize = 4000;
 const BUF: usize = 16 * BPS;
 const PRED_BUF: usize = 56 * BPS; // I4HU4 + 3 rows
 
+/// The C oracle is built scalar by default and with NEON under `--features simd`. Out-of-contract inputs (full-range
+/// weights, 16-bit lane overflow in the transforms, unconstrained quantizer matrices) make the C NEON functions
+/// differ from the scalar C, so each Rust path is compared with the matching C build: scalar Rust vs scalar C by
+/// default, Rust NEON vs C NEON under `simd`.
+fn matching_build<R>(f: impl FnOnce() -> R) -> R {
+    if cfg!(feature = "simd") {
+        f()
+    } else {
+        webp::dsp::cpu::with_simd_disabled(f)
+    }
+}
+
 #[test]
 fn dsp_vp8_enc_dsp_scan_match_c() {
     init();
-    for i in 0..24 {
+    for (i, &v) in VP8_DSP_SCAN.iter().enumerate().take(24) {
         assert_eq!(
-            VP8_DSP_SCAN[i] as i32,
+            v as i32,
             unsafe { shim_vp8enc_dsp_scan(i as c_int) },
             "VP8DspScan[{i}]"
         );
@@ -108,6 +120,10 @@ fn dsp_vp8_enc_ftransform_match_c() {
 
 #[test]
 fn dsp_vp8_enc_itransform_match_c() {
+    matching_build(dsp_vp8_enc_itransform_match_c_impl);
+}
+
+fn dsp_vp8_enc_itransform_match_c_impl() {
     init();
     let mut r = rng(22);
     let mut cases = 0;
@@ -292,6 +308,10 @@ fn dsp_vp8_enc_intra_preds_match_c() {
 
 #[test]
 fn dsp_vp8_enc_metrics_match_c() {
+    matching_build(dsp_vp8_enc_metrics_match_c_impl);
+}
+
+fn dsp_vp8_enc_metrics_match_c_impl() {
     init();
     let mut r = rng(26);
     let mut cases = 0;
@@ -362,9 +382,9 @@ fn rand_matrix(r: &mut webp_difftest::Rng, style: usize) -> VP8Matrix {
         sharpen: [0; 16],
     };
     for i in 0..16 {
-        if style % 2 == 0 {
+        if style.is_multiple_of(2) {
             // realistic: q in [1, 157]; iq = 2^17 / q; bias ~ 2^16; zthresh ~ q; sharpen small
-            let q = 1 + r.range(157) as u32;
+            let q = 1 + r.range(157);
             m.q[i] = q as u16;
             m.iq[i] = ((1u32 << 17) / q) as u16;
             m.bias[i] = r.range(1 << 17);
@@ -388,6 +408,10 @@ fn rand_matrix(r: &mut webp_difftest::Rng, style: usize) -> VP8Matrix {
 
 #[test]
 fn dsp_vp8_enc_quantize_match_c() {
+    matching_build(dsp_vp8_enc_quantize_match_c_impl);
+}
+
+fn dsp_vp8_enc_quantize_match_c_impl() {
     init();
     let mut r = rng(27);
     let mut cases = 0;

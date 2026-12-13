@@ -76,7 +76,7 @@ pub fn webp_picture_has_transparency(picture: &WebPPicture) -> bool {
     }
     if picture.use_argb != 0 {
         if !picture.argb.is_empty() {
-            let bytes = argb_to_bytes(&picture.argb);
+            let bytes = argb_to_bytes(&picture.argb.read());
             return check_non_opaque(
                 Some(&bytes[ALPHA_OFFSET..]),
                 picture.width,
@@ -87,11 +87,12 @@ pub fn webp_picture_has_transparency(picture: &WebPPicture) -> bool {
         }
         return false;
     }
+    let pa = picture.a.read();
     check_non_opaque(
         if picture.a.is_empty() {
             None
         } else {
-            Some(&picture.a)
+            Some(&pa)
         },
         picture.width,
         picture.height,
@@ -151,11 +152,11 @@ fn sharp_yuv_convert_webp(
         step,
         rgb_stride,
         8,
-        &mut picture.y,
+        &mut picture.y.write(),
         y_stride,
-        &mut picture.u,
+        &mut picture.u.write(),
         uv_stride,
-        &mut picture.v,
+        &mut picture.v.write(),
         uv_stride,
         8,
         width,
@@ -263,7 +264,14 @@ fn import_yuva_from_rgba(
         }
         if has_alpha {
             let a_stride = picture.a_stride as usize;
-            webp_extract_alpha(&src[a_off..], stride_u, w, h, &mut picture.a, a_stride);
+            webp_extract_alpha(
+                &src[a_off..],
+                stride_u,
+                w,
+                h,
+                &mut picture.a.write(),
+                a_stride,
+            );
         }
     } else {
         let uv_width = ((width + 1) >> 1) as usize;
@@ -281,6 +289,12 @@ fn import_yuva_from_rgba(
         );
 
         if rg.is_none() {
+            let (mut py, mut pu, mut pv, mut pa) = (
+                picture.y.write(),
+                picture.u.write(),
+                picture.v.write(),
+                picture.a.write(),
+            );
             // Downsample Y/U/V planes, two rows at a time
             webp_import_yuva_from_rgba(
                 src,
@@ -298,14 +312,10 @@ fn import_yuva_from_rgba(
                 uv_stride,
                 uv_stride,
                 a_stride,
-                &mut picture.y,
-                &mut picture.u,
-                &mut picture.v,
-                if has_alpha {
-                    Some(&mut picture.a[..])
-                } else {
-                    None
-                },
+                &mut py,
+                &mut pu,
+                &mut pv,
+                if has_alpha { Some(&mut pa[..]) } else { None },
             );
             if height & 1 != 0 {
                 let dy = (h - 1) * y_stride;
@@ -321,11 +331,11 @@ fn import_yuva_from_rgba(
                     has_alpha,
                     w,
                     &mut tmp_rgb,
-                    &mut picture.y[dy..],
-                    &mut picture.u[du..],
-                    &mut picture.v[du..],
+                    &mut py[dy..],
+                    &mut pu[du..],
+                    &mut pv[du..],
                     if has_alpha {
-                        Some(&mut picture.a[(h - 1) * a_stride..])
+                        Some(&mut pa[(h - 1) * a_stride..])
                     } else {
                         None
                     },
@@ -333,32 +343,32 @@ fn import_yuva_from_rgba(
             }
         } else {
             let rg = rg.as_mut().unwrap();
+            let (mut py, mut pu, mut pv, mut pa) = (
+                picture.y.write(),
+                picture.u.write(),
+                picture.v.write(),
+                picture.a.write(),
+            );
             // Copy of WebPImportYUVAFromRGBA/WebPImportYUVAFromRGBALastLine, but with dithering.
             let (mut dst_y, mut dst_u, mut dst_a) = (0usize, 0usize, 0usize);
             let (mut rp, mut gp, mut bp, mut ap) = (r, g, b, a_off);
             for _ in 0..(h >> 1) {
                 let mut rows_have_alpha = has_alpha;
-                convert_row_to_y(src, rp, gp, bp, step_u, &mut picture.y[dst_y..], w, rg);
+                convert_row_to_y(src, rp, gp, bp, step_u, &mut py[dst_y..], w, rg);
                 convert_row_to_y(
                     src,
                     rp + stride_u,
                     gp + stride_u,
                     bp + stride_u,
                     step_u,
-                    &mut picture.y[dst_y + y_stride..],
+                    &mut py[dst_y + y_stride..],
                     w,
                     rg,
                 );
                 dst_y += 2 * y_stride;
                 if has_alpha {
-                    rows_have_alpha &= !webp_extract_alpha(
-                        &src[ap..],
-                        stride_u,
-                        w,
-                        2,
-                        &mut picture.a[dst_a..],
-                        a_stride,
-                    );
+                    rows_have_alpha &=
+                        !webp_extract_alpha(&src[ap..], stride_u, w, 2, &mut pa[dst_a..], a_stride);
                     dst_a += 2 * a_stride;
                 }
                 // Collect averaged R/G/B(/A)
@@ -368,13 +378,7 @@ fn import_yuva_from_rgba(
                     webp_accumulate_rgba(src, rp, gp, bp, ap, stride_u, &mut tmp_rgb, w);
                 }
                 // Convert to U/V
-                convert_rows_to_uv(
-                    &tmp_rgb,
-                    &mut picture.u[dst_u..],
-                    &mut picture.v[dst_u..],
-                    uv_width,
-                    rg,
-                );
+                convert_rows_to_uv(&tmp_rgb, &mut pu[dst_u..], &mut pv[dst_u..], uv_width, rg);
                 dst_u += uv_stride;
                 rp += 2 * stride_u;
                 bp += 2 * stride_u;
@@ -386,10 +390,9 @@ fn import_yuva_from_rgba(
             if height & 1 != 0 {
                 // extra last row
                 let mut row_has_alpha = has_alpha;
-                convert_row_to_y(src, rp, gp, bp, step_u, &mut picture.y[dst_y..], w, rg);
+                convert_row_to_y(src, rp, gp, bp, step_u, &mut py[dst_y..], w, rg);
                 if row_has_alpha {
-                    row_has_alpha &=
-                        !webp_extract_alpha(&src[ap..], 0, w, 1, &mut picture.a[dst_a..], 0);
+                    row_has_alpha &= !webp_extract_alpha(&src[ap..], 0, w, 1, &mut pa[dst_a..], 0);
                 }
                 // Collect averaged R/G/B(/A)
                 if !row_has_alpha {
@@ -397,13 +400,7 @@ fn import_yuva_from_rgba(
                 } else {
                     webp_accumulate_rgba(src, rp, gp, bp, ap, 0, &mut tmp_rgb, w);
                 }
-                convert_rows_to_uv(
-                    &tmp_rgb,
-                    &mut picture.u[dst_u..],
-                    &mut picture.v[dst_u..],
-                    uv_width,
-                    rg,
-                );
+                convert_rows_to_uv(&tmp_rgb, &mut pu[dst_u..], &mut pv[dst_u..], uv_width, rg);
             }
         }
     }
@@ -430,7 +427,7 @@ fn picture_argb_to_yuva(
     if (colorspace & WEBP_CSP_UV_MASK) != WEBP_YUV420 {
         return picture.set_error(EncodingError::InvalidConfiguration);
     }
-    let bytes = argb_to_bytes(&picture.argb);
+    let bytes = argb_to_bytes(&picture.argb.read());
     let a = ALPHA_OFFSET;
     let r = channel_offset(1);
     let g = channel_offset(2);
@@ -506,21 +503,23 @@ pub fn webp_picture_yuva_to_argb(picture: &mut WebPPicture) -> bool {
             dst[row * argb_stride + x] = u32::from_ne_bytes(*c);
         }
     };
+    let (py, pu, pv) = (picture.y.read(), picture.u.read(), picture.v.read());
+    let mut pargb = picture.argb.write();
     let (mut cur_y, mut cur_u, mut cur_v) = (0usize, 0usize, 0usize);
     let mut row = 0usize;
     // First row, with replicated top samples.
     upsample(
-        &picture.y[cur_y..],
+        &py[cur_y..],
         None,
-        &picture.u[cur_u..],
-        &picture.v[cur_v..],
-        &picture.u[cur_u..],
-        &picture.v[cur_v..],
+        &pu[cur_u..],
+        &pv[cur_v..],
+        &pu[cur_u..],
+        &pv[cur_v..],
         &mut top,
         None,
         width,
     );
-    store(&mut picture.argb, row, &top);
+    store(&mut pargb, row, &top);
     cur_y += y_stride;
     row += 1;
     // Center rows.
@@ -530,18 +529,18 @@ pub fn webp_picture_yuva_to_argb(picture: &mut WebPPicture) -> bool {
         cur_u += uv_stride;
         cur_v += uv_stride;
         upsample(
-            &picture.y[cur_y..],
-            Some(&picture.y[cur_y + y_stride..]),
-            &picture.u[top_u..],
-            &picture.v[top_v..],
-            &picture.u[cur_u..],
-            &picture.v[cur_v..],
+            &py[cur_y..],
+            Some(&py[cur_y + y_stride..]),
+            &pu[top_u..],
+            &pv[top_v..],
+            &pu[cur_u..],
+            &pv[cur_v..],
             &mut top,
             Some(&mut bottom),
             width,
         );
-        store(&mut picture.argb, row, &top);
-        store(&mut picture.argb, row + 1, &bottom);
+        store(&mut pargb, row, &top);
+        store(&mut pargb, row + 1, &bottom);
         cur_y += 2 * y_stride;
         row += 2;
         y += 2;
@@ -549,24 +548,26 @@ pub fn webp_picture_yuva_to_argb(picture: &mut WebPPicture) -> bool {
     // Last row (if needed), with replicated bottom samples.
     if height > 1 && (height & 1) == 0 {
         upsample(
-            &picture.y[cur_y..],
+            &py[cur_y..],
             None,
-            &picture.u[cur_u..],
-            &picture.v[cur_v..],
-            &picture.u[cur_u..],
-            &picture.v[cur_v..],
+            &pu[cur_u..],
+            &pv[cur_v..],
+            &pu[cur_u..],
+            &pv[cur_v..],
             &mut top,
             None,
             width,
         );
-        store(&mut picture.argb, row, &top);
+        store(&mut pargb, row, &top);
     }
     // Insert alpha values if needed, in replacement for the default 0xff ones.
     if picture.colorspace & WEBP_CSP_ALPHA_BIT != 0 {
+        let pa = picture.a.read();
+        let a_stride = picture.a_stride as usize;
         for y in 0..height {
             for x in 0..width {
-                let a = picture.a[y * picture.a_stride as usize + x] as u32;
-                let p = &mut picture.argb[y * argb_stride + x];
+                let a = pa[y * a_stride + x] as u32;
+                let p = &mut pargb[y * argb_stride + x];
                 *p = (*p & 0x00ff_ffff) | (a << 24);
             }
         }
@@ -622,9 +623,10 @@ fn import(
     let (w, h) = (width as usize, height as usize);
     let (stride, step_u) = (rgb_stride as usize, step as usize);
     let dst_stride = picture.argb_stride as usize;
+    let mut pargb = picture.argb.write();
     for y in 0..h {
         let row = &rgb[y * stride..];
-        let dst = &mut picture.argb[y * dst_stride..y * dst_stride + w];
+        let dst = &mut pargb[y * dst_stride..y * dst_stride + w];
         if import_alpha {
             // RGBA or BGRA input order, packed as 0xAARRGGBB.
             for (x, d) in dst.iter_mut().enumerate() {

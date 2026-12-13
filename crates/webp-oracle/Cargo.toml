@@ -8,6 +8,10 @@ publish = false
 build = "build.rs"
 
 [features]
+default = ["threads"]
+# the C is compiled with WEBP_USE_THREAD and linked with pthread (what the port's threading is tested against);
+# `--no-default-features` gives the single-threaded C.
+threads = []
 # default: scalar C only (WEBP_HAVE_NEON/SSE off) = the reference the port derives from.
 simd = []
 

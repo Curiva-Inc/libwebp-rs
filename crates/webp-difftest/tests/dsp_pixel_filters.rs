@@ -4,6 +4,7 @@ use webp_difftest::Rng;
 
 extern "C" {
     fn shim_filter(ty: i32, input: *const u8, w: i32, h: i32, stride: i32, out: *mut u8) -> i32;
+    fn shim_filter_consts(out: *mut i32);
     fn shim_unfilter(ty: i32, prev: *const u8, input: *const u8, out: *mut u8, width: i32) -> i32;
 }
 
@@ -26,6 +27,24 @@ fn plane(r: &mut Rng, n: usize, kind: u32) -> Vec<u8> {
             } // extremes: forces gradient clipping both ways
         })
         .collect()
+}
+
+#[test]
+fn dsp_pixel_filters_enum_values() {
+    let mut c = [0i32; 7];
+    unsafe { shim_filter_consts(c.as_mut_ptr()) };
+    let r = [
+        WEBP_FILTER_NONE,
+        WEBP_FILTER_HORIZONTAL,
+        WEBP_FILTER_VERTICAL,
+        WEBP_FILTER_GRADIENT,
+        WEBP_FILTER_LAST,
+        WEBP_FILTER_BEST,
+        WEBP_FILTER_FAST,
+    ];
+    assert_eq!(c, r);
+    assert_eq!((c[5], c[6]), (5, 6));
+    println!("dsp_pixel_filters_enum_values: 7 enumerators matched");
 }
 
 #[test]
@@ -135,12 +154,14 @@ fn dsp_pixel_filters_unfilter_all_types() {
         WEBP_FILTER_LAST,
         WEBP_FILTER_BEST,
     ] {
+        // `in`/`out` must be writable: the C NEON horizontal unfilter stores out[0] even for width 0.
+        let mut scratch = [0u8; 4];
         let ok = unsafe {
             shim_unfilter(
                 ty,
                 std::ptr::null(),
-                [0u8].as_ptr(),
-                [0u8].as_ptr() as *mut u8,
+                scratch.as_ptr(),
+                scratch.as_mut_ptr(),
                 0,
             )
         };
@@ -159,7 +180,8 @@ fn dsp_pixel_filters_unfilter_all_types() {
     ] {
         let f = webp_unfilter(ty).unwrap();
         let fi = webp_unfilter_in_place(ty).unwrap();
-        for width in 0..=70usize {
+        // width 0 is outside the C contract (the C NEON horizontal unfilter writes out[0] unconditionally).
+        for width in 1..=70usize {
             for rep in 0..30 {
                 let kind = (rep % 4) as u32;
                 let prev = plane(&mut rng, width + 2, kind);

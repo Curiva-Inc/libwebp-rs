@@ -2,7 +2,7 @@
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 //! VP8Iterator: block iterator. See `vp8i.rs` for the pointer -> offset conventions.
 
-use crate::types::EncodingError;
+use super::webp::webp_report_progress;
 
 use super::picture::WebPPicture;
 use super::quant::VP8_SCAN;
@@ -11,24 +11,6 @@ use super::vp8i::*;
 //------------------------------------------------------------------------------
 // VP8Iterator
 //------------------------------------------------------------------------------
-
-// C: src/enc/webp_enc.c WebPReportProgress (not ported there yet: webp.rs is the driver's file).
-// Returns false (and sets the error) when the user's hook requests an abort.
-pub(crate) fn webp_report_progress(
-    pic: &mut WebPPicture,
-    percent: i32,
-    percent_store: &mut i32,
-) -> bool {
-    if percent != *percent_store {
-        *percent_store = percent;
-        if let Some(hook) = pic.progress_hook.clone() {
-            if !(hook.borrow_mut())(percent) {
-                return pic.set_error(EncodingError::UserAbort);
-            }
-        }
-    }
-    true
-}
 
 // C: src/enc/iterator_enc.c:21 InitLeft
 fn init_left(enc: &VP8Encoder, it: &mut VP8EncIterator) {
@@ -157,6 +139,8 @@ pub fn vp8_iterator_import(enc: &VP8Encoder, it: &mut VP8EncIterator, import_bou
     let x = it.x as isize;
     let y = it.y as isize;
     let pic: &WebPPicture = enc.pic;
+    // One read guard per plane for the whole call (no per-sample locking).
+    let (py, pu, pv) = (pic.y.read(), pic.u.read(), pic.v.read());
     let ys = pic.y_stride as isize;
     let uvs = pic.uv_stride as isize;
     let yoff = (y * ys + x) * 16;
@@ -167,7 +151,7 @@ pub fn vp8_iterator_import(enc: &VP8Encoder, it: &mut VP8EncIterator, import_bou
     let uv_h = (h + 1) >> 1;
 
     import_block(
-        &pic.y[yoff as usize..],
+        &py[yoff as usize..],
         ys as usize,
         &mut it.yuv_mem[Y_OFF_ENC..],
         w,
@@ -175,7 +159,7 @@ pub fn vp8_iterator_import(enc: &VP8Encoder, it: &mut VP8EncIterator, import_bou
         16,
     );
     import_block(
-        &pic.u[uoff as usize..],
+        &pu[uoff as usize..],
         uvs as usize,
         &mut it.yuv_mem[U_OFF_ENC..],
         uv_w,
@@ -183,7 +167,7 @@ pub fn vp8_iterator_import(enc: &VP8Encoder, it: &mut VP8EncIterator, import_bou
         8,
     );
     import_block(
-        &pic.v[uoff as usize..],
+        &pv[uoff as usize..],
         uvs as usize,
         &mut it.yuv_mem[V_OFF_ENC..],
         uv_w,
@@ -204,27 +188,27 @@ pub fn vp8_iterator_import(enc: &VP8Encoder, it: &mut VP8EncIterator, import_bou
             it.yuv_left_mem[U_LEFT_OFF - 1] = 127;
             it.yuv_left_mem[V_LEFT_OFF - 1] = 127;
         } else {
-            it.yuv_left_mem[Y_LEFT_OFF - 1] = pic.y[(yoff - 1 - ys) as usize];
-            it.yuv_left_mem[U_LEFT_OFF - 1] = pic.u[(uoff - 1 - uvs) as usize];
-            it.yuv_left_mem[V_LEFT_OFF - 1] = pic.v[(uoff - 1 - uvs) as usize];
+            it.yuv_left_mem[Y_LEFT_OFF - 1] = py[(yoff - 1 - ys) as usize];
+            it.yuv_left_mem[U_LEFT_OFF - 1] = pu[(uoff - 1 - uvs) as usize];
+            it.yuv_left_mem[V_LEFT_OFF - 1] = pv[(uoff - 1 - uvs) as usize];
         }
         let mem = &mut it.yuv_left_mem;
         import_line(
-            &pic.y[(yoff - 1) as usize..],
+            &py[(yoff - 1) as usize..],
             ys as usize,
             &mut mem[Y_LEFT_OFF..],
             h,
             16,
         );
         import_line(
-            &pic.u[(uoff - 1) as usize..],
+            &pu[(uoff - 1) as usize..],
             uvs as usize,
             &mut mem[U_LEFT_OFF..],
             uv_h,
             8,
         );
         import_line(
-            &pic.v[(uoff - 1) as usize..],
+            &pv[(uoff - 1) as usize..],
             uvs as usize,
             &mut mem[V_LEFT_OFF..],
             uv_h,
@@ -239,15 +223,9 @@ pub fn vp8_iterator_import(enc: &VP8Encoder, it: &mut VP8EncIterator, import_bou
         it.top_scratch.fill(127);
     } else {
         let t = &mut it.top_scratch;
-        import_line(&pic.y[(yoff - ys) as usize..], 1, &mut t[0..], w, 16);
-        import_line(&pic.u[(uoff - uvs) as usize..], 1, &mut t[16..], uv_w, 8);
-        import_line(
-            &pic.v[(uoff - uvs) as usize..],
-            1,
-            &mut t[16 + 8..],
-            uv_w,
-            8,
-        );
+        import_line(&py[(yoff - ys) as usize..], 1, &mut t[0..], w, 16);
+        import_line(&pu[(uoff - uvs) as usize..], 1, &mut t[16..], uv_w, 8);
+        import_line(&pv[(uoff - uvs) as usize..], 1, &mut t[16 + 8..], uv_w, 8);
     }
 }
 
@@ -269,6 +247,7 @@ pub fn vp8_iterator_export(enc: &mut VP8Encoder, it: &VP8EncIterator) {
         let y = it.y as isize;
         let out = it.yuv_out;
         let pic = &mut *enc.pic;
+        let (mut py, mut pu, mut pv) = (pic.y.write(), pic.u.write(), pic.v.write());
         let ys = pic.y_stride as isize;
         let uvs = pic.uv_stride as isize;
         let yoff = ((y * ys + x) * 16) as usize;
@@ -285,7 +264,7 @@ pub fn vp8_iterator_export(enc: &mut VP8Encoder, it: &VP8EncIterator) {
         // Luma plane
         export_block(
             &it.yuv_mem[out + Y_OFF_ENC..],
-            &mut pic.y[yoff..],
+            &mut py[yoff..],
             ys as usize,
             w as usize,
             h as usize,
@@ -297,14 +276,14 @@ pub fn vp8_iterator_export(enc: &mut VP8Encoder, it: &VP8EncIterator) {
             let uv_h = ((h + 1) >> 1) as usize;
             export_block(
                 &it.yuv_mem[out + U_OFF_ENC..],
-                &mut pic.u[uoff..],
+                &mut pu[uoff..],
                 uvs as usize,
                 uv_w,
                 uv_h,
             );
             export_block(
                 &it.yuv_mem[out + V_OFF_ENC..],
-                &mut pic.v[uoff..],
+                &mut pv[uoff..],
                 uvs as usize,
                 uv_w,
                 uv_h,

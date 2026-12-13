@@ -128,6 +128,7 @@ fn edgy_bytes(rng: &mut Rng, n: usize, kind: u32) -> Vec<u8> {
 }
 
 /// Runs the whole import/export pipeline in lockstep; returns number of lockstep checks.
+#[allow(clippy::too_many_arguments)]
 fn run_pipeline(
     rng: &mut Rng,
     sw: i32,
@@ -352,7 +353,14 @@ fn dsp_pixel_rescaler_export_row_arbitrary_state() {
                 // Both sides export into their destination base (offset 0) and advance by one stride.
                 let mut dst_r = vec![0u8; stride as usize * dh as usize + 64];
                 unsafe { shim_rescaler_export_row(c.0) };
-                webp::dsp::rescaler::webp_rescaler_export_row(&mut r, &mut dst_r);
+                // Arbitrary (unreachable) state: the C NEON shrink exporter uses a saturating `irow - frac`
+                // (vqsubq_u32) where the C scalar wraps, so each Rust path is compared to the matching C build.
+                let export = |r: &mut Rescaler, d: &mut Vec<u8>| webp::dsp::rescaler::webp_rescaler_export_row(r, d);
+                if cfg!(feature = "simd") {
+                    export(&mut r, &mut dst_r);
+                } else {
+                    webp::dsp::cpu::with_simd_disabled(|| export(&mut r, &mut dst_r));
+                }
                 assert_same(
                     &c,
                     &r,

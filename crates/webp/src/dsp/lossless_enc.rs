@@ -1034,20 +1034,6 @@ impl Default for BitEntropy {
     }
 }
 
-/// `vp8l_combined_shannon_entropy`: runtime-dispatched (C `VP8LEncDspInit`); scalar fallback is `vp8l_combined_shannon_entropy_c`.
-pub fn vp8l_combined_shannon_entropy(x: &[u32; 256], y: &[u32; 256]) -> u64 {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        if super::cpu::have_avx2() {
-            return super::lossless_enc_avx2::vp8l_combined_shannon_entropy(x, y);
-        }
-        if super::cpu::have_sse2() {
-            return super::lossless_enc_sse2::vp8l_combined_shannon_entropy(x, y);
-        }
-    }
-    vp8l_combined_shannon_entropy_c(x, y)
-}
-
 /// Combined Shannon entropy for distribution {X} and {X+Y}.
 // C: src/dsp/lossless_enc.c:319 (`CombinedShannonEntropy_C`)
 pub fn vp8l_combined_shannon_entropy_c(x: &[u32; 256], y: &[u32; 256]) -> u64 {
@@ -1070,6 +1056,24 @@ pub fn vp8l_combined_shannon_entropy_c(x: &[u32; 256], y: &[u32; 256]) -> u64 {
     vp8l_fast_slog2(sum_x)
         .wrapping_add(vp8l_fast_slog2(sum_xy))
         .wrapping_sub(retval)
+}
+
+#[inline]
+pub fn vp8l_combined_shannon_entropy(x: &[u32; 256], y: &[u32; 256]) -> u64 {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::lossless_enc_neon::vp8l_combined_shannon_entropy(x, y);
+    }
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_enc_avx2::vp8l_combined_shannon_entropy(x, y);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_enc_sse2::vp8l_combined_shannon_entropy(x, y);
+        }
+    }
+    vp8l_combined_shannon_entropy_c(x, y)
 }
 
 // C: src/dsp/lossless_enc.c:341 (`ShannonEntropy_C`)
@@ -1201,8 +1205,24 @@ pub fn vp8l_get_combined_entropy_unrefined(
 
 // ---------------------------------------------------------------------------------------------------------------
 
-/// `vp8l_subtract_green_from_blue_and_red`: runtime-dispatched (C `VP8LEncDspInit`); scalar fallback is `vp8l_subtract_green_from_blue_and_red_c`.
+/// `VP8LSubtractGreenFromBlueAndRed_C`.
+// C: src/dsp/lossless_enc.c:457
+pub fn vp8l_subtract_green_from_blue_and_red_c(argb_data: &mut [u32], num_pixels: usize) {
+    for p in &mut argb_data[..num_pixels] {
+        let argb = *p as i32;
+        let green = (argb >> 8) & 0xff;
+        let new_r = ((((argb >> 16) & 0xff) - green) & 0xff) as u32;
+        let new_b = (((argb & 0xff) - green) & 0xff) as u32;
+        *p = (argb as u32 & 0xff00_ff00) | (new_r << 16) | new_b;
+    }
+}
+
+#[inline]
 pub fn vp8l_subtract_green_from_blue_and_red(argb_data: &mut [u32], num_pixels: usize) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::lossless_enc_neon::vp8l_subtract_green_from_blue_and_red(argb_data, num_pixels);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_avx2() {
@@ -1218,36 +1238,10 @@ pub fn vp8l_subtract_green_from_blue_and_red(argb_data: &mut [u32], num_pixels: 
     vp8l_subtract_green_from_blue_and_red_c(argb_data, num_pixels)
 }
 
-/// `VP8LSubtractGreenFromBlueAndRed_C`.
-// C: src/dsp/lossless_enc.c:457
-pub fn vp8l_subtract_green_from_blue_and_red_c(argb_data: &mut [u32], num_pixels: usize) {
-    for p in &mut argb_data[..num_pixels] {
-        let argb = *p as i32;
-        let green = (argb >> 8) & 0xff;
-        let new_r = ((((argb >> 16) & 0xff) - green) & 0xff) as u32;
-        let new_b = (((argb & 0xff) - green) & 0xff) as u32;
-        *p = (argb as u32 & 0xff00_ff00) | (new_r << 16) | new_b;
-    }
-}
-
 // C: src/dsp/lossless_enc.c:472 (`U32ToS8`)
 #[inline]
 fn u32_to_s8(v: u32) -> i8 {
     (v & 0xff) as u8 as i8
-}
-
-/// `vp8l_transform_color`: runtime-dispatched (C `VP8LEncDspInit`); scalar fallback is `vp8l_transform_color_c`.
-pub fn vp8l_transform_color(m: &Multipliers, data: &mut [u32], num_pixels: usize) {
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        if super::cpu::have_avx2() {
-            return super::lossless_enc_avx2::vp8l_transform_color(m, data, num_pixels);
-        }
-        if super::cpu::have_sse2() {
-            return super::lossless_enc_sse2::vp8l_transform_color(m, data, num_pixels);
-        }
-    }
-    vp8l_transform_color_c(m, data, num_pixels)
 }
 
 /// `VP8LTransformColor_C`.
@@ -1266,6 +1260,24 @@ pub fn vp8l_transform_color_c(m: &Multipliers, data: &mut [u32], num_pixels: usi
         new_blue &= 0xff;
         *p = (argb & 0xff00_ff00) | ((new_red as u32) << 16) | (new_blue as u32);
     }
+}
+
+#[inline]
+pub fn vp8l_transform_color(m: &Multipliers, data: &mut [u32], num_pixels: usize) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::lossless_enc_neon::vp8l_transform_color(m, data, num_pixels);
+    }
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_avx2() {
+            return super::lossless_enc_avx2::vp8l_transform_color(m, data, num_pixels);
+        }
+        if super::cpu::have_sse2() {
+            return super::lossless_enc_sse2::vp8l_transform_color(m, data, num_pixels);
+        }
+    }
+    vp8l_transform_color_c(m, data, num_pixels)
 }
 
 // C: src/dsp/lossless_enc.c:492 (`TransformColorRed`)
