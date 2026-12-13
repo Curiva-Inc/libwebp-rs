@@ -5,7 +5,8 @@ use webp_difftest::{encoder_settings, image, ALPHAS, KINDS, SIZES};
 use webp_oracle as oracle;
 
 /// Runs the grid restricted to settings accepted by `keep`, sampling with `stride`. Returns (cases, mismatches).
-fn run(keep: impl Fn(&str, &[i32]) -> bool, stride: usize, fmt_rot: bool) -> (usize, Vec<String>) {
+fn run(keep: impl Fn(&str, &[i32]) -> bool, stride: usize, fmt_rot: bool, only_opaque: bool) -> (usize, usize, Vec<String>) {
+    let mut both_ok = 0usize;
     let settings = encoder_settings();
     let mut n = 0usize;
     let mut cases = 0usize;
@@ -16,6 +17,9 @@ fn run(keep: impl Fn(&str, &[i32]) -> bool, stride: usize, fmt_rot: bool) -> (us
         }
         for (ki, &k) in KINDS.iter().enumerate() {
             for (ai, &a) in ALPHAS.iter().enumerate() {
+                if only_opaque && ai != 0 {
+                    continue;
+                }
                 for (zi, &(w, h)) in SIZES.iter().enumerate() {
                     n += 1;
                     if n % stride != 0 {
@@ -38,6 +42,7 @@ fn run(keep: impl Fn(&str, &[i32]) -> bool, stride: usize, fmt_rot: bool) -> (us
                     let name = format!("{sname}/{k:?}/{a:?}/{w}x{h}/fmt{fmt}");
                     match (&c, &r) {
                         (Ok(cb), Ok(rb)) => {
+                            both_ok += 1;
                             if cb != rb {
                                 bad.push(format!("{name}: bytes differ (C {} B, Rust {} B)", cb.len(), rb.len()));
                             } else {
@@ -59,14 +64,15 @@ fn run(keep: impl Fn(&str, &[i32]) -> bool, stride: usize, fmt_rot: bool) -> (us
             }
         }
     }
-    (cases, bad)
+    (cases, both_ok, bad)
 }
 
-fn report(what: &str, cases: usize, bad: &[String]) {
+fn report(what: &str, cases: usize, both_ok: usize, bad: &[String]) {
     for b in bad.iter().take(20) {
         eprintln!("MISMATCH {b}");
     }
-    println!("{what}: {cases} differential cases, {} mismatches", bad.len());
+    println!("{what}: {cases} differential cases ({both_ok} encoded by both, byte-compared), {} mismatches", bad.len());
+    assert!(both_ok * 10 >= cases * 9, "too few successful encodes: {both_ok}/{cases}");
     assert!(bad.is_empty(), "{} mismatches, first: {}", bad.len(), bad.first().cloned().unwrap_or_default());
 }
 
@@ -76,20 +82,26 @@ fn is_lossless(_n: &str, p: &[i32]) -> bool {
 
 #[test]
 fn enc_picture_encode_lossless_matches_c() {
-    let (n, bad) = run(is_lossless, 7, true);
-    report("lossless", n, &bad);
+    let (n, ok, bad) = run(is_lossless, 7, true, false);
+    report("lossless", n, ok, &bad);
 }
 
 #[test]
 fn enc_picture_encode_lossy_matches_c() {
-    let (n, bad) = run(|a, b| !is_lossless(a, b), 11, true);
-    report("lossy", n, &bad);
+    let (n, ok, bad) = run(|a, b| !is_lossless(a, b), 11, true, false);
+    report("lossy", n, ok, &bad);
+}
+
+#[test]
+fn enc_picture_encode_lossy_opaque_matches_c() {
+    let (n, ok, bad) = run(|a, b| !is_lossless(a, b), 3, true, true);
+    report("lossy opaque", n, ok, &bad);
 }
 
 /// Wider sampling; run with `cargo test --release -- --ignored`.
 #[test]
 #[ignore]
 fn enc_picture_encode_full_grid() {
-    let (n, bad) = run(|_, _| true, 1, true);
-    report("full grid", n, &bad);
+    let (n, ok, bad) = run(|_, _| true, 1, true, false);
+    report("full grid", n, ok, &bad);
 }

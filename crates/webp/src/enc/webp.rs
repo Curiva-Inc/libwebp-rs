@@ -219,7 +219,7 @@ fn store_stats(enc: &mut VP8Encoder) -> bool {
         stats.block_count = block_count;
     }
     let percent = 100;
-    webp_report_progress(enc.pic, percent, Some(&mut enc.percent)) // done!
+    webp_report_progress(enc.pic, percent, &mut enc.percent) // done!
 }
 
 /// C: WebPEncodingSetError (always returns false; the oldest error wins).
@@ -228,15 +228,14 @@ pub fn webp_encoding_set_error(pic: &mut WebPPicture, error: EncodingError) -> b
 }
 
 /// C: WebPReportProgress. Returns false (with `UserAbort` recorded) when the progress hook asks to stop.
-pub fn webp_report_progress(pic: &mut WebPPicture, percent: i32, percent_store: Option<&mut i32>) -> bool {
-    if let Some(store) = percent_store {
-        if percent != *store {
-            *store = percent;
-            if let Some(hook) = pic.progress_hook.clone() {
-                if !(hook.borrow_mut())(percent) {
-                    // user abort requested
-                    return webp_encoding_set_error(pic, EncodingError::UserAbort);
-                }
+pub fn webp_report_progress(pic: &mut WebPPicture, percent: i32, percent_store: &mut i32) -> bool {
+    // (C accepts a NULL `percent_store` and then reports nothing; no caller does that.)
+    if percent != *percent_store {
+        *percent_store = percent;
+        if let Some(hook) = pic.progress_hook.clone() {
+            if !(hook.borrow_mut())(percent) {
+                // user abort requested
+                return webp_encoding_set_error(pic, EncodingError::UserAbort);
             }
         }
     }

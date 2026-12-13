@@ -407,7 +407,7 @@ pub fn vp8_enc_start_alpha(enc: &mut super::vp8i::VP8Encoder) -> bool {
 /// C: VP8EncFinishAlpha.
 pub fn vp8_enc_finish_alpha(enc: &mut super::vp8i::VP8Encoder) -> bool {
     let percent = enc.percent + 20;
-    super::webp::webp_report_progress(enc.pic, percent, Some(&mut enc.percent))
+    super::webp::webp_report_progress(enc.pic, percent, &mut enc.percent)
 }
 
 /// C: VP8EncDeleteAlpha.
