@@ -127,9 +127,20 @@ pub fn vp8_transform_ac3(input: &[i16], dst: &mut [u8]) {
     store2(dst, 3, a - d4, d1, c1);
 }
 
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`vp8_transform_c`].
+pub fn vp8_transform(input: &[i16], dst: &mut [u8], do_two: bool) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::vp8_transform(input, dst, do_two);
+        }
+    }
+    vp8_transform_c(input, dst, do_two)
+}
+
 // C: src/dsp/dec.c:106 TransformTwo_C (VP8Transform)
 /// `input` holds `int16_t[2][16]` when `do_two` is set.
-pub fn vp8_transform(input: &[i16], dst: &mut [u8], do_two: bool) {
+pub fn vp8_transform_c(input: &[i16], dst: &mut [u8], do_two: bool) {
     transform_one(input, dst);
     if do_two {
         transform_one(&input[16..], &mut dst[4..]);
@@ -217,31 +228,92 @@ fn true_motion(buf: &mut [u8], d: usize, size: usize) {
         row += BPS;
     }
 }
-// C: src/dsp/dec.c:198 TM4_C
+
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`tm4_c`].
 pub fn tm4(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::tm4(buf, d);
+        }
+    }
+    tm4_c(buf, d)
+}
+
+// C: src/dsp/dec.c:198 TM4_C
+pub fn tm4_c(buf: &mut [u8], d: usize) {
     true_motion(buf, d, 4);
 }
-// C: src/dsp/dec.c:199 TM8uv_C
+
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`tm8uv_c`].
 pub fn tm8uv(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::tm8uv(buf, d);
+        }
+    }
+    tm8uv_c(buf, d)
+}
+
+// C: src/dsp/dec.c:199 TM8uv_C
+pub fn tm8uv_c(buf: &mut [u8], d: usize) {
     true_motion(buf, d, 8);
 }
-// C: src/dsp/dec.c:200 TM16_C
+
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`tm16_c`].
 pub fn tm16(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::tm16(buf, d);
+        }
+    }
+    tm16_c(buf, d)
+}
+
+// C: src/dsp/dec.c:200 TM16_C
+pub fn tm16_c(buf: &mut [u8], d: usize) {
     true_motion(buf, d, 16);
 }
 
 //------------------------------------------------------------------------------
 // 16x16
 
-// C: src/dsp/dec.c:205 VE16_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`ve16_c`].
 pub fn ve16(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::ve16(buf, d);
+        }
+    }
+    ve16_c(buf, d)
+}
+
+// C: src/dsp/dec.c:205 VE16_C
+pub fn ve16_c(buf: &mut [u8], d: usize) {
     for j in 0..16 {
         buf.copy_within(d - BPS..d - BPS + 16, d + j * BPS);
     }
 }
 
-// C: src/dsp/dec.c:212 HE16_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`he16_c`].
 pub fn he16(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse4_1() {
+            return super::dec_sse41::he16(buf, d);
+        }
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::he16(buf, d);
+        }
+    }
+    he16_c(buf, d)
+}
+
+// C: src/dsp/dec.c:212 HE16_C
+pub fn he16_c(buf: &mut [u8], d: usize) {
     let mut row = d;
     for _ in 0..16 {
         let v = buf[row - 1];
@@ -258,8 +330,19 @@ fn put16(v: i32, buf: &mut [u8], d: usize) {
     }
 }
 
-// C: src/dsp/dec.c:227 DC16_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`dc16_c`].
 pub fn dc16(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::dc16(buf, d);
+        }
+    }
+    dc16_c(buf, d)
+}
+
+// C: src/dsp/dec.c:227 DC16_C
+pub fn dc16_c(buf: &mut [u8], d: usize) {
     let mut dc = 16i32;
     for j in 0..16 {
         dc += buf[d - 1 + j * BPS] as i32 + buf[d + j - BPS] as i32;
@@ -267,8 +350,19 @@ pub fn dc16(buf: &mut [u8], d: usize) {
     put16(dc >> 5, buf, d);
 }
 
-// C: src/dsp/dec.c:236 DC16NoTop_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`dc16_no_top_c`].
 pub fn dc16_no_top(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::dc16_no_top(buf, d);
+        }
+    }
+    dc16_no_top_c(buf, d)
+}
+
+// C: src/dsp/dec.c:236 DC16NoTop_C
+pub fn dc16_no_top_c(buf: &mut [u8], d: usize) {
     let mut dc = 8i32;
     for j in 0..16 {
         dc += buf[d - 1 + j * BPS] as i32;
@@ -276,8 +370,19 @@ pub fn dc16_no_top(buf: &mut [u8], d: usize) {
     put16(dc >> 4, buf, d);
 }
 
-// C: src/dsp/dec.c:245 DC16NoLeft_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`dc16_no_left_c`].
 pub fn dc16_no_left(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::dc16_no_left(buf, d);
+        }
+    }
+    dc16_no_left_c(buf, d)
+}
+
+// C: src/dsp/dec.c:245 DC16NoLeft_C
+pub fn dc16_no_left_c(buf: &mut [u8], d: usize) {
     let mut dc = 8i32;
     for i in 0..16 {
         dc += buf[d + i - BPS] as i32;
@@ -285,8 +390,19 @@ pub fn dc16_no_left(buf: &mut [u8], d: usize) {
     put16(dc >> 4, buf, d);
 }
 
-// C: src/dsp/dec.c:254 DC16NoTopLeft_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`dc16_no_top_left_c`].
 pub fn dc16_no_top_left(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::dc16_no_top_left(buf, d);
+        }
+    }
+    dc16_no_top_left_c(buf, d)
+}
+
+// C: src/dsp/dec.c:254 DC16NoTopLeft_C
+pub fn dc16_no_top_left_c(buf: &mut [u8], d: usize) {
     put16(0x80, buf, d);
 }
 
@@ -321,8 +437,19 @@ fn set(buf: &mut [u8], d: usize, x: usize, y: usize, v: u8) {
     buf[d + x + y * BPS] = v;
 }
 
-// C: src/dsp/dec.c:268 VE4_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`ve4_c`].
 pub fn ve4(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::ve4(buf, d);
+        }
+    }
+    ve4_c(buf, d)
+}
+
+// C: src/dsp/dec.c:268 VE4_C
+pub fn ve4_c(buf: &mut [u8], d: usize) {
     let top = d - BPS;
     let t = |k: usize| buf[top + k - 1] as i32; // t(k) == top[k - 1]
     let vals = [
@@ -361,8 +488,19 @@ pub fn dc4(buf: &mut [u8], d: usize) {
     }
 }
 
-// C: src/dsp/dec.c:304 RD4_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`rd4_c`].
 pub fn rd4(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::rd4(buf, d);
+        }
+    }
+    rd4_c(buf, d)
+}
+
+// C: src/dsp/dec.c:304 RD4_C
+pub fn rd4_c(buf: &mut [u8], d: usize) {
     let i = buf[d - 1] as i32;
     let j = buf[d - 1 + BPS] as i32;
     let k = buf[d - 1 + 2 * BPS] as i32;
@@ -395,8 +533,19 @@ pub fn rd4(buf: &mut [u8], d: usize) {
     set(buf, d, 3, 0, avg3(dd, c, b));
 }
 
-// C: src/dsp/dec.c:323 LD4_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`ld4_c`].
 pub fn ld4(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::ld4(buf, d);
+        }
+    }
+    ld4_c(buf, d)
+}
+
+// C: src/dsp/dec.c:323 LD4_C
+pub fn ld4_c(buf: &mut [u8], d: usize) {
     let t = |k: usize| buf[d + k - BPS] as i32;
     let (a, b, c, dd, e, f, g, h) = (t(0), t(1), t(2), t(3), t(4), t(5), t(6), t(7));
     set(buf, d, 0, 0, avg3(a, b, c));
@@ -422,8 +571,19 @@ pub fn ld4(buf: &mut [u8], d: usize) {
     set(buf, d, 3, 3, avg3(g, h, h));
 }
 
-// C: src/dsp/dec.c:342 VR4_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`vr4_c`].
 pub fn vr4(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::vr4(buf, d);
+        }
+    }
+    vr4_c(buf, d)
+}
+
+// C: src/dsp/dec.c:342 VR4_C
+pub fn vr4_c(buf: &mut [u8], d: usize) {
     let i = buf[d - 1] as i32;
     let j = buf[d - 1 + BPS] as i32;
     let k = buf[d - 1 + 2 * BPS] as i32;
@@ -457,8 +617,19 @@ pub fn vr4(buf: &mut [u8], d: usize) {
     set(buf, d, 3, 1, avg3(b, c, dd));
 }
 
-// C: src/dsp/dec.c:364 VL4_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`vl4_c`].
 pub fn vl4(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::vl4(buf, d);
+        }
+    }
+    vl4_c(buf, d)
+}
+
+// C: src/dsp/dec.c:364 VL4_C
+pub fn vl4_c(buf: &mut [u8], d: usize) {
     let t = |k: usize| buf[d + k - BPS] as i32;
     let (a, b, c, dd, e, f, g, h) = (t(0), t(1), t(2), t(3), t(4), t(5), t(6), t(7));
     set(buf, d, 0, 0, avg2(a, b));
@@ -559,8 +730,19 @@ pub const VP8_PRED_LUMA4: [VP8PredFunc; NUM_BMODES] =
 //------------------------------------------------------------------------------
 // Chroma
 
-// C: src/dsp/dec.c:433 VE8uv_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`ve8uv_c`].
 pub fn ve8uv(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::ve8uv(buf, d);
+        }
+    }
+    ve8uv_c(buf, d)
+}
+
+// C: src/dsp/dec.c:433 VE8uv_C
+pub fn ve8uv_c(buf: &mut [u8], d: usize) {
     for j in 0..8 {
         buf.copy_within(d - BPS..d - BPS + 8, d + j * BPS);
     }
@@ -584,8 +766,19 @@ fn put8x8uv(value: u8, buf: &mut [u8], d: usize) {
     }
 }
 
-// C: src/dsp/dec.c:456 DC8uv_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`dc8uv_c`].
 pub fn dc8uv(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::dc8uv(buf, d);
+        }
+    }
+    dc8uv_c(buf, d)
+}
+
+// C: src/dsp/dec.c:456 DC8uv_C
+pub fn dc8uv_c(buf: &mut [u8], d: usize) {
     let mut dc0 = 8i32;
     for i in 0..8 {
         dc0 += buf[d + i - BPS] as i32 + buf[d - 1 + i * BPS] as i32;
@@ -593,8 +786,19 @@ pub fn dc8uv(buf: &mut [u8], d: usize) {
     put8x8uv((dc0 >> 4) as u8, buf, d);
 }
 
-// C: src/dsp/dec.c:465 DC8uvNoLeft_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`dc8uv_no_left_c`].
 pub fn dc8uv_no_left(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::dc8uv_no_left(buf, d);
+        }
+    }
+    dc8uv_no_left_c(buf, d)
+}
+
+// C: src/dsp/dec.c:465 DC8uvNoLeft_C
+pub fn dc8uv_no_left_c(buf: &mut [u8], d: usize) {
     let mut dc0 = 4i32;
     for i in 0..8 {
         dc0 += buf[d + i - BPS] as i32;
@@ -602,8 +806,19 @@ pub fn dc8uv_no_left(buf: &mut [u8], d: usize) {
     put8x8uv((dc0 >> 3) as u8, buf, d);
 }
 
-// C: src/dsp/dec.c:474 DC8uvNoTop_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`dc8uv_no_top_c`].
 pub fn dc8uv_no_top(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::dc8uv_no_top(buf, d);
+        }
+    }
+    dc8uv_no_top_c(buf, d)
+}
+
+// C: src/dsp/dec.c:474 DC8uvNoTop_C
+pub fn dc8uv_no_top_c(buf: &mut [u8], d: usize) {
     let mut dc0 = 4i32;
     for i in 0..8 {
         dc0 += buf[d - 1 + i * BPS] as i32;
@@ -611,8 +826,19 @@ pub fn dc8uv_no_top(buf: &mut [u8], d: usize) {
     put8x8uv((dc0 >> 3) as u8, buf, d);
 }
 
-// C: src/dsp/dec.c:483 DC8uvNoTopLeft_C
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`dc8uv_no_top_left_c`].
 pub fn dc8uv_no_top_left(buf: &mut [u8], d: usize) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::dc8uv_no_top_left(buf, d);
+        }
+    }
+    dc8uv_no_top_left_c(buf, d)
+}
+
+// C: src/dsp/dec.c:483 DC8uvNoTopLeft_C
+pub fn dc8uv_no_top_left_c(buf: &mut [u8], d: usize) {
     put8x8uv(0x80, buf, d);
 }
 
@@ -728,8 +954,19 @@ fn needs_filter2(p: &[u8], o: usize, step: usize, t: i32, it: i32) -> bool {
 //------------------------------------------------------------------------------
 // Simple In-loop filtering (Paragraph 15.2)
 
-// C: src/dsp/dec.c:564 SimpleVFilter16_C (VP8SimpleVFilter16)
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`vp8_simple_vfilter16_c`].
 pub fn vp8_simple_vfilter16(p: &mut [u8], off: usize, stride: usize, thresh: i32) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::vp8_simple_vfilter16(p, off, stride, thresh);
+        }
+    }
+    vp8_simple_vfilter16_c(p, off, stride, thresh)
+}
+
+// C: src/dsp/dec.c:564 SimpleVFilter16_C (VP8SimpleVFilter16)
+pub fn vp8_simple_vfilter16_c(p: &mut [u8], off: usize, stride: usize, thresh: i32) {
     let thresh2 = 2 * thresh + 1;
     for i in 0..16 {
         if needs_filter(p, off + i, stride, thresh2) {
@@ -738,8 +975,19 @@ pub fn vp8_simple_vfilter16(p: &mut [u8], off: usize, stride: usize, thresh: i32
     }
 }
 
-// C: src/dsp/dec.c:574 SimpleHFilter16_C (VP8SimpleHFilter16)
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`vp8_simple_hfilter16_c`].
 pub fn vp8_simple_hfilter16(p: &mut [u8], off: usize, stride: usize, thresh: i32) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::vp8_simple_hfilter16(p, off, stride, thresh);
+        }
+    }
+    vp8_simple_hfilter16_c(p, off, stride, thresh)
+}
+
+// C: src/dsp/dec.c:574 SimpleHFilter16_C (VP8SimpleHFilter16)
+pub fn vp8_simple_hfilter16_c(p: &mut [u8], off: usize, stride: usize, thresh: i32) {
     let thresh2 = 2 * thresh + 1;
     for i in 0..16 {
         if needs_filter(p, off + i * stride, 1, thresh2) {
@@ -748,8 +996,19 @@ pub fn vp8_simple_hfilter16(p: &mut [u8], off: usize, stride: usize, thresh: i32
     }
 }
 
-// C: src/dsp/dec.c:584 SimpleVFilter16i_C (VP8SimpleVFilter16i)
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`vp8_simple_vfilter16i_c`].
 pub fn vp8_simple_vfilter16i(p: &mut [u8], off: usize, stride: usize, thresh: i32) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::vp8_simple_vfilter16i(p, off, stride, thresh);
+        }
+    }
+    vp8_simple_vfilter16i_c(p, off, stride, thresh)
+}
+
+// C: src/dsp/dec.c:584 SimpleVFilter16i_C (VP8SimpleVFilter16i)
+pub fn vp8_simple_vfilter16i_c(p: &mut [u8], off: usize, stride: usize, thresh: i32) {
     let mut off = off;
     for _ in 0..3 {
         off += 4 * stride;
@@ -757,8 +1016,19 @@ pub fn vp8_simple_vfilter16i(p: &mut [u8], off: usize, stride: usize, thresh: i3
     }
 }
 
-// C: src/dsp/dec.c:592 SimpleHFilter16i_C (VP8SimpleHFilter16i)
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`vp8_simple_hfilter16i_c`].
 pub fn vp8_simple_hfilter16i(p: &mut [u8], off: usize, stride: usize, thresh: i32) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::vp8_simple_hfilter16i(p, off, stride, thresh);
+        }
+    }
+    vp8_simple_hfilter16i_c(p, off, stride, thresh)
+}
+
+// C: src/dsp/dec.c:592 SimpleHFilter16i_C (VP8SimpleHFilter16i)
+pub fn vp8_simple_hfilter16i_c(p: &mut [u8], off: usize, stride: usize, thresh: i32) {
     let mut off = off;
     for _ in 0..3 {
         off += 4;
@@ -823,8 +1093,19 @@ fn filter_loop24(
     }
 }
 
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`vp8_vfilter16_c`].
+pub fn vp8_vfilter16(p: &mut [u8], off: usize, stride: usize, thresh: i32, ithresh: i32, hev_thresh: i32) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::vp8_vfilter16(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
+    vp8_vfilter16_c(p, off, stride, thresh, ithresh, hev_thresh)
+}
+
 // C: src/dsp/dec.c:640 VFilter16_C (VP8VFilter16) - on macroblock edges
-pub fn vp8_vfilter16(
+pub fn vp8_vfilter16_c(
     p: &mut [u8],
     off: usize,
     stride: usize,
@@ -835,8 +1116,19 @@ pub fn vp8_vfilter16(
     filter_loop26(p, off, stride, 1, 16, thresh, ithresh, hev_thresh);
 }
 
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`vp8_hfilter16_c`].
+pub fn vp8_hfilter16(p: &mut [u8], off: usize, stride: usize, thresh: i32, ithresh: i32, hev_thresh: i32) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::vp8_hfilter16(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
+    vp8_hfilter16_c(p, off, stride, thresh, ithresh, hev_thresh)
+}
+
 // C: src/dsp/dec.c:645 HFilter16_C (VP8HFilter16)
-pub fn vp8_hfilter16(
+pub fn vp8_hfilter16_c(
     p: &mut [u8],
     off: usize,
     stride: usize,
@@ -847,8 +1139,19 @@ pub fn vp8_hfilter16(
     filter_loop26(p, off, 1, stride, 16, thresh, ithresh, hev_thresh);
 }
 
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`vp8_vfilter16i_c`].
+pub fn vp8_vfilter16i(p: &mut [u8], off: usize, stride: usize, thresh: i32, ithresh: i32, hev_thresh: i32) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::vp8_vfilter16i(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
+    vp8_vfilter16i_c(p, off, stride, thresh, ithresh, hev_thresh)
+}
+
 // C: src/dsp/dec.c:651 VFilter16i_C (VP8VFilter16i) - on three inner edges
-pub fn vp8_vfilter16i(
+pub fn vp8_vfilter16i_c(
     p: &mut [u8],
     off: usize,
     stride: usize,
@@ -863,8 +1166,19 @@ pub fn vp8_vfilter16i(
     }
 }
 
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`vp8_hfilter16i_c`].
+pub fn vp8_hfilter16i(p: &mut [u8], off: usize, stride: usize, thresh: i32, ithresh: i32, hev_thresh: i32) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::vp8_hfilter16i(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
+    vp8_hfilter16i_c(p, off, stride, thresh, ithresh, hev_thresh)
+}
+
 // C: src/dsp/dec.c:662 HFilter16i_C (VP8HFilter16i)
-pub fn vp8_hfilter16i(
+pub fn vp8_hfilter16i_c(
     p: &mut [u8],
     off: usize,
     stride: usize,
@@ -879,9 +1193,21 @@ pub fn vp8_hfilter16i(
     }
 }
 
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`vp8_vfilter8_c`].
+#[allow(clippy::too_many_arguments)]
+pub fn vp8_vfilter8(u: &mut [u8], u_off: usize, v: &mut [u8], v_off: usize, stride: usize, thresh: i32, ithresh: i32, hev_thresh: i32) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::vp8_vfilter8(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
+    vp8_vfilter8_c(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh)
+}
+
 // C: src/dsp/dec.c:674 VFilter8_C (VP8VFilter8) - 8-pixels wide variant, for chroma filtering
 #[allow(clippy::too_many_arguments)]
-pub fn vp8_vfilter8(
+pub fn vp8_vfilter8_c(
     u: &mut [u8],
     u_off: usize,
     v: &mut [u8],
@@ -895,9 +1221,21 @@ pub fn vp8_vfilter8(
     filter_loop26(v, v_off, stride, 1, 8, thresh, ithresh, hev_thresh);
 }
 
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`vp8_hfilter8_c`].
+#[allow(clippy::too_many_arguments)]
+pub fn vp8_hfilter8(u: &mut [u8], u_off: usize, v: &mut [u8], v_off: usize, stride: usize, thresh: i32, ithresh: i32, hev_thresh: i32) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::vp8_hfilter8(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
+    vp8_hfilter8_c(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh)
+}
+
 // C: src/dsp/dec.c:682 HFilter8_C (VP8HFilter8)
 #[allow(clippy::too_many_arguments)]
-pub fn vp8_hfilter8(
+pub fn vp8_hfilter8_c(
     u: &mut [u8],
     u_off: usize,
     v: &mut [u8],
@@ -911,9 +1249,21 @@ pub fn vp8_hfilter8(
     filter_loop26(v, v_off, 1, stride, 8, thresh, ithresh, hev_thresh);
 }
 
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`vp8_vfilter8i_c`].
+#[allow(clippy::too_many_arguments)]
+pub fn vp8_vfilter8i(u: &mut [u8], u_off: usize, v: &mut [u8], v_off: usize, stride: usize, thresh: i32, ithresh: i32, hev_thresh: i32) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::vp8_vfilter8i(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
+    vp8_vfilter8i_c(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh)
+}
+
 // C: src/dsp/dec.c:690 VFilter8i_C (VP8VFilter8i)
 #[allow(clippy::too_many_arguments)]
-pub fn vp8_vfilter8i(
+pub fn vp8_vfilter8i_c(
     u: &mut [u8],
     u_off: usize,
     v: &mut [u8],
@@ -945,9 +1295,21 @@ pub fn vp8_vfilter8i(
     );
 }
 
+/// Dispatcher (C `*Init` function-pointer install): SSE4.1 > SSE2 > scalar [`vp8_hfilter8i_c`].
+#[allow(clippy::too_many_arguments)]
+pub fn vp8_hfilter8i(u: &mut [u8], u_off: usize, v: &mut [u8], v_off: usize, stride: usize, thresh: i32, ithresh: i32, hev_thresh: i32) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::dec_sse2::vp8_hfilter8i(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
+    vp8_hfilter8i_c(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh)
+}
+
 // C: src/dsp/dec.c:698 HFilter8i_C (VP8HFilter8i)
 #[allow(clippy::too_many_arguments)]
-pub fn vp8_hfilter8i(
+pub fn vp8_hfilter8i_c(
     u: &mut [u8],
     u_off: usize,
     v: &mut [u8],
