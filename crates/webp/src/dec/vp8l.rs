@@ -2165,31 +2165,83 @@ fn emit_rows_yuva(
     let u0 = plane_row_start(yuva.u_off, u_stride, y_pos >> 1);
     let v0 = plane_row_start(yuva.v_off, v_stride, y_pos >> 1);
     let a0 = plane_row_start(yuva.a_off, a_stride, y_pos);
-    webp_import_yuva_from_rgba(
-        &src_bytes,
-        r_off,
-        g_off,
-        b_off,
-        a_off,
-        4,
-        in_stride_bytes,
-        has_alpha,
-        width,
-        num_rows as usize,
-        &mut dec.accumulated_rgb_pixels,
-        y_stride as usize,
-        u_stride as usize,
-        v_stride as usize,
-        a_stride as usize,
-        &mut yuva.y[y0..],
-        &mut yuva.u[u0..],
-        &mut yuva.v[v0..],
-        if dst_a_present {
-            Some(&mut yuva.a[a0..])
+    if y_stride >= 0 && u_stride >= 0 && v_stride >= 0 && a_stride >= 0 {
+        webp_import_yuva_from_rgba(
+            &src_bytes,
+            r_off,
+            g_off,
+            b_off,
+            a_off,
+            4,
+            in_stride_bytes,
+            has_alpha,
+            width,
+            num_rows as usize,
+            &mut dec.accumulated_rgb_pixels,
+            y_stride as usize,
+            u_stride as usize,
+            v_stride as usize,
+            a_stride as usize,
+            &mut yuva.y[y0..],
+            &mut yuva.u[u0..],
+            &mut yuva.v[v0..],
+            if dst_a_present {
+                Some(&mut yuva.a[a0..])
+            } else {
+                None
+            },
+        );
+    } else {
+        // Flipped output (negative plane strides): C walks the planes backwards through pointer arithmetic, which
+        // slices cannot do. Convert into tightly packed temporary planes, then copy each row to its place.
+        let rows = num_rows as usize;
+        let uv_w = (width + 1) >> 1;
+        let mut ty = vec![0u8; rows * width];
+        let mut tu = vec![0u8; (rows >> 1) * uv_w];
+        let mut tv = vec![0u8; (rows >> 1) * uv_w];
+        let mut ta = if dst_a_present {
+            vec![0u8; rows * width]
         } else {
-            None
-        },
-    );
+            Vec::new()
+        };
+        webp_import_yuva_from_rgba(
+            &src_bytes,
+            r_off,
+            g_off,
+            b_off,
+            a_off,
+            4,
+            in_stride_bytes,
+            has_alpha,
+            width,
+            rows,
+            &mut dec.accumulated_rgb_pixels,
+            width,
+            uv_w,
+            uv_w,
+            width,
+            &mut ty,
+            &mut tu,
+            &mut tv,
+            if dst_a_present {
+                Some(&mut ta[..])
+            } else {
+                None
+            },
+        );
+        let place = |dst: &mut [u8], start: usize, stride: i32, src: &[u8], w: usize, n: usize| {
+            for r in 0..n {
+                let d = (start as i64 + r as i64 * stride as i64) as usize;
+                dst[d..d + w].copy_from_slice(&src[r * w..(r + 1) * w]);
+            }
+        };
+        place(&mut yuva.y, y0, y_stride, &ty, width, rows);
+        place(&mut yuva.u, u0, u_stride, &tu, uv_w, rows >> 1);
+        place(&mut yuva.v, v0, v_stride, &tv, uv_w, rows >> 1);
+        if dst_a_present {
+            place(&mut yuva.a, a0, a_stride, &ta, width, rows);
+        }
+    }
 
     y_pos += num_rows;
     if y_pos_final == io.crop_bottom - io.crop_top && y_pos < y_pos_final {

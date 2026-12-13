@@ -88,12 +88,7 @@ fn shard(k: usize, n: usize) {
                 continue;
             }
             let mode = modes[(i + pi) % modes.len()];
-            let mut o = opts[(i + pi / 2) % opts.len()];
-            // Pre-existing limitation outside idec.rs: lossless + YUV(A) output + flip (negative plane strides)
-            // panics in dsp::yuv::webp_import_yuva_from_rgba (usize strides); not exercised here, see report.
-            if o[12] != 0 && mode >= MODE_YUV && f[5] == 2 {
-                o[12] = 0;
-            }
+            let o = opts[(i + pi / 2) % opts.len()];
             let append = (i + pi) % 2 == 1;
             let cfg = Cfg {
                 opts: Some(o),
