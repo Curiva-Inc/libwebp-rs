@@ -128,7 +128,16 @@ pub fn webp_cleanup_transparent_area(pic: &mut WebPPicture) {
             let mut need_reset = true;
             let mut x = 0usize;
             while x + SIZE <= width {
-                if smoothen_block(&pic.a, a_ptr + x, a_stride, &mut pic.y, y_ptr + x, y_stride, SIZE, SIZE) {
+                if smoothen_block(
+                    &pic.a,
+                    a_ptr + x,
+                    a_stride,
+                    &mut pic.y,
+                    y_ptr + x,
+                    y_stride,
+                    SIZE,
+                    SIZE,
+                ) {
                     if need_reset {
                         values[0] = pic.y[y_ptr + x];
                         values[1] = pic.u[u_ptr + (x >> 1)];
@@ -144,7 +153,16 @@ pub fn webp_cleanup_transparent_area(pic: &mut WebPPicture) {
                 x += SIZE;
             }
             if x < width {
-                smoothen_block(&pic.a, a_ptr + x, a_stride, &mut pic.y, y_ptr + x, y_stride, width - x, SIZE);
+                smoothen_block(
+                    &pic.a,
+                    a_ptr + x,
+                    a_stride,
+                    &mut pic.y,
+                    y_ptr + x,
+                    y_stride,
+                    width - x,
+                    SIZE,
+                );
             }
             a_ptr += SIZE * a_stride;
             y_ptr += SIZE * y_stride;
@@ -156,11 +174,29 @@ pub fn webp_cleanup_transparent_area(pic: &mut WebPPicture) {
             let sub_height = height - y;
             let mut x = 0usize;
             while x + SIZE <= width {
-                smoothen_block(&pic.a, a_ptr + x, a_stride, &mut pic.y, y_ptr + x, y_stride, SIZE, sub_height);
+                smoothen_block(
+                    &pic.a,
+                    a_ptr + x,
+                    a_stride,
+                    &mut pic.y,
+                    y_ptr + x,
+                    y_stride,
+                    SIZE,
+                    sub_height,
+                );
                 x += SIZE;
             }
             if x < width {
-                smoothen_block(&pic.a, a_ptr + x, a_stride, &mut pic.y, y_ptr + x, y_stride, width - x, sub_height);
+                smoothen_block(
+                    &pic.a,
+                    a_ptr + x,
+                    a_stride,
+                    &mut pic.y,
+                    y_ptr + x,
+                    y_stride,
+                    width - x,
+                    sub_height,
+                );
             }
         }
     }
@@ -174,9 +210,11 @@ fn blend(v0: i32, v1: i32, alpha: i32) -> i32 {
 
 fn blend_10bit(v0: i32, v1: i32, alpha: u32) -> i32 {
     // C: unsigned arithmetic since `alpha` is uint32_t; all operands are non-negative and small.
-    ((((v0 as u32).wrapping_mul(1020u32.wrapping_sub(alpha)).wrapping_add((v1 as u32).wrapping_mul(alpha)))
-        .wrapping_mul(0x101)
-        .wrapping_add(1024))
+    ((((v0 as u32)
+        .wrapping_mul(1020u32.wrapping_sub(alpha))
+        .wrapping_add((v1 as u32).wrapping_mul(alpha)))
+    .wrapping_mul(0x101)
+    .wrapping_add(1024))
         >> 18) as i32
 }
 
@@ -204,20 +242,28 @@ pub fn webp_blend_alpha(picture: &mut WebPPicture, background_rgb: u32) {
             return; // nothing to do
         }
         let width = picture.width as usize;
-        let (y_stride, uv_stride, a_stride) =
-            (picture.y_stride as usize, picture.uv_stride as usize, picture.a_stride as usize);
+        let (y_stride, uv_stride, a_stride) = (
+            picture.y_stride as usize,
+            picture.uv_stride as usize,
+            picture.a_stride as usize,
+        );
         let (mut y_ptr, mut u_ptr, mut v_ptr, mut a_ptr) = (0usize, 0usize, 0usize, 0usize);
         for y in 0..picture.height as usize {
             // Luma blending
             for x in 0..width {
                 let alpha = picture.a[a_ptr + x];
                 if alpha < 0xff {
-                    picture.y[y_ptr + x] = blend(y0, picture.y[y_ptr + x] as i32, alpha as i32) as u8;
+                    picture.y[y_ptr + x] =
+                        blend(y0, picture.y[y_ptr + x] as i32, alpha as i32) as u8;
                 }
             }
             // Chroma blending every even line
             if (y & 1) == 0 {
-                let a_ptr2 = if y + 1 == picture.height as usize { a_ptr } else { a_ptr + a_stride };
+                let a_ptr2 = if y + 1 == picture.height as usize {
+                    a_ptr
+                } else {
+                    a_ptr + a_stride
+                };
                 let a = &picture.a;
                 for x in 0..uv_width {
                     // Average four alpha values into a single blending weight.
@@ -225,15 +271,19 @@ pub fn webp_blend_alpha(picture: &mut WebPPicture, background_rgb: u32) {
                         + a[a_ptr + 2 * x + 1] as u32
                         + a[a_ptr2 + 2 * x] as u32
                         + a[a_ptr2 + 2 * x + 1] as u32;
-                    picture.u[u_ptr + x] = blend_10bit(u0, picture.u[u_ptr + x] as i32, alpha) as u8;
-                    picture.v[v_ptr + x] = blend_10bit(v0, picture.v[v_ptr + x] as i32, alpha) as u8;
+                    picture.u[u_ptr + x] =
+                        blend_10bit(u0, picture.u[u_ptr + x] as i32, alpha) as u8;
+                    picture.v[v_ptr + x] =
+                        blend_10bit(v0, picture.v[v_ptr + x] as i32, alpha) as u8;
                 }
                 if picture.width & 1 != 0 {
                     // rightmost pixel
                     let x = uv_width;
                     let alpha = 2 * (a[a_ptr + 2 * x] as u32 + a[a_ptr2 + 2 * x] as u32);
-                    picture.u[u_ptr + x] = blend_10bit(u0, picture.u[u_ptr + x] as i32, alpha) as u8;
-                    picture.v[v_ptr + x] = blend_10bit(v0, picture.v[v_ptr + x] as i32, alpha) as u8;
+                    picture.u[u_ptr + x] =
+                        blend_10bit(u0, picture.u[u_ptr + x] as i32, alpha) as u8;
+                    picture.v[v_ptr + x] =
+                        blend_10bit(v0, picture.v[v_ptr + x] as i32, alpha) as u8;
                 }
             } else {
                 u_ptr += uv_stride;
