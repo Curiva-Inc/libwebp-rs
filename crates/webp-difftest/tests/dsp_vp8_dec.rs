@@ -89,8 +89,23 @@ fn dsp_vp8_dec_clip_tables_match_c() {
     eprintln!("dec_clip_tables: {n} table entries matched");
 }
 
+/// The C oracle is built scalar by default and with NEON under `--features simd`. Out-of-contract inputs (full-range
+/// int16 coefficients) make the C NEON transforms saturate where the scalar C wraps, so each Rust path is compared
+/// with the matching C build: scalar Rust vs scalar C by default, Rust NEON vs C NEON under `simd`.
+fn matching_build<R>(f: impl FnOnce() -> R) -> R {
+    if cfg!(feature = "simd") {
+        f()
+    } else {
+        webp::dsp::cpu::with_simd_disabled(f)
+    }
+}
+
 #[test]
 fn dsp_vp8_dec_transform_match_c() {
+    matching_build(dsp_vp8_dec_transform_match_c_impl);
+}
+
+fn dsp_vp8_dec_transform_match_c_impl() {
     init();
     let mut r = rng(11);
     let mut cases = 0;
