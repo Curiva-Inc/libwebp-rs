@@ -1,6 +1,7 @@
 //! Differential tests: `webp::enc::token` against the original C `token_enc.c`
 //! (through crates/webp-oracle/c/shim_enc_vp8frame_token.c).
-use webp::dsp::cost::{VP8Residual, NUM_BANDS, NUM_CTX, NUM_PROBAS};
+use webp::dsp::cost::{NUM_BANDS, NUM_CTX, NUM_PROBAS};
+use webp::enc::cost::{vp8_init_residual, vp8_set_residual_coeffs};
 use webp::enc::token::*;
 use webp::utils::bit_writer::VP8BitWriter;
 use webp_difftest::Rng;
@@ -107,21 +108,12 @@ fn run_rust(case: &Case, page_size: i32, final_pass: bool) -> (Vec<u8>, Vec<u32>
     let nb = case.hdr.len() / 3;
     let mut tb = VP8TBuffer::init(page_size);
     let mut stats: [TypeStats; 4] = [[[[0u32; NUM_PROBAS]; NUM_CTX]; NUM_BANDS]; 4];
-    let dummy_prob = [[[0u8; NUM_PROBAS]; NUM_CTX]; NUM_BANDS];
-    let dummy_cost = [[[0u16; 68]; NUM_CTX]; NUM_BANDS];
     let mut ret = Vec::new();
     for i in 0..nb {
         let c = &case.coeffs[16 * i..16 * i + 16];
         let ty = case.hdr[3 * i] as usize;
-        let mut res = VP8Residual {
-            first: case.hdr[3 * i + 1],
-            last: -1,
-            coeffs: c,
-            coeff_type: ty as i32,
-            prob: &dummy_prob,
-            costs: &dummy_cost,
-        };
-        webp::dsp::cost::set_residual_coeffs(c, &mut res);
+        let mut res = vp8_init_residual(case.hdr[3 * i + 1], ty as i32);
+        vp8_set_residual_coeffs(c, &mut res);
         ret.push(vp8_record_coeff_tokens(
             case.hdr[3 * i + 2] as usize,
             &res,
