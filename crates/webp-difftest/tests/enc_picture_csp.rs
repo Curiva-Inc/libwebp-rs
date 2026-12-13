@@ -76,7 +76,7 @@ fn c_flat(
         return None;
     }
     let (wu, hu) = (w as usize, h as usize);
-    let uvn = ((wu + 1) / 2) * ((hu + 1) / 2);
+    let uvn = wu.div_ceil(2) * hu.div_ceil(2);
     let use_argb = info[2] != 0;
     let has_alpha = !use_argb && (info[3] & 4) != 0;
     Some(if use_argb {
@@ -251,7 +251,7 @@ fn enc_picture_import_matches_c() {
                 for (ki, &k) in KINDS.iter().enumerate() {
                     for (ai, &al) in ALPHAS.iter().enumerate() {
                         // keep the grid moderate: rotate kinds/alphas against sizes
-                        if (ki + ai + zi + fmt as usize) % 3 != 0 {
+                        if !(ki + ai + zi + fmt as usize).is_multiple_of(3) {
                             continue;
                         }
                         let img = image(k, al, w, h, (zi * 31 + ki * 7 + ai) as u64 + 1);
@@ -339,7 +339,7 @@ fn make_flat(
         for i in 0..w * h {
             f.y.push(img[i * 4 + 1]);
         }
-        let (uw, uh) = ((w + 1) / 2, (h + 1) / 2);
+        let (uw, uh) = (w.div_ceil(2), h.div_ceil(2));
         for j in 0..uh {
             for i in 0..uw {
                 let s = ((2 * j).min(h - 1) * w + (2 * i).min(w - 1)) * 4;

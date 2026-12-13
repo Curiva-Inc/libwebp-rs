@@ -115,11 +115,11 @@ fn random_coeffs(rng: &mut Rng, p0: &[u8]) -> Vec<u8> {
 fn flat_proba_array(c: &[u8]) -> [[[[u8; 11]; 3]; 8]; 4] {
     let mut a = [[[[0u8; 11]; 3]; 8]; 4];
     let mut i = 0;
-    for t in 0..4 {
-        for b in 0..8 {
-            for x in 0..3 {
-                for p in 0..11 {
-                    a[t][b][x][p] = c[i];
+    for t in a.iter_mut() {
+        for b in t.iter_mut() {
+            for x in b.iter_mut() {
+                for p in x.iter_mut() {
+                    *p = c[i];
                     i += 1;
                 }
             }
@@ -190,9 +190,11 @@ fn enc_vp8core_cost_and_stats() {
             )
         };
 
-        let mut proba = VP8EncProba::default();
-        proba.coeffs = flat_proba_array(&coeffs);
-        proba.dirty = 1;
+        let mut proba = VP8EncProba {
+            coeffs: flat_proba_array(&coeffs),
+            dirty: 1,
+            ..Default::default()
+        };
         vp8_calculate_level_costs(&mut proba);
         assert_eq!(proba.dirty, 0);
         let lc: Vec<u16> = proba
@@ -205,11 +207,11 @@ fn enc_vp8core_cost_and_stats() {
             .collect();
         assert_eq!(lc, level_cost_c, "level costs round {round}");
         let mut i = 0;
-        for t in 0..4 {
-            for b in 0..8 {
-                for c in 0..3 {
-                    for p in 0..11 {
-                        proba.stats[t][b][c][p] = stats[i];
+        for t in proba.stats.iter_mut() {
+            for b in t.iter_mut() {
+                for c in b.iter_mut() {
+                    for p in c.iter_mut() {
+                        *p = stats[i];
                         i += 1;
                     }
                 }
@@ -229,11 +231,11 @@ fn enc_vp8core_cost_and_stats() {
             cases += 1;
         }
         let mut sr = Vec::new();
-        for t in 0..4 {
-            for b in 0..8 {
-                for c in 0..3 {
-                    for p in 0..11 {
-                        sr.push(proba.stats[t][b][c][p]);
+        for t in proba.stats.iter() {
+            for b in t.iter() {
+                for c in b.iter() {
+                    for &p in c.iter() {
+                        sr.push(p);
                     }
                 }
             }

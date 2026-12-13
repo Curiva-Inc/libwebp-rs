@@ -3,7 +3,8 @@
 //! Port of `src/mux/muxedit.c`: life of a mux object, the `Set`/`Delete` API and `WebPMuxAssemble`.
 
 use super::muxinternal::*;
-use super::muxread::{mux_image_finalize, vp8l_check_signature, webp_mux_create, webp_mux_num_chunks};
+use super::muxread::{mux_image_finalize, webp_mux_create, webp_mux_num_chunks};
+use crate::dec::vp8l::vp8l_check_signature;
 use crate::types::*;
 use crate::utils::misc::{get_le24, put_le16, put_le24, put_le32};
 

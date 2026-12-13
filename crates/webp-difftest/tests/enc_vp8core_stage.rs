@@ -1,6 +1,8 @@
 //! Differential tests: `webp::enc::{analysis, quant, iterator, cost}` (VP8EncAnalyze, VP8SetSegmentParams,
 //! level costs, VP8Decimate with every RD level, iterator import/boundary/nz bookkeeping, coefficient
 //! statistics) against the original C (through crates/webp-oracle/c/shim_enc_vp8core_stage.c).
+// C-shaped index loops over the encoder's fixed-size arrays are kept so the dumps stay diffable against the C.
+#![allow(clippy::needless_range_loop)]
 mod enc_vp8core_common;
 
 use enc_vp8core_common::{new_enc, Dump};
@@ -59,7 +61,7 @@ struct Yuv {
 }
 
 fn to_yuv(rgba: &[u8], w: usize, h: usize) -> Yuv {
-    let (uw, uh) = ((w + 1) / 2, (h + 1) / 2);
+    let (uw, uh) = (w.div_ceil(2), h.div_ceil(2));
     let mut y = vec![0u8; w * h];
     let mut u = vec![0u8; uw * uh];
     let mut v = vec![0u8; uw * uh];
@@ -99,20 +101,20 @@ fn to_yuv(rgba: &[u8], w: usize, h: usize) -> Yuv {
 }
 
 fn dump_matrix(d: &mut Dump, m: &VP8Matrix) {
-    for i in 0..16 {
-        d.put(m.q[i] as i64);
+    for &v in m.q.iter().take(16) {
+        d.put(v as i64);
     }
-    for i in 0..16 {
-        d.put(m.iq[i] as i64);
+    for &v in m.iq.iter().take(16) {
+        d.put(v as i64);
     }
-    for i in 0..16 {
-        d.put(m.bias[i] as i32 as i64);
+    for &v in m.bias.iter().take(16) {
+        d.put(v as i32 as i64);
     }
-    for i in 0..16 {
-        d.put(m.zthresh[i] as i32 as i64);
+    for &v in m.zthresh.iter().take(16) {
+        d.put(v as i32 as i64);
     }
-    for i in 0..16 {
-        d.put(m.sharpen[i] as i64);
+    for &v in m.sharpen.iter().take(16) {
+        d.put(v as i64);
     }
 }
 
@@ -209,6 +211,7 @@ fn record_residuals(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeS
     vp8_iterator_bytes_to_nz(enc, it);
 }
 
+#[allow(clippy::field_reassign_with_default)] // mirrors the C setup statement by statement
 fn run_rust(p: &[i32; P_COUNT], quality: f32, yuv: &Yuv) -> Vec<i32> {
     let mut config = WebPConfig::default();
     config.quality = quality;

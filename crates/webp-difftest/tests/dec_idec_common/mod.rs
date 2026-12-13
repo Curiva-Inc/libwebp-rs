@@ -136,7 +136,7 @@ fn dump(
             return (0, -1, 0, 0, out);
         };
         let w = v.width as usize;
-        let uvw = (w + 1) / 2;
+        let uvw = w.div_ceil(2);
         let mut uvh = (v.last_y + 1) / 2;
         if skip_uv && v.last_y < v.height {
             uvh = 0; // rescaled chroma rows may lag behind luma

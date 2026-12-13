@@ -119,7 +119,7 @@ fn dsp_lossless_enc_tables() {
     let mut n = 0u64;
     assert_eq!(
         rs::LOG_2_RECIPROCAL.to_bits(),
-        1.44269504088896338700465094007086f64.to_bits()
+        std::f64::consts::LOG2_E.to_bits()
     );
     assert_eq!(
         rs::LOG_2_RECIPROCAL_FIXED,
@@ -485,7 +485,7 @@ fn dsp_lossless_enc_color_transforms() {
     }
     // Exhaustive multipliers on a pixel set covering every green/red byte.
     let src: Vec<u32> = (0..256u32)
-        .map(|g| 0x7f00_0000 | (g << 8) | (g * 37 & 0xff) | ((255 - g) << 16))
+        .map(|g| 0x7f00_0000 | (g << 8) | ((g * 37) & 0xff) | ((255 - g) << 16))
         .collect();
     for g2r in 0..=255u8 {
         for g2b in (0..=255u8).step_by(5) {

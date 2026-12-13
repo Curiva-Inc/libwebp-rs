@@ -14,8 +14,8 @@ pub const WEBP_FILTER_GRADIENT: i32 = 3;
 /// End marker.
 pub const WEBP_FILTER_LAST: i32 = WEBP_FILTER_GRADIENT + 1;
 /// Meta-types.
-pub const WEBP_FILTER_BEST: i32 = WEBP_FILTER_LAST;
-pub const WEBP_FILTER_FAST: i32 = WEBP_FILTER_LAST + 1;
+pub const WEBP_FILTER_BEST: i32 = WEBP_FILTER_LAST + 1;
+pub const WEBP_FILTER_FAST: i32 = WEBP_FILTER_LAST + 2;
 
 /// `WebPFilterFunc`: filters the `stride * height` image `data` (only `width` bytes of each line are used)
 /// into `filtered_data`.

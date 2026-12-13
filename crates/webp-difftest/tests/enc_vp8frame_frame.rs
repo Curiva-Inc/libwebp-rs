@@ -2,6 +2,8 @@
 //! (the C file is `#include`d by crates/webp-oracle/c/shim_enc_vp8frame_frame.c so its static helpers can be
 //! called): probability finalization, 2-pass convergence (`PassStats`), PSNR, and residual coding / recording /
 //! tokenisation over several macroblocks.
+// C-shaped index loops over the encoder's fixed-size arrays are kept so the dumps stay diffable against the C.
+#![allow(clippy::needless_range_loop)]
 mod enc_vp8frame_common;
 
 use enc_vp8frame_common::new_enc;
@@ -109,11 +111,11 @@ fn enc_vp8frame_finalize_probas() {
         let mut pic = WebPPicture::default();
         let mut enc = new_enc(&config, &mut pic, mb_w, mb_h);
         let mut k = 0;
-        for t in 0..4 {
-            for b in 0..8 {
-                for c in 0..3 {
-                    for p in 0..11 {
-                        enc.proba.stats[t][b][c][p] = stats[k];
+        for t in enc.proba.stats.iter_mut() {
+            for b in t.iter_mut() {
+                for c in b.iter_mut() {
+                    for p in c.iter_mut() {
+                        *p = stats[k];
                         k += 1;
                     }
                 }
@@ -280,7 +282,7 @@ fn enc_vp8frame_residual_coding() {
     let mut rng = Rng(0xc0de_5eed_0000_0042);
     let mut cases = 0;
     for round in 0..450 {
-        let mode = (round % 3) as i32;
+        let mode = round % 3;
         let mb_w = 1 + rng.range(4) as i32;
         let mb_h = 1 + rng.range(3) as i32;
         let num_parts = if mode == 2 {

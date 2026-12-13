@@ -14,8 +14,8 @@ use super::iterator::{
     vp8_iterator_import, vp8_iterator_init, vp8_iterator_is_done, vp8_iterator_next,
     vp8_iterator_progress, vp8_iterator_set_count_down, vp8_iterator_set_row, vp8_set_intra16_mode,
     vp8_set_intra4_mode, vp8_set_intra_uv_mode, vp8_set_segment, vp8_set_skip,
-    webp_report_progress,
 };
+use super::webp::webp_report_progress;
 use super::quant::{
     vp8_make_chroma8_preds, vp8_make_luma16_preds, VP8_I16_MODE_OFFSETS, VP8_UV_MODE_OFFSETS,
 };

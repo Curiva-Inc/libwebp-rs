@@ -46,7 +46,7 @@ fn shard(k: usize, n: usize) {
             if t.last_ys.iter().any(|&y| y > 0 && y < t.wh[1]) {
                 partial += 1;
             }
-            if t.statuses.iter().any(|&s| s == 5) {
+            if t.statuses.contains(&5) {
                 suspended += 1;
             }
             // the other feed mode for the cheap patterns

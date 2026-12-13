@@ -167,7 +167,7 @@ fn dec_api_io_init_from_options() {
 
 #[test]
 fn dec_api_allocate_buffer() {
-    let mut r = Rng(0xa110c_0004);
+    let mut r = Rng(0xa_110c_0004);
     let mut n = 0;
     let mut ok_n = 0;
     for it in 0..150_000 {

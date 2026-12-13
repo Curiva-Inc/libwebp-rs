@@ -70,8 +70,8 @@ fn gen_case(rng: &mut Rng) -> Case {
     p[9] = 1 + rng.range(4) as i32; // num_segments
     p[10] = if p[9] > 1 { rng.range(2) as i32 } else { 0 }; // update_map
     p[11] = rng.range(128) as i32; // base_quant
-    for i in 12..17 {
-        p[i] = rng.range(31) as i32 - 15; // dq_*
+    for v in &mut p[12..17] {
+        *v = rng.range(31) as i32 - 15; // dq_*
     }
     p[17] = rng.range(2) as i32; // use_skip_proba
     p[18] = 1 + rng.range(254) as i32; // skip_proba
@@ -175,9 +175,11 @@ fn run_c(c: &Case) -> (Vec<u8>, Vec<i32>) {
 fn run_rust(c: &Case) -> (Vec<u8>, Vec<i32>) {
     let p = &c.p;
     let config = WebPConfig::zeroed();
-    let mut pic = WebPPicture::default();
-    pic.width = p[20];
-    pic.height = p[21];
+    let mut pic = WebPPicture {
+        width: p[20],
+        height: p[21],
+        ..Default::default()
+    };
     let out: Rc<RefCell<Vec<u8>>> = Rc::new(RefCell::new(Vec::new()));
     let calls = Rc::new(RefCell::new(0i32));
     let fail_at = p[24];
@@ -231,11 +233,11 @@ fn run_rust(c: &Case) -> (Vec<u8>, Vec<i32>) {
     }
     enc.proba.segments = c.segments;
     let mut k = 0;
-    for t in 0..4 {
-        for b in 0..8 {
-            for cx in 0..3 {
-                for i in 0..11 {
-                    enc.proba.coeffs[t][b][cx][i] = c.coeffs[k];
+    for t in enc.proba.coeffs.iter_mut().take(4) {
+        for b in t.iter_mut().take(8) {
+            for cx in b.iter_mut().take(3) {
+                for v in cx.iter_mut().take(11) {
+                    *v = c.coeffs[k];
                     k += 1;
                 }
             }

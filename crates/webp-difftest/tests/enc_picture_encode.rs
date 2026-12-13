@@ -182,7 +182,7 @@ fn run_with(
                 }
                 for (zi, &(w, h)) in SIZES.iter().enumerate() {
                     n += 1;
-                    if n % stride != 0 {
+                    if !n.is_multiple_of(stride) {
                         continue;
                     }
                     let seed = (si * 1000 + ki * 100 + ai * 10 + zi) as u64 + 1;

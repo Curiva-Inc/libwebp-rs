@@ -16,11 +16,11 @@ use crate::utils::bit_writer::VP8BitWriter;
 use crate::utils::misc::{put_le24, put_le32};
 
 use super::picture::WebPPicture;
+use super::webp::webp_report_progress;
 use super::tree::{vp8_code_intra_modes, vp8_write_probas};
 use super::vp8i::{VP8EncFilterHeader, VP8Encoder, MAX_NUM_PARTITIONS, NUM_MB_SEGMENTS};
 
-/// C: `ALPHA_FLAG` (mux_types.h).
-const ALPHA_FLAG: u32 = 0x10;
+use crate::types::ALPHA_FLAG;
 
 //------------------------------------------------------------------------------
 // Helper functions
@@ -28,27 +28,6 @@ const ALPHA_FLAG: u32 = 0x10;
 // C: syntax_enc.c IsVP8XNeeded
 fn is_vp8x_needed(enc: &VP8Encoder) -> bool {
     enc.has_alpha != 0 // Currently the only case when VP8X is needed.
-}
-
-/// C: webp_enc.c `WebPReportProgress`.
-///
-/// DEVIATION: local copy so that this module does not depend on `enc::webp` (owned by the driver port);
-/// behaviour is identical.
-pub(crate) fn webp_report_progress(
-    pic: &mut WebPPicture,
-    percent: i32,
-    percent_store: &mut i32,
-) -> bool {
-    if percent != *percent_store {
-        *percent_store = percent;
-        if let Some(hook) = pic.progress_hook.clone() {
-            if !(hook.borrow_mut())(percent) {
-                // user abort requested
-                return pic.set_error(EncodingError::UserAbort);
-            }
-        }
-    }
-    true // ok
 }
 
 /// `pic->writer(data, size, pic)` (a missing writer is a write failure).

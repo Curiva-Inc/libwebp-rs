@@ -100,7 +100,7 @@ fn utils_color_cache_random() {
     let mut cases = 0;
     let (mut hits, mut misses) = (0usize, 0usize);
     for case in 0..1200 {
-        let bits = 1 + (case % 11) as i32; // 1..=11 (MAX_CACHE_BITS)
+        let bits = 1 + (case % 11); // 1..=11 (MAX_CACHE_BITS)
         let npix = 1 + rng.range(400) as usize;
         let palette: Vec<u32> = (0..1 + rng.range(40)).map(|_| rng.next() as u32).collect();
         let pix: Vec<u32> = (0..npix)

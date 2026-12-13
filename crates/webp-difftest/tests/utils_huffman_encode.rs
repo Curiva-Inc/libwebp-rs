@@ -119,8 +119,8 @@ fn random_histogram(rng: &mut Rng, n: usize, limit: i32) -> Vec<u32> {
                 } else {
                     1 + rng.range(50)
                 };
-                for j in i..(i + run).min(n) {
-                    h[j] = if rng.range(5) == 0 {
+                for hj in &mut h[i..(i + run).min(n)] {
+                    *hj = if rng.range(5) == 0 {
                         v + rng.range(3)
                     } else {
                         v
@@ -319,7 +319,7 @@ fn utils_huffman_encode_compress_random() {
         for val in [0u8, 1, 8, 15] {
             for lead in [0u8, 8, 3] {
                 let mut v = vec![lead; 2];
-                v.extend(std::iter::repeat(val).take(run));
+                v.extend(std::iter::repeat_n(val, run));
                 v.push(5);
                 assert_eq!(
                     c_compress(&v),

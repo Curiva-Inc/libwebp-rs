@@ -41,6 +41,14 @@ pub const CROSS_COLOR_TRANSFORM: i32 = 1;
 pub const SUBTRACT_GREEN_TRANSFORM: i32 = 2;
 pub const COLOR_INDEXING_TRANSFORM: i32 = 3;
 
+/// `WebPFeatureFlags` (mux_types.h), shared by the decoder, demuxer, muxer and encoder.
+pub const ANIMATION_FLAG: u32 = 0x0000_0002;
+pub const XMP_FLAG: u32 = 0x0000_0004;
+pub const EXIF_FLAG: u32 = 0x0000_0008;
+pub const ALPHA_FLAG: u32 = 0x0000_0010;
+pub const ICCP_FLAG: u32 = 0x0000_0020;
+pub const ALL_VALID_FLAGS: u32 = 0x0000_003e;
+
 pub const ALPHA_HEADER_LEN: usize = 1;
 pub const ALPHA_NO_COMPRESSION: i32 = 0;
 pub const ALPHA_LOSSLESS_COMPRESSION: i32 = 1;
@@ -107,6 +115,21 @@ pub enum ImageHint { Default = 0, Picture = 1, Photo = 2, Graph = 3 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
 pub enum Preset { Default = 0, Picture = 1, Photo = 2, Drawing = 3, Icon = 4, Text = 5 }
+
+impl Preset {
+    /// C `WebPPreset` from a raw int: every value outside 1..=5 takes the `default:` arm of
+    /// `WebPConfigInitInternal` (so it behaves like `WEBP_PRESET_DEFAULT`).
+    pub fn from_raw(v: i32) -> Preset {
+        match v {
+            1 => Preset::Picture,
+            2 => Preset::Photo,
+            3 => Preset::Drawing,
+            4 => Preset::Icon,
+            5 => Preset::Text,
+            _ => Preset::Default,
+        }
+    }
+}
 
 /// The `WEBP_DECODER_ABI_VERSION` / `WEBP_ENCODER_ABI_VERSION` of the pinned original (see decode.h/encode.h).
 pub const DECODER_ABI_VERSION: i32 = 0x0210;
