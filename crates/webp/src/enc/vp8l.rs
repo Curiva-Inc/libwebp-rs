@@ -67,8 +67,9 @@ fn picture_has_transparency(pic: &WebPPicture) -> bool {
         pic.height as usize,
         pic.argb_stride as usize,
     );
+    let argb = pic.argb.read();
     (0..h).any(|y| {
-        pic.argb[y * stride..y * stride + w]
+        argb[y * stride..y * stride + w]
             .iter()
             .any(|&p| (p >> 24) != 0xff)
     })
@@ -417,8 +418,9 @@ fn encoder_analyze(
     debug_assert!(!pic.argb.is_empty());
 
     // Check whether a palette is possible.
+    let pic_argb = pic.argb.read();
     let pimg = PaletteImage {
-        argb: &pic.argb,
+        argb: &pic_argb,
         argb_stride: pic.argb_stride,
         width,
         height,
@@ -458,7 +460,7 @@ fn encoder_analyze(
             1
         };
         let an = analyze_entropy(
-            &pic.argb,
+            &pic_argb,
             width,
             height,
             pic.argb_stride,
@@ -1512,8 +1514,9 @@ fn make_input_image_copy(enc: &mut VP8LEncoder) -> bool {
     }
     {
         let (w, stride) = (width as usize, picture.argb_stride as usize);
+        let pargb = picture.argb.read();
         for y in 0..height as usize {
-            enc.argb[y * w..y * w + w].copy_from_slice(&picture.argb[y * stride..y * stride + w]);
+            enc.argb[y * w..y * w + w].copy_from_slice(&pargb[y * stride..y * stride + w]);
         }
     }
     enc.argb_content = VP8LEncoderARGBContent::ARGB;
@@ -1751,7 +1754,7 @@ fn map_image_from_palette(enc: &mut VP8LEncoder) -> bool {
     }
     let cw = enc.current_width;
     if !apply_palette(
-        &pic.argb,
+        &pic.argb.read(),
         pic.argb_stride,
         &mut enc.argb,
         cw,
@@ -1926,7 +1929,7 @@ fn encode_stream_hook(
                 }
                 if enc.argb_content != VP8LEncoderARGBContent::NearLossless
                     && !vp8_apply_near_lossless_raw(
-                        &picture.argb,
+                        &picture.argb.read(),
                         width,
                         height,
                         picture.argb_stride,
@@ -1946,8 +1949,9 @@ fn encode_stream_hook(
             if enc.use_palette != 0 {
                 let mut is_duplicate = false;
                 let palette_size = enc.palette_size as usize;
+                let picture_argb = picture.argb.read();
                 let pimg = PaletteImage {
-                    argb: &picture.argb,
+                    argb: &picture_argb,
                     argb_stride: picture.argb_stride,
                     width: picture.width,
                     height: picture.height,
@@ -2128,7 +2132,7 @@ struct SideJob {
     config: WebPConfig,
     width: i32,
     height: i32,
-    argb: Vec<u32>,
+    argb: super::plane::Plane<u32>,
     argb_stride: i32,
     histo_bits: i32,
     predictor_transform_bits: i32,
@@ -2173,7 +2177,7 @@ fn run_side_job(slot: &Mutex<SideStream>, job: &SideJob) -> bool {
         use_argb: 1,
         width: job.width,
         height: job.height,
-        argb: job.argb.clone(),
+        argb: job.argb.alias(),
         argb_stride: job.argb_stride,
         progress_hook: None, // Progress hook is not thread-safe.
         ..Default::default()
@@ -2265,7 +2269,7 @@ pub fn vp8l_encode_stream(
                         config: *config,
                         width: pic.width,
                         height: pic.height,
-                        argb: pic.argb.clone(),
+                        argb: pic.argb.alias(),
                         argb_stride: pic.argb_stride,
                         histo_bits: enc_main.histo_bits,
                         predictor_transform_bits: enc_main.predictor_transform_bits,

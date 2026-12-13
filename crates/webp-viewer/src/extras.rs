@@ -32,13 +32,14 @@ pub fn webp_import_gray(gray_data: &[u8], pic: &mut WebPPicture) -> bool {
         return false;
     }
     let uv_width = (width + 1) >> 1;
+    let (mut py, mut pu, mut pv) = (pic.y.write(), pic.u.write(), pic.v.write());
     for y in 0..height {
         let dst = y * pic.y_stride as usize;
-        pic.y[dst..dst + width].copy_from_slice(&gray_data[y * width..(y + 1) * width]);
+        py[dst..dst + width].copy_from_slice(&gray_data[y * width..(y + 1) * width]);
         if (y & 1) == 0 {
             let uv = (y >> 1) * pic.uv_stride as usize;
-            pic.u[uv..uv + uv_width].fill(128);
-            pic.v[uv..uv + uv_width].fill(128);
+            pu[uv..uv + uv_width].fill(128);
+            pv[uv..uv + uv_width].fill(128);
         }
     }
     true
@@ -55,9 +56,10 @@ pub fn webp_import_rgb565(rgb565: &[u8], pic: &mut WebPPicture) -> bool {
     if rgb565.len() < 2 * width * pic.height as usize {
         return false;
     }
+    let mut pargb = pic.argb.write();
     for y in 0..pic.height as usize {
         let src = &rgb565[2 * width * y..];
-        let dst = &mut pic.argb[y * pic.argb_stride as usize..];
+        let dst = &mut pargb[y * pic.argb_stride as usize..];
         for x in 0..width {
             let rg = src[2 * x] as u32;
             let gb = src[2 * x + 1] as u32;
@@ -85,9 +87,10 @@ pub fn webp_import_rgb4444(rgb4444: &[u8], pic: &mut WebPPicture) -> bool {
     if rgb4444.len() < 2 * width * pic.height as usize {
         return false;
     }
+    let mut pargb = pic.argb.write();
     for y in 0..pic.height as usize {
         let src = &rgb4444[2 * width * y..];
-        let dst = &mut pic.argb[y * pic.argb_stride as usize..];
+        let dst = &mut pargb[y * pic.argb_stride as usize..];
         for x in 0..width {
             let rg = src[2 * x] as u32;
             let ba = src[2 * x + 1] as u32;
@@ -135,15 +138,17 @@ pub fn webp_import_color_mapped_argb(
         webp_picture_free(pic);
         return false;
     }
+    let mut pargb = pic.argb.write();
     for y in 0..pic.height as usize {
         for x in 0..width {
             let idx = indexed[y * stride + x];
             // Make sure we are within the palette.
             if idx as i32 >= palette_size {
+                drop(pargb);
                 webp_picture_free(pic);
                 return false;
             }
-            pic.argb[y * pic.argb_stride as usize + x] = palette[idx as usize];
+            pargb[y * pic.argb_stride as usize + x] = palette[idx as usize];
         }
     }
     true
@@ -155,9 +160,10 @@ pub fn webp_unmultiply_argb(pic: &mut WebPPicture) -> bool {
         return false;
     }
     let width = pic.width as usize;
+    let mut pargb = pic.argb.write();
     for y in 0..pic.height as usize {
         let off = y * pic.argb_stride as usize;
-        webp_mult_argb_row(&mut pic.argb[off..], width, true);
+        webp_mult_argb_row(&mut pargb[off..], width, true);
     }
     true
 }

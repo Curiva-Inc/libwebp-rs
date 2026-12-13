@@ -114,18 +114,20 @@ fn import_gray_rgb565_rgb4444_match_c() {
                     for y in 0..h as usize {
                         let s = y * p.y_stride as usize;
                         assert_eq!(
-                            &p.y[s..s + w as usize],
+                            &p.y.read()[s..s + w as usize],
                             &cy[y * w as usize..(y + 1) * w as usize]
                         );
                     }
                     for y in 0..uvh {
                         let s = y * p.uv_stride as usize;
-                        assert_eq!(&p.u[s..s + uvw], &cu[y * uvw..(y + 1) * uvw]);
-                        assert_eq!(&p.v[s..s + uvw], &cv[y * uvw..(y + 1) * uvw]);
+                        assert_eq!(&p.u.read()[s..s + uvw], &cu[y * uvw..(y + 1) * uvw]);
+                        assert_eq!(&p.v.read()[s..s + uvw], &cv[y * uvw..(y + 1) * uvw]);
                     }
                 } else {
                     let mine: Vec<u8> = (0..h as usize)
-                        .flat_map(|y| p.argb[y * p.argb_stride as usize..][..w as usize].to_vec())
+                        .flat_map(|y| {
+                            p.argb.read()[y * p.argb_stride as usize..][..w as usize].to_vec()
+                        })
                         .flat_map(|v| v.to_ne_bytes())
                         .collect();
                     assert_eq!(mine, cargb, "argb kind={kind} {w}x{h}");
@@ -173,7 +175,7 @@ fn import_color_mapped_and_unmultiply_match_c() {
                     if ok {
                         for y in 0..h as usize {
                             assert_eq!(
-                                &p.argb[y * p.argb_stride as usize..][..w as usize],
+                                &p.argb.read()[y * p.argb_stride as usize..][..w as usize],
                                 &cout[y * w as usize..][..w as usize]
                             );
                         }
@@ -226,10 +228,10 @@ fn import_color_mapped_and_unmultiply_match_c() {
             assert_eq!(unsafe { shim_extras_unmultiply(c.as_mut_ptr(), w, h) }, 1);
             let mut p = pic(w, h);
             p.use_argb = 1;
-            p.argb = px.clone();
+            p.argb = px.clone().into();
             p.argb_stride = w;
             assert!(webp_unmultiply_argb(&mut p));
-            assert_eq!(p.argb, c);
+            assert_eq!(p.argb.to_vec(), c);
             cases += 1;
         }
     }

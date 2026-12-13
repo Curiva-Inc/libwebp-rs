@@ -151,11 +151,11 @@ pub fn read_webp(
         } else {
             out.colorspace = if has_alpha { MODE_YUVA } else { MODE_YUV };
             let yuva = &mut out.yuva;
-            yuva.y = std::mem::take(&mut pic.y);
-            yuva.u = std::mem::take(&mut pic.u);
-            yuva.v = std::mem::take(&mut pic.v);
+            yuva.y = std::mem::take(&mut pic.y).into_vec();
+            yuva.u = std::mem::take(&mut pic.u).into_vec();
+            yuva.v = std::mem::take(&mut pic.v).into_vec();
             yuva.a = if has_alpha {
-                std::mem::take(&mut pic.a)
+                std::mem::take(&mut pic.a).into_vec()
             } else {
                 Vec::new()
             };
@@ -177,9 +177,10 @@ pub fn read_webp(
             if ok {
                 let w = pic.width as usize;
                 let bs = out.rgba.stride as usize;
+                let mut pargb = pic.argb.write();
                 for y in 0..pic.height as usize {
                     let src = &out.rgba.rgba[y * bs..y * bs + w * 4];
-                    let dst = &mut pic.argb[y * pic.argb_stride as usize..][..w];
+                    let dst = &mut pargb[y * pic.argb_stride as usize..][..w];
                     for (d, s) in dst.iter_mut().zip(src.as_chunks::<4>().0) {
                         *d = u32::from_le_bytes(*s);
                     }
@@ -188,19 +189,20 @@ pub fn read_webp(
         } else {
             // Give the planes back to the picture (C wrote through the same pointers).
             let yuva = &mut out.yuva;
-            pic.y = std::mem::take(&mut yuva.y);
-            pic.u = std::mem::take(&mut yuva.u);
-            pic.v = std::mem::take(&mut yuva.v);
+            pic.y = std::mem::take(&mut yuva.y).into();
+            pic.u = std::mem::take(&mut yuva.u).into();
+            pic.v = std::mem::take(&mut yuva.v).into();
             if has_alpha {
-                pic.a = std::mem::take(&mut yuva.a);
+                pic.a = std::mem::take(&mut yuva.a).into();
             }
         }
         if ok && !keep_alpha && pic.use_argb != 0 {
             // Need to wipe out the alpha value, as requested.
             let stride = pic.argb_stride as usize;
+            let mut pargb = pic.argb.write();
             for y in 0..pic.height as usize {
                 for x in 0..pic.width as usize {
-                    pic.argb[y * stride + x] |= 0xff00_0000;
+                    pargb[y * stride + x] |= 0xff00_0000;
                 }
             }
         }

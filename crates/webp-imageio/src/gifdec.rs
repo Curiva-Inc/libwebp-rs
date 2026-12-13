@@ -114,8 +114,6 @@ fn remap(
 }
 
 // C: gifdec.c:GIFReadFrame. Reads the next frame into the rectangle of `picture`; returns the rectangle too.
-// DEVIATION: `webp_picture_view` returns a copy, so it is only used to validate the rectangle; the rows are
-// decoded straight into `picture` (what the C view aliases).
 pub fn gif_read_frame(
     gif: &mut GifFileType,
     transparent_index: i32,
@@ -154,9 +152,10 @@ pub fn gif_read_frame(
         return false;
     };
     let error_code = sub_image.error_code;
-    let stride = picture.argb_stride as usize;
-    let base = rect.y_offset as usize * stride + rect.x_offset as usize;
+    // The rows are decoded through the view, which aliases `picture` (C: `sub_image.argb + y * argb_stride`).
+    let stride = sub_image.argb_stride as usize;
     let width = rect.width as usize;
+    let mut view_argb = sub_image.argb.write();
     let mut tmp = vec![0u8; width];
 
     let mut ok = true;
@@ -166,14 +165,14 @@ pub fn gif_read_frame(
         'passes: for pass in 0..4 {
             let mut y = OFFSETS[pass];
             while y < rect.height {
-                let row = base + y as usize * stride;
+                let row = y as usize * stride;
                 if gif.dgif_get_line(&mut tmp, rect.width) == GIF_ERROR
                     || !remap(
                         gif,
                         &tmp,
                         width,
                         transparent_index,
-                        &mut picture.argb[row..row + width],
+                        &mut view_argb[row..row + width],
                     )
                 {
                     ok = false;
@@ -184,14 +183,14 @@ pub fn gif_read_frame(
         }
     } else {
         for y in 0..rect.height as usize {
-            let row = base + y * stride;
+            let row = y * stride;
             if gif.dgif_get_line(&mut tmp, rect.width) == GIF_ERROR
                 || !remap(
                     gif,
                     &tmp,
                     width,
                     transparent_index,
-                    &mut picture.argb[row..row + width],
+                    &mut view_argb[row..row + width],
                 )
             {
                 ok = false;
@@ -199,6 +198,7 @@ pub fn gif_read_frame(
             }
         }
     }
+    drop(view_argb);
     if !ok {
         picture.error_code = error_code;
     }
@@ -266,9 +266,10 @@ pub fn gif_read_metadata(
 // C: gifdec.c:ClearRectangle
 fn clear_rectangle(picture: &mut WebPPicture, left: i32, top: i32, width: i32, height: i32) {
     let stride = picture.argb_stride as usize;
+    let mut argb = picture.argb.write();
     for j in 0..height as usize {
         let start = (top as usize + j) * stride + left as usize;
-        picture.argb[start..start + width as usize].fill(GIF_TRANSPARENT_COLOR);
+        argb[start..start + width as usize].fill(GIF_TRANSPARENT_COLOR);
     }
 }
 
@@ -286,9 +287,9 @@ pub fn gif_clear_pic(pic: &mut WebPPicture, rect: Option<&GifFrameRect>) {
 // C: gifdec.c:GIFCopyPixels (WebPCopyPixels)
 pub fn gif_copy_pixels(src: &WebPPicture, dst: &mut WebPPicture) {
     let _ = webp::utils::misc::webp_copy_pixels(
-        &src.argb,
+        &src.argb.read(),
         src.argb_stride,
-        &mut dst.argb,
+        &mut dst.argb.write(),
         dst.argb_stride,
         dst.width,
         dst.height,
@@ -308,10 +309,11 @@ pub fn gif_dispose_frame(
         let src_stride = prev_canvas.argb_stride as usize;
         let dst_stride = curr_canvas.argb_stride as usize;
         let w = rect.width as usize;
+        let (prev_argb, mut curr_argb) = (prev_canvas.argb.read(), curr_canvas.argb.write());
         for j in 0..rect.height as usize {
             let s = rect.x_offset as usize + (rect.y_offset as usize + j) * src_stride;
             let d = rect.x_offset as usize + (rect.y_offset as usize + j) * dst_stride;
-            curr_canvas.argb[d..d + w].copy_from_slice(&prev_canvas.argb[s..s + w]);
+            curr_argb[d..d + w].copy_from_slice(&prev_argb[s..s + w]);
         }
     }
 }
@@ -320,12 +322,13 @@ pub fn gif_dispose_frame(
 pub fn gif_blend_frames(src: &WebPPicture, rect: &GifFrameRect, dst: &mut WebPPicture) {
     let src_stride = src.argb_stride as usize;
     let dst_stride = dst.argb_stride as usize;
+    let (src_argb, mut dst_argb) = (src.argb.read(), dst.argb.write());
     for j in rect.y_offset..rect.y_offset + rect.height {
         for i in rect.x_offset..rect.x_offset + rect.width {
-            let src_pixel = src.argb[j as usize * src_stride + i as usize];
+            let src_pixel = src_argb[j as usize * src_stride + i as usize];
             let src_alpha = src_pixel >> 24;
             if src_alpha != 0 {
-                dst.argb[j as usize * dst_stride + i as usize] = src_pixel;
+                dst_argb[j as usize * dst_stride + i as usize] = src_pixel;
             }
         }
     }

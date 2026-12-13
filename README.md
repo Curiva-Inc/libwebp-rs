@@ -37,9 +37,8 @@ claim below is "N cases matched", never "identical".
   `f64::mul_add` under `cfg(target_arch = "aarch64")`; the x86-64 branch is **untested**.
 - The test corpus is synthetic (Google's test-data tarball was unavailable), and several large corpora are
   sampled by stride rather than exhaustive.
-- Picture "views" (`WebPPictureView`) are copies, not aliases of the source picture: aliasing needs the
-  `WebPPicture` plane type to become shared storage, which touches every encoder stage (see the module docs of
-  `crates/webp/src/enc/picture.rs`). Only `examples/gifdec.c` writes through a view in the C tree.
+- Picture views (`WebPPictureView`) alias their source (planes are `Plane`s: shared storage plus an offset), like
+  the C. The one behaviour that differs: a view that outlives its source stays valid (C leaves it dangling).
 
 ## Layout
 

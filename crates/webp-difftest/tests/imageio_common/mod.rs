@@ -41,24 +41,24 @@ pub fn flatten(pic: &WebPPicture, meta: &Metadata) -> CImage {
     if pic.use_argb != 0 {
         for y in 0..h {
             img.argb
-                .extend_from_slice(&pic.argb[y * pic.argb_stride as usize..][..w]);
+                .extend_from_slice(&pic.argb.read()[y * pic.argb_stride as usize..][..w]);
         }
     } else {
         let (uw, uh) = (w.div_ceil(2), h.div_ceil(2));
         for y in 0..h {
             img.y
-                .extend_from_slice(&pic.y[y * pic.y_stride as usize..][..w]);
+                .extend_from_slice(&pic.y.read()[y * pic.y_stride as usize..][..w]);
         }
         for y in 0..uh {
             img.u
-                .extend_from_slice(&pic.u[y * pic.uv_stride as usize..][..uw]);
+                .extend_from_slice(&pic.u.read()[y * pic.uv_stride as usize..][..uw]);
             img.v
-                .extend_from_slice(&pic.v[y * pic.uv_stride as usize..][..uw]);
+                .extend_from_slice(&pic.v.read()[y * pic.uv_stride as usize..][..uw]);
         }
         if !pic.a.is_empty() {
             for y in 0..h {
                 img.a
-                    .extend_from_slice(&pic.a[y * pic.a_stride as usize..][..w]);
+                    .extend_from_slice(&pic.a.read()[y * pic.a_stride as usize..][..w]);
             }
         }
     }

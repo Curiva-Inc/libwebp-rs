@@ -9,6 +9,7 @@
 //! [`encode_alpha`] takes the picture and the `enc->sse[3]` slot instead
 //! of the whole `VP8Encoder`; the `VP8EncInitAlpha` / `VP8EncStartAlpha` / `VP8EncFinishAlpha` /
 //! `VP8EncDeleteAlpha` entry points take the encoder.
+use super::plane::Plane;
 use super::config::WebPConfig;
 use super::webp::webp_report_progress;
 use crate::utils::thread::webp_get_worker_interface;
@@ -57,7 +58,7 @@ fn encode_lossless(
         width as usize,
         picture.width as usize,
         picture.height as usize,
-        &mut picture.argb,
+        &mut picture.argb.write(),
         argb_stride,
     );
 
@@ -357,7 +358,7 @@ pub fn encode_alpha(
     let mut quant_alpha = vec![0u8; data_size];
     // Extract alpha data (width x height) from raw_data (stride x height).
     let copied = webp_copy_plane(
-        &pic.a,
+        &pic.a.read(),
         0,
         pic.a_stride,
         &mut quant_alpha,
@@ -459,7 +460,7 @@ pub struct AlphaJobResult {
 /// C: CompressAlphaJob, on the worker: everything it reads is moved in (`pic_a` is a copy of the alpha plane).
 fn compress_alpha_job_owned(
     result: &Mutex<AlphaJobResult>,
-    pic_a: &[u8],
+    pic_a: &Plane<u8>,
     (width, height, a_stride): (i32, i32, i32),
     stats: Option<WebPAuxStats>,
     sse3: u64,
@@ -469,7 +470,7 @@ fn compress_alpha_job_owned(
     let mut pic = WebPPicture {
         width,
         height,
-        a: pic_a.to_vec(),
+        a: pic_a.alias(),
         a_stride,
         stats,
         ..Default::default()
@@ -528,7 +529,7 @@ pub fn vp8_enc_start_alpha(enc: &mut super::vp8i::VP8Encoder) -> bool {
             }
             let result = Arc::new(Mutex::new(AlphaJobResult::default()));
             let job_result = Arc::clone(&result);
-            let pic_a = enc.pic.a.clone();
+            let pic_a = enc.pic.a.alias();
             let dims = (enc.pic.width, enc.pic.height, enc.pic.a_stride);
             let stats = enc.pic.stats;
             let sse3 = enc.sse[3];

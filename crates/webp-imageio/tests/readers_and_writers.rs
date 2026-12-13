@@ -26,7 +26,7 @@ fn argb_to_rgba(pic: &webp::enc::picture::WebPPicture) -> Vec<u8> {
     let mut v = Vec::new();
     for y in 0..pic.height as usize {
         for x in 0..pic.width as usize {
-            let p = pic.argb[y * pic.argb_stride as usize + x];
+            let p = pic.argb.read()[y * pic.argb_stride as usize + x];
             v.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, p as u8, (p >> 24) as u8]);
         }
     }

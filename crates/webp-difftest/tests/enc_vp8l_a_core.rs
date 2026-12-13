@@ -403,7 +403,7 @@ fn make_pic(
         use_argb: 1,
         width: w as i32,
         height: h as i32,
-        argb: argb.to_vec(),
+        argb: argb.to_vec().into(),
         argb_stride: w as i32,
         stats: Some(Default::default()),
         ..Default::default()

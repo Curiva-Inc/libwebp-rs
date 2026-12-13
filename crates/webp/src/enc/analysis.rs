@@ -9,6 +9,7 @@
 // Index loops mirror the C loops over fixed-size tables; keep them one-to-one with the C source.
 #![allow(clippy::needless_range_loop)]
 
+use super::plane::Plane;
 use crate::dsp::enc::{vp8_collect_histogram, vp8_mean16x4, VP8Histogram};
 use crate::types::EncodingError;
 
@@ -468,10 +469,10 @@ struct AnalysisSideJob {
     width: i32,
     height: i32,
     colorspace: i32,
-    y: Vec<u8>,
-    u: Vec<u8>,
-    v: Vec<u8>,
-    a: Vec<u8>,
+    y: Plane<u8>,
+    u: Plane<u8>,
+    v: Plane<u8>,
+    a: Plane<u8>,
     y_stride: i32,
     uv_stride: i32,
     a_stride: i32,
@@ -487,10 +488,10 @@ impl AnalysisSideJob {
             width: p.width,
             height: p.height,
             colorspace: p.colorspace,
-            y: p.y.clone(),
-            u: p.u.clone(),
-            v: p.v.clone(),
-            a: p.a.clone(),
+            y: p.y.alias(),
+            u: p.u.alias(),
+            v: p.v.alias(),
+            a: p.a.alias(),
             y_stride: p.y_stride,
             uv_stride: p.uv_stride,
             a_stride: p.a_stride,
@@ -539,10 +540,10 @@ fn run_side_analysis(slot: &Mutex<Option<AnalysisSideResult>>, job: &AnalysisSid
         width: job.width,
         height: job.height,
         colorspace: job.colorspace,
-        y: job.y.clone(),
-        u: job.u.clone(),
-        v: job.v.clone(),
-        a: job.a.clone(),
+        y: job.y.alias(),
+        u: job.u.alias(),
+        v: job.v.alias(),
+        a: job.a.alias(),
         y_stride: job.y_stride,
         uv_stride: job.uv_stride,
         a_stride: job.a_stride,

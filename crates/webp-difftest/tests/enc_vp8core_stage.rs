@@ -229,9 +229,9 @@ fn run_rust(p: &[i32; P_COUNT], quality: f32, yuv: &Yuv) -> Vec<i32> {
     pic.width = p[P_WIDTH];
     pic.height = p[P_HEIGHT];
     pic.use_argb = 0;
-    pic.y = yuv.y.clone();
-    pic.u = yuv.u.clone();
-    pic.v = yuv.v.clone();
+    pic.y = yuv.y.clone().into();
+    pic.u = yuv.u.clone().into();
+    pic.v = yuv.v.clone().into();
     pic.y_stride = yuv.y_stride as i32;
     pic.uv_stride = yuv.uv_stride as i32;
     let mb_w = (p[P_WIDTH] + 15) >> 4;

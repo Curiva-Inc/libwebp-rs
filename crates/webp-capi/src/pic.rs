@@ -6,6 +6,7 @@ use std::os::raw::{c_int, c_void};
 use std::ptr;
 use std::rc::Rc;
 use webp::enc::picture as rp;
+use webp::enc::plane::Plane;
 use webp::types::EncodingError;
 
 /// Snapshot of the caller's plane pointers at copy-in, used to decide how to write results back.
@@ -19,6 +20,11 @@ pub struct Entry {
     memory_argb: *mut c_void,
     lens: [usize; 4],
     argb_len: usize,
+    /// Handles on the copied-in planes (same storage as the port picture's planes at copy-in): in-place edits made
+    /// by an operation that then replaces the picture's planes (rescale premultiplies the *source* rectangle of
+    /// a view) are written back to the caller's memory when that memory was external (a view).
+    orig: [Plane<u8>; 4],
+    orig_argb: Plane<u32>,
 }
 
 impl Entry {
@@ -34,6 +40,8 @@ impl Entry {
             memory_argb: ptr::null_mut(),
             lens: [0; 4],
             argb_len: 0,
+            orig: Default::default(),
+            orig_argb: Plane::new(),
         }
     }
 }
@@ -176,18 +184,20 @@ pub unsafe fn pic_in(p: *const WebPPicture, with_planes: bool) -> (rp::WebPPictu
             },
         ];
         // SAFETY: each non-NULL plane is valid for the extent computed from the picture geometry.
-        let cp = |p: *mut u8, n: usize| unsafe { slice_in(p, n) }.to_vec();
+        let cp = |p: *mut u8, n: usize| Plane::from_vec(unsafe { slice_in(p, n) }.to_vec());
         // A `len == 1` placeholder (bad geometry) may over-read nothing: slice of 1 byte at a non-NULL pointer.
         r.y = cp(c.y, lens[0]);
         r.u = cp(c.u, lens[1]);
         r.v = cp(c.v, lens[2]);
         r.a = cp(c.a, lens[3]);
         e.lens = lens;
+        e.orig = [r.y.alias(), r.u.alias(), r.v.alias(), r.a.alias()];
         if !c.argb.is_null() {
             let n = plane_len(w, h, c.argb_stride);
             e.argb_len = n;
             // SAFETY: `argb` is a valid, 4-byte aligned plane of `n` pixels (WebPPicture contract).
-            r.argb = unsafe { std::slice::from_raw_parts(c.argb, n) }.to_vec();
+            r.argb = Plane::from_vec(unsafe { std::slice::from_raw_parts(c.argb, n) }.to_vec());
+            e.orig_argb = r.argb.alias();
         }
         if !c.extra_info.is_null() && c.extra_info_type > 0 && w > 0 && h > 0 {
             let n = (((w as usize) + 15) >> 4) * (((h as usize) + 15) >> 4);
@@ -263,7 +273,8 @@ pub unsafe fn pic_out(p: *mut WebPPicture, r: &rp::WebPPicture, entry: &Entry) {
     }
 
     // ---- YUVA group ----
-    let planes = [&r.y, &r.u, &r.v, &r.a];
+    let (py, pu, pv, pa) = (r.y.read(), r.u.read(), r.v.read(), r.a.read());
+    let planes: [&[u8]; 4] = [&py, &pu, &pv, &pa];
     if planes.iter().all(|p| p.is_empty()) {
         if !entry.memory.is_null() {
             // SAFETY: `memory_` is a block allocated by this library.
@@ -289,6 +300,18 @@ pub unsafe fn pic_out(p: *mut WebPPicture, r: &rp::WebPPicture, entry: &Entry) {
         c.a = entry.a;
         c.memory_ = entry.memory;
     } else {
+        if entry.memory.is_null() {
+            // The caller's planes were external (a view) and the picture now owns new ones: C edited the old
+            // planes in place before replacing them.
+            let ptrs = [entry.y, entry.u, entry.v, entry.a];
+            for (i, orig) in entry.orig.iter().enumerate() {
+                if !ptrs[i].is_null() && !orig.is_empty() && orig.len() == entry.lens[i] {
+                    let o = orig.read();
+                    // SAFETY: copied in from `ptrs[i]` with exactly this length.
+                    unsafe { ptr::copy_nonoverlapping(o.as_ptr(), ptrs[i], o.len()) };
+                }
+            }
+        }
         let reuse = !entry.memory.is_null()
             && entry.memory as *mut u8 == entry.y
             && planes
@@ -328,6 +351,7 @@ pub unsafe fn pic_out(p: *mut WebPPicture, r: &rp::WebPPicture, entry: &Entry) {
     }
 
     // ---- ARGB group ----
+    let pargb = r.argb.read();
     if r.argb.is_empty() {
         if !entry.memory_argb.is_null() {
             // SAFETY: `memory_argb_` is a block allocated by this library.
@@ -336,13 +360,23 @@ pub unsafe fn pic_out(p: *mut WebPPicture, r: &rp::WebPPicture, entry: &Entry) {
         c.argb = ptr::null_mut();
         c.memory_argb_ = ptr::null_mut();
     } else if !r.owns_argb {
-        if !entry.argb.is_null() && r.argb.len() == entry.argb_len {
+        if !entry.argb.is_null() && pargb.len() == entry.argb_len {
             // SAFETY: copied in from `entry.argb` with exactly this length.
-            unsafe { ptr::copy_nonoverlapping(r.argb.as_ptr(), entry.argb, r.argb.len()) };
+            unsafe { ptr::copy_nonoverlapping(pargb.as_ptr(), entry.argb, pargb.len()) };
         }
         c.argb = entry.argb;
         c.memory_argb_ = entry.memory_argb;
     } else {
+        if entry.memory_argb.is_null()
+            && !entry.argb.is_null()
+            && !entry.orig_argb.is_empty()
+            && entry.orig_argb.len() == entry.argb_len
+        {
+            // External planes (a view) replaced by owned ones: write back C's in-place edits of the old plane.
+            let o = entry.orig_argb.read();
+            // SAFETY: copied in from `entry.argb` with exactly this length.
+            unsafe { ptr::copy_nonoverlapping(o.as_ptr(), entry.argb, o.len()) };
+        }
         let reuse =
             !entry.memory_argb.is_null() && entry.argb_len == r.argb.len() && !entry.argb.is_null();
         let (block, argb) = if reuse {
@@ -356,7 +390,7 @@ pub unsafe fn pic_out(p: *mut WebPPicture, r: &rp::WebPPicture, entry: &Entry) {
             return;
         }
         // SAFETY: `argb` addresses `r.argb.len()` u32s inside the block (31 spare elements for alignment).
-        unsafe { ptr::copy_nonoverlapping(r.argb.as_ptr(), argb, r.argb.len()) };
+        unsafe { ptr::copy_nonoverlapping(pargb.as_ptr(), argb, pargb.len()) };
         if !reuse && !entry.memory_argb.is_null() {
             // SAFETY: the superseded block was allocated by this library.
             unsafe { c_free(entry.memory_argb as *mut u8) };

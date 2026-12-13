@@ -109,6 +109,12 @@ fn encode_advanced_c_programs_match() {
 }
 
 #[test]
+fn picture_views_c_programs_match() {
+    // WebPPictureView aliasing through the C ABI: writes through a view are read back from the source.
+    run_raw("pic_views");
+}
+
+#[test]
 fn mux_demux_anim_c_programs_match() {
     // Frames are single-image WebP files from the corpus (lossy and lossless, with and without alpha).
     let files = files_from_corpus(1500, "mux");
