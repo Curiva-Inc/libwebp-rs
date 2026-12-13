@@ -26,6 +26,11 @@ except to add a `pub fn` re-export line in `mod.rs` (ask the lead otherwise).
    plain call at the top of the public scalar function that routes to the SIMD module when `dsp::cpu` says the
    host supports it (`VP8GetCPUInfo` equivalent: `dsp::cpu::have_neon()` etc.). `WEBP_RS_NO_SIMD=1` (or
    `dsp::cpu::set_cpu_override(Some(false))`, or the thread-local `with_simd_disabled`) forces scalar.
+   Where the C NEON build differs from the scalar C on out-of-contract inputs (full-range int16 transform coefficients,
+   loop-filter thresholds above 255, asymmetric `TDisto` weights, ...), the port's NEON path follows the C NEON, and
+   a difftest that feeds such inputs compares each Rust path with the matching C build (scalar Rust vs scalar C by
+   default, Rust NEON vs C NEON under feature `simd`); see `simd_neon_dec.rs` / `simd_neon_enc.rs` for the measured
+   divergences.
 2. Names: C `VP8LSubtractGreen_C` -> `vp8l_subtract_green`. Keep the C function order within a file so diffs against
    the C stay readable. Keep a `// C: src/dec/vp8l_dec.c:123` comment on each ported function.
 3. Integer semantics are the whole game: use explicit `wrapping_*`/`as` casts exactly where C relies on wrap or

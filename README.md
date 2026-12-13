@@ -12,7 +12,7 @@ claim below is "N cases matched", never "identical".
 | Area | State | Checked against the C by |
 |---|---|---|
 | Utilities, DSP (scalar paths) | done | per-function tests against the C internals |
-| DSP, aarch64 NEON (yuv, alpha processing, upsampling, lossless dec+enc, filters, rescaler, cost) | done; runtime-dispatched via `dsp::cpu`, `WEBP_RS_NO_SIMD=1` forces scalar | NEON vs scalar port on random/edge inputs, and the C built with its NEON (`webp-difftest` feature `simd`) |
+| DSP, aarch64 NEON (yuv, alpha processing, upsampling, lossless dec+enc, filters, rescaler, cost, VP8 decoder dsp, VP8 encoder dsp, sharpyuv) | done; runtime-dispatched via `dsp::cpu`, `WEBP_RS_NO_SIMD=1` forces scalar | NEON vs scalar port on random/edge inputs, and the C built with its NEON (`webp-difftest` feature `simd`) |
 | Threading (`WebPWorker`, `use_threads`, `thread_level`) | done; the `io->put` hook runs on the calling thread | pixels / bytes vs the C built with pthreads, and vs single-threaded output |
 | Decoder: lossy, lossy+alpha, lossless | done | pixels, status, size for all colourspaces and many option sets |
 | Incremental decoder (`idec`) | done | per-chunk status, `last_y`, bytes, under many feed patterns, truncation, mutation |
@@ -26,7 +26,7 @@ claim below is "N cases matched", never "identical".
 
 ## Known gaps (honest list)
 
-- **Not ported:** NEON `dec_neon.c`, `enc_neon.c` and `sharpyuv_neon.c` (those paths run the scalar port; in progress), x86 SIMD (separate work), WIC (Windows-only) image I/O.
+- **Not ported:** x86 SIMD (separate work), WIC (Windows-only) image I/O.
 - **JPEG input is not bit-exact with libjpeg:** the `jpeg-decoder` crate differs from libjpeg's IDCT and
   upsampling; 4.45% of pixels differ by at most 3 per channel on our test set. `cwebp` fed JPEG may therefore
   produce different WebP bytes than the C tool.
