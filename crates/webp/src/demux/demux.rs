@@ -4,10 +4,11 @@
 //! metadata chunks. The demuxer borrows the input; frame payloads and chunk payloads are
 //! sub-slices of it. Iterators hold frame/chunk numbers, never raw pointers.
 
+use crate::dec::buffer::WebPBitstreamFeatures;
+use crate::dec::webp::webp_get_features;
 use crate::types::{
     mk_fourcc, VP8StatusCode, ANIM_CHUNK_SIZE, ANMF_CHUNK_SIZE, CHUNK_HEADER_SIZE,
-    MAX_CHUNK_PAYLOAD, MAX_IMAGE_AREA, RIFF_HEADER_SIZE, TAG_SIZE, VP8L_FRAME_HEADER_SIZE,
-    VP8X_CHUNK_SIZE, VP8_FRAME_HEADER_SIZE,
+    MAX_CHUNK_PAYLOAD, MAX_IMAGE_AREA, RIFF_HEADER_SIZE, TAG_SIZE, VP8X_CHUNK_SIZE,
 };
 
 // ---- mux_types.h (feature flags, dispose/blend) ----
@@ -167,18 +168,25 @@ pub fn webp_get_demux_version() -> i32 {
 }
 
 // -----------------------------------------------------------------------------
-// WebPGetFeatures (the headers == NULL path of ParseHeadersInternal, src/dec/webp_dec.c)
-//
-// DEVIATION: the demuxer only needs width/height/has_alpha of a chunk or raw bitstream. The
-// full `dec::webp` owner (dec-api) was not merged when this was written, so the feature-only
-// path of `ParseHeadersInternal` (+ `VP8GetInfo` / `VP8LGetInfo`) is ported here privately.
-
-const CHUNK_SIZE_UNKNOWN: u64 = !0u64;
+// WebPGetFeatures (owned by `dec::webp`; this is the demuxer's view of it)
 
 pub(crate) struct Features {
     pub(crate) width: i32,
     pub(crate) height: i32,
     pub(crate) has_alpha: bool,
+}
+
+// C: WebPGetFeatures
+pub(crate) fn get_features(data: &[u8]) -> Result<Features, VP8StatusCode> {
+    let mut f = WebPBitstreamFeatures::default();
+    match webp_get_features(data, &mut f) {
+        VP8StatusCode::Ok => Ok(Features {
+            width: f.width,
+            height: f.height,
+            has_alpha: f.has_alpha != 0,
+        }),
+        e => Err(e),
+    }
 }
 
 fn le32(d: &[u8], o: usize) -> u32 {
@@ -193,228 +201,6 @@ fn le24(d: &[u8], o: usize) -> i32 {
 
 fn tag_eq(d: &[u8], o: usize, tag: &[u8; 4]) -> bool {
     d.get(o..o + 4).is_some_and(|s| s == tag)
-}
-
-// C: src/dec/vp8_dec.c VP8GetInfo
-fn vp8_get_info(data: &[u8], chunk_size: u64) -> Option<(i32, i32)> {
-    if data.len() < VP8_FRAME_HEADER_SIZE {
-        return None;
-    }
-    if !(data[3] == 0x9d && data[4] == 0x01 && data[5] == 0x2a) {
-        return None;
-    }
-    let bits = data[0] as u32 | ((data[1] as u32) << 8) | ((data[2] as u32) << 16);
-    let key_frame = bits & 1 == 0;
-    let w = (((data[7] as i32) << 8) | data[6] as i32) & 0x3fff;
-    let h = (((data[9] as i32) << 8) | data[8] as i32) & 0x3fff;
-    if !key_frame {
-        return None;
-    }
-    if ((bits >> 1) & 7) > 3 {
-        return None;
-    }
-    if (bits >> 4) & 1 == 0 {
-        return None;
-    }
-    if (bits >> 5) as u64 >= chunk_size {
-        return None;
-    }
-    if w == 0 || h == 0 {
-        return None;
-    }
-    Some((w, h))
-}
-
-// C: src/dec/vp8l_dec.c VP8LCheckSignature
-fn vp8l_check_signature(data: &[u8]) -> bool {
-    data.len() >= VP8L_FRAME_HEADER_SIZE && data[0] == 0x2f && (data[4] >> 5) == 0
-}
-
-// C: src/dec/vp8l_dec.c VP8LGetInfo (ReadImageInfo over a 5-byte header never hits eos)
-fn vp8l_get_info(data: &[u8]) -> Option<(i32, i32, bool)> {
-    if data.len() < VP8L_FRAME_HEADER_SIZE || !vp8l_check_signature(data) {
-        return None;
-    }
-    let bits = data[1] as u32
-        | ((data[2] as u32) << 8)
-        | ((data[3] as u32) << 16)
-        | ((data[4] as u32) << 24);
-    let w = (bits & 0x3fff) as i32 + 1;
-    let h = ((bits >> 14) & 0x3fff) as i32 + 1;
-    let a = (bits >> 28) & 1 != 0;
-    Some((w, h, a))
-}
-
-// C: src/dec/webp_dec.c WebPGetFeatures -> GetFeatures -> ParseHeadersInternal(headers == NULL)
-pub(crate) fn get_features(data: &[u8]) -> Result<Features, VP8StatusCode> {
-    use VP8StatusCode as S;
-    let mut off = 0usize;
-    let mut data_size = data.len();
-    if data_size < RIFF_HEADER_SIZE {
-        return Err(S::NotEnoughData);
-    }
-    let mut riff_size = 0usize;
-    // ParseRIFF (have_all_data = 0)
-    if data_size >= RIFF_HEADER_SIZE && tag_eq(data, 0, b"RIFF") {
-        if !tag_eq(data, 8, b"WEBP") {
-            return Err(S::BitstreamError);
-        }
-        let size = le32(data, TAG_SIZE);
-        if (size as usize) < TAG_SIZE + CHUNK_HEADER_SIZE {
-            return Err(S::BitstreamError);
-        }
-        if size > MAX_CHUNK_PAYLOAD {
-            return Err(S::BitstreamError);
-        }
-        riff_size = size as usize;
-        data_size -= RIFF_HEADER_SIZE;
-        off += RIFF_HEADER_SIZE;
-    }
-    let found_riff = riff_size > 0;
-
-    // ParseVP8X
-    let mut found_vp8x = false;
-    let (mut canvas_width, mut canvas_height) = (0i32, 0i32);
-    let mut flags = 0u32;
-    if data_size < CHUNK_HEADER_SIZE {
-        return Err(S::NotEnoughData);
-    }
-    if tag_eq(data, off, b"VP8X") {
-        let chunk_size = le32(data, off + TAG_SIZE);
-        if chunk_size as usize != VP8X_CHUNK_SIZE {
-            return Err(S::BitstreamError);
-        }
-        let vp8x_size = CHUNK_HEADER_SIZE + VP8X_CHUNK_SIZE;
-        if data_size < vp8x_size {
-            return Err(S::NotEnoughData);
-        }
-        flags = le32(data, off + 8);
-        canvas_width = 1 + le24(data, off + 12);
-        canvas_height = 1 + le24(data, off + 15);
-        if canvas_width as u64 * canvas_height as u64 >= MAX_IMAGE_AREA {
-            return Err(S::BitstreamError);
-        }
-        data_size -= vp8x_size;
-        off += vp8x_size;
-        found_vp8x = true;
-    }
-    let animation_present = flags & ANIMATION_FLAG != 0;
-    if !found_riff && found_vp8x {
-        return Err(S::BitstreamError);
-    }
-    let mut has_alpha = flags & ALPHA_FLAG != 0;
-    let mut image_width = canvas_width;
-    let mut image_height = canvas_height;
-    let mut alpha_found = false;
-
-    let status: VP8StatusCode = 'rw: {
-        if found_vp8x && animation_present {
-            // headers == NULL: just return the VP8X features.
-            break 'rw S::Ok;
-        }
-        if data_size < TAG_SIZE {
-            break 'rw S::NotEnoughData;
-        }
-        // ParseOptionalChunks
-        if (found_riff && found_vp8x) || (!found_riff && !found_vp8x && tag_eq(data, off, b"ALPH"))
-        {
-            let mut total_size: u64 = (TAG_SIZE + CHUNK_HEADER_SIZE + VP8X_CHUNK_SIZE) as u64;
-            let mut buf = off;
-            let mut buf_size = data_size;
-            loop {
-                data_size = buf_size;
-                off = buf;
-                if buf_size < CHUNK_HEADER_SIZE {
-                    break 'rw S::NotEnoughData;
-                }
-                let chunk_size = le32(data, buf + TAG_SIZE);
-                if chunk_size > MAX_CHUNK_PAYLOAD {
-                    break 'rw S::BitstreamError;
-                }
-                let disk_chunk_size = (CHUNK_HEADER_SIZE as u32 + chunk_size + 1) & !1u32;
-                total_size += disk_chunk_size as u64;
-                if riff_size > 0 && total_size > riff_size as u64 {
-                    break 'rw S::BitstreamError;
-                }
-                if tag_eq(data, buf, b"VP8 ") || tag_eq(data, buf, b"VP8L") {
-                    break;
-                }
-                if buf_size < disk_chunk_size as usize {
-                    break 'rw S::NotEnoughData;
-                }
-                if tag_eq(data, buf, b"ALPH") {
-                    alpha_found = true;
-                }
-                buf += disk_chunk_size as usize;
-                buf_size -= disk_chunk_size as usize;
-            }
-        }
-        // ParseVP8Header
-        if data_size < CHUNK_HEADER_SIZE {
-            break 'rw S::NotEnoughData;
-        }
-        let is_vp8 = tag_eq(data, off, b"VP8 ");
-        let is_vp8l = tag_eq(data, off, b"VP8L");
-        let minimal_size = TAG_SIZE + CHUNK_HEADER_SIZE;
-        let compressed_size: u64;
-        let is_lossless: bool;
-        if is_vp8 || is_vp8l {
-            let size = le32(data, off + TAG_SIZE);
-            if riff_size >= minimal_size && size as usize > riff_size - minimal_size {
-                return Err(S::BitstreamError);
-            }
-            compressed_size = size as u64;
-            data_size -= CHUNK_HEADER_SIZE;
-            off += CHUNK_HEADER_SIZE;
-            is_lossless = is_vp8l;
-        } else {
-            is_lossless = vp8l_check_signature(&data[off..off + data_size]);
-            compressed_size = CHUNK_SIZE_UNKNOWN;
-        }
-        if compressed_size != CHUNK_SIZE_UNKNOWN && compressed_size > MAX_CHUNK_PAYLOAD as u64 {
-            return Err(S::BitstreamError);
-        }
-        let payload = &data[off..off + data_size];
-        if !is_lossless {
-            if data_size < VP8_FRAME_HEADER_SIZE {
-                break 'rw S::NotEnoughData;
-            }
-            match vp8_get_info(payload, compressed_size) {
-                Some((w, h)) => {
-                    image_width = w;
-                    image_height = h;
-                }
-                None => return Err(S::BitstreamError),
-            }
-        } else {
-            if data_size < VP8L_FRAME_HEADER_SIZE {
-                break 'rw S::NotEnoughData;
-            }
-            match vp8l_get_info(payload) {
-                Some((w, h, a)) => {
-                    image_width = w;
-                    image_height = h;
-                    has_alpha = a;
-                }
-                None => return Err(S::BitstreamError),
-            }
-        }
-        if found_vp8x && (canvas_width != image_width || canvas_height != image_height) {
-            return Err(S::BitstreamError);
-        }
-        S::Ok
-    };
-
-    if status == S::Ok || (status == S::NotEnoughData && found_vp8x) {
-        has_alpha |= alpha_found;
-        Ok(Features {
-            width: image_width,
-            height: image_height,
-            has_alpha,
-        })
-    } else {
-        Err(status)
-    }
 }
 
 // -----------------------------------------------------------------------------

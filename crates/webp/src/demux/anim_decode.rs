@@ -6,7 +6,7 @@
 //! STATUS: blending / key-frame / dirty-rect helpers and the whole decoder state machine are
 //! ported. The single call into the still-image decoder (`WebPDecode` with an external RGBA buffer)
 //! is the `decode` callback of [`webp_anim_decoder_get_next_with`]; [`webp_anim_decoder_get_next`]
-//! uses [`decode_frame`], which is BLOCKED on `dec::webp` (dec-api) not yet exposing `WebPDecode`.
+//! uses [`decode_frame`], i.e. `dec::webp::webp_decode`.
 //!
 //! DEVIATION: the decoder config is a small private `FrameTarget` (colorspace + lent canvas buffer)
 //! instead of `WebPDecoderConfig`, so this module does not depend on dec-api's WIP structs.
@@ -15,6 +15,8 @@ use super::demux::{
     get_features, webp_demux, webp_demux_get_frame, webp_demux_get_i, Demuxer, FormatFeature,
     MuxAnimBlend, MuxAnimDispose, WebPIterator, WEBP_DEMUX_ABI_VERSION,
 };
+use crate::dec::buffer::{WebPDecoderConfig, WebPRGBABuffer};
+use crate::dec::webp::{webp_decode, webp_init_decoder_config};
 use crate::types::{CspMode, VP8StatusCode};
 use crate::utils::misc::safe_calloc;
 
@@ -483,13 +485,26 @@ pub fn find_blend_range_at_row(
     (left1, width1, left2, width2)
 }
 
-/// The one dependency on the still-image decoder: `WebPDecode(in, config)` writing into
-/// `config.output.rgba` (external memory).
-///
-/// BLOCKED: dec-api (`dec::webp`) did not expose `WebPDecode` when this was written. Replace the body with
-/// `crate::dec::webp::webp_decode(data, config)`.
-fn decode_frame(_data: &[u8], _target: &mut FrameTarget) -> VP8StatusCode {
-    VP8StatusCode::UnsupportedFeature
+/// The one dependency on the still-image decoder: `WebPDecode(in, config)` writing into the lent external
+/// RGBA canvas (C builds the config once in `ApplyDecoderOptions`; a fresh identical one per frame is equivalent
+/// because `WebPDecode` rewrites every field it reads).
+fn decode_frame(data: &[u8], target: &mut FrameTarget) -> VP8StatusCode {
+    let mut config = WebPDecoderConfig::default();
+    if !webp_init_decoder_config(&mut config) {
+        return VP8StatusCode::InvalidParam;
+    }
+    config.output.colorspace = target.colorspace;
+    config.output.is_external_memory = 1;
+    config.options.use_threads = target.use_threads;
+    config.output.rgba = WebPRGBABuffer {
+        rgba: std::mem::take(&mut target.rgba),
+        offset: target.offset,
+        stride: target.stride,
+        size: target.size,
+    };
+    let status = webp_decode(data, &mut config);
+    target.rgba = std::mem::take(&mut config.output.rgba.rgba);
+    status
 }
 
 // C: WebPAnimDecoderGetNext. Returns the full canvas and the frame timestamp in milliseconds.

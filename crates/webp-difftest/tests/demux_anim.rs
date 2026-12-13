@@ -403,3 +403,56 @@ fn anim_decode_matches_c() {
     println!("anim_decode_matches_c: {cases} differential cases matched ({total_frames} frames compared)");
     assert!(total_frames > 100);
 }
+
+/// The Rust anim decoder with the PORT's own still decoder (`dec::webp::webp_decode`).
+fn rust_anim_native(data: &[u8], mode: i32) -> Option<([u32; 5], [i32; 2], Vec<i32>, Vec<u8>)> {
+    let opt = WebPAnimDecoderOptions {
+        color_mode: mode,
+        use_threads: 0,
+    };
+    let mut dec = webp_anim_decoder_new(data, Some(&opt))?;
+    let info = webp_anim_decoder_get_info(&dec);
+    let hdr = [
+        info.canvas_width,
+        info.canvas_height,
+        info.loop_count,
+        info.bgcolor,
+        info.frame_count,
+    ];
+    let (mut out, mut ts, mut counts) = (Vec::new(), Vec::new(), [0i32; 2]);
+    for pass in 0..2 {
+        while webp_anim_decoder_has_more_frames(&dec) {
+            let Some((buf, t)) = webp_anim_decoder_get_next(&mut dec) else {
+                break;
+            };
+            out.extend_from_slice(buf);
+            ts.push(t);
+            counts[pass] += 1;
+        }
+        webp_anim_decoder_reset(&mut dec);
+    }
+    Some((hdr, counts, ts, out))
+}
+
+#[test]
+#[ignore = "blocked: dec-api webp_decode does not decode VP8L yet (dec::webp TODO); run with --ignored once it does"]
+fn anim_decode_native_matches_c() {
+    let mut rng = Rng(0x00c0_ffee_1234_9876);
+    let mut frames = 0usize;
+    let mut cases = 0usize;
+    for i in 0..60u64 {
+        let f = make_animation(&mut rng, i + 1);
+        for mode in [1, 3, 7, 8] {
+            let c = c_anim(&f, mode).expect("C creation");
+            let r = rust_anim_native(&f, mode).expect("Rust creation");
+            assert_eq!(c.0, r.0, "anim#{i} mode {mode}: info");
+            assert_eq!(c.1, r.1, "anim#{i} mode {mode}: frame counts");
+            assert_eq!(c.2, r.2, "anim#{i} mode {mode}: timestamps");
+            assert!(c.3 == r.3, "anim#{i} mode {mode}: canvas bytes differ");
+            frames += (c.1[0] + c.1[1]) as usize;
+            cases += 1;
+        }
+    }
+    println!("anim_decode_native_matches_c: {cases} differential cases matched ({frames} frames compared)");
+    assert!(frames > 100);
+}
