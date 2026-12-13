@@ -4,15 +4,31 @@ use webp::enc::backward_references::EncProgress;
 use webp::enc::config::WebPConfig;
 use webp::enc::near_lossless::vp8_apply_near_lossless_raw;
 use webp::enc::picture::WebPPicture;
-use webp::enc::predictor::{vp8l_color_space_transform, vp8l_optimize_sampling, vp8l_residual_image};
+use webp::enc::predictor::{
+    vp8l_color_space_transform, vp8l_optimize_sampling, vp8l_residual_image,
+};
 use webp::enc::vp8l::{vp8l_encode_image, vp8l_encode_stream};
 use webp::utils::bit_writer::VP8LBitWriter;
 use webp_difftest::{image, Alpha, Kind, Rng, ALPHAS, KINDS};
 use webp_oracle as _;
 
 extern "C" {
-    fn shim_a_near_lossless(argb: *const u32, stride: i32, w: i32, h: i32, quality: i32, dst: *mut u32) -> i32;
-    fn shim_a_optimize_sampling(image: *mut u32, fw: i32, fh: i32, bits: i32, max_bits: i32, best: *mut i32);
+    fn shim_a_near_lossless(
+        argb: *const u32,
+        stride: i32,
+        w: i32,
+        h: i32,
+        quality: i32,
+        dst: *mut u32,
+    ) -> i32;
+    fn shim_a_optimize_sampling(
+        image: *mut u32,
+        fw: i32,
+        fh: i32,
+        bits: i32,
+        max_bits: i32,
+        best: *mut i32,
+    );
     fn shim_a_residual_image(
         width: i32,
         height: i32,
@@ -65,14 +81,23 @@ fn to_argb(rgba: &[u8]) -> Vec<u32> {
 }
 
 /// Corpus images as ARGB: (name, w, h, argb).
-fn images(sizes: &[(usize, usize)], kinds: &[Kind], alphas: &[Alpha]) -> Vec<(String, usize, usize, Vec<u32>)> {
+fn images(
+    sizes: &[(usize, usize)],
+    kinds: &[Kind],
+    alphas: &[Alpha],
+) -> Vec<(String, usize, usize, Vec<u32>)> {
     let mut v = Vec::new();
     let mut seed = 1u64;
     for &k in kinds {
         for &a in alphas {
             for &(w, h) in sizes {
                 seed += 1;
-                v.push((format!("{k:?}/{a:?}/{w}x{h}"), w, h, to_argb(&image(k, a, w, h, seed))));
+                v.push((
+                    format!("{k:?}/{a:?}/{w}x{h}"),
+                    w,
+                    h,
+                    to_argb(&image(k, a, w, h, seed)),
+                ));
             }
         }
     }
@@ -93,7 +118,16 @@ fn images(sizes: &[(usize, usize)], kinds: &[Kind], alphas: &[Alpha]) -> Vec<(St
 
 #[test]
 fn enc_vp8l_a_near_lossless() {
-    let sizes = [(1, 1), (7, 5), (63, 63), (64, 3), (3, 70), (70, 70), (100, 75), (129, 17)];
+    let sizes = [
+        (1, 1),
+        (7, 5),
+        (63, 63),
+        (64, 3),
+        (3, 70),
+        (70, 70),
+        (100, 75),
+        (129, 17),
+    ];
     let mut cases = 0;
     for (name, w, h, argb) in images(&sizes, &KINDS, &[Alpha::Opaque, Alpha::Noisy]) {
         for q in 0..100 {
@@ -105,12 +139,29 @@ fn enc_vp8l_a_near_lossless() {
                 }
                 let mut c = vec![0u32; w * h];
                 let ok_c = unsafe {
-                    shim_a_near_lossless(padded.as_ptr(), stride as i32, w as i32, h as i32, q, c.as_mut_ptr())
+                    shim_a_near_lossless(
+                        padded.as_ptr(),
+                        stride as i32,
+                        w as i32,
+                        h as i32,
+                        q,
+                        c.as_mut_ptr(),
+                    )
                 };
                 let mut r = vec![0u32; w * h];
-                let ok_r = vp8_apply_near_lossless_raw(&padded, w as i32, h as i32, stride as i32, q, &mut r);
+                let ok_r = vp8_apply_near_lossless_raw(
+                    &padded,
+                    w as i32,
+                    h as i32,
+                    stride as i32,
+                    q,
+                    &mut r,
+                );
                 assert_eq!(ok_c != 0, ok_r, "{name} q={q}");
-                assert!(c == r, "{name} q={q} stride={stride}: near-lossless output differs");
+                assert!(
+                    c == r,
+                    "{name} q={q} stride={stride}: near-lossless output differs"
+                );
                 cases += 1;
             }
         }
@@ -149,7 +200,8 @@ fn enc_vp8l_a_optimize_sampling() {
         unsafe { shim_a_optimize_sampling(a.as_mut_ptr(), fw, fh, bits, max_bits, &mut best_c) };
         vp8l_optimize_sampling(&mut b, fw, fh, bits, max_bits, &mut best_r);
         assert_eq!(best_c, best_r);
-        let n = (((fw + (1 << best_c) - 1) >> best_c) * ((fh + (1 << best_c) - 1) >> best_c)) as usize;
+        let n =
+            (((fw + (1 << best_c) - 1) >> best_c) * ((fh + (1 << best_c) - 1) >> best_c)) as usize;
         assert_eq!(a[..n], b[..n]);
         cases += 1;
     }
@@ -158,11 +210,41 @@ fn enc_vp8l_a_optimize_sampling() {
 
 #[test]
 fn enc_vp8l_a_residual_image() {
-    let sizes = [(1, 1), (2, 3), (7, 5), (17, 19), (33, 31), (64, 64), (100, 75), (129, 17), (200, 131)];
-    let bit_ranges = [(2, 2), (2, 3), (3, 3), (2, 5), (4, 4), (3, 6), (2, 9), (5, 9)];
-    let kinds = [Kind::Gradient, Kind::Noise, Kind::Photo, Kind::Palette4, Kind::Flat, Kind::Text];
+    let sizes = [
+        (1, 1),
+        (2, 3),
+        (7, 5),
+        (17, 19),
+        (33, 31),
+        (64, 64),
+        (100, 75),
+        (129, 17),
+        (200, 131),
+    ];
+    let bit_ranges = [
+        (2, 2),
+        (2, 3),
+        (3, 3),
+        (2, 5),
+        (4, 4),
+        (3, 6),
+        (2, 9),
+        (5, 9),
+    ];
+    let kinds = [
+        Kind::Gradient,
+        Kind::Noise,
+        Kind::Photo,
+        Kind::Palette4,
+        Kind::Flat,
+        Kind::Text,
+    ];
     let mut cases = 0;
-    for (name, w, h, argb) in images(&sizes, &kinds, &[Alpha::Opaque, Alpha::Binary, Alpha::Noisy]) {
+    for (name, w, h, argb) in images(
+        &sizes,
+        &kinds,
+        &[Alpha::Opaque, Alpha::Binary, Alpha::Noisy],
+    ) {
         let mut rng = Rng(w as u64 * 1000 + h as u64 + 7);
         for &(min_bits, max_bits) in &bit_ranges {
             for &low_effort in &[0, 1] {
@@ -217,7 +299,8 @@ fn enc_vp8l_a_residual_image() {
                         assert_eq!(ok_c != 0, ok_r, "{ctx}");
                         assert_eq!(best_c, best_r, "{ctx}: best_bits");
                         let n = (((w as i32 + (1 << best_c) - 1) >> best_c)
-                            * ((h as i32 + (1 << best_c) - 1) >> best_c)) as usize;
+                            * ((h as i32 + (1 << best_c) - 1) >> best_c))
+                            as usize;
                         assert!(ia[..n] == ib[..n], "{ctx}: predictor image");
                         assert!(a == b, "{ctx}: residuals");
                         cases += 1;
@@ -231,7 +314,15 @@ fn enc_vp8l_a_residual_image() {
 
 #[test]
 fn enc_vp8l_a_color_space_transform() {
-    let sizes = [(1, 1), (7, 5), (17, 19), (64, 64), (100, 75), (129, 17), (200, 131)];
+    let sizes = [
+        (1, 1),
+        (7, 5),
+        (17, 19),
+        (64, 64),
+        (100, 75),
+        (129, 17),
+        (200, 131),
+    ];
     let mut cases = 0;
     for (name, w, h, argb) in images(&sizes, &KINDS, &[Alpha::Opaque, Alpha::Noisy]) {
         for bits in [2, 3, 4, 5, 6] {
@@ -256,7 +347,15 @@ fn enc_vp8l_a_color_space_transform() {
                 let mut best_r = 0;
                 let mut prog = EncProgress::default();
                 let ok_r = vp8l_color_space_transform(
-                    w as i32, h as i32, bits, quality, &mut b, &mut ib, &mut prog, 100, &mut best_r,
+                    w as i32,
+                    h as i32,
+                    bits,
+                    quality,
+                    &mut b,
+                    &mut ib,
+                    &mut prog,
+                    100,
+                    &mut best_r,
                 );
                 let ctx = format!("{name} bits={bits} q={quality}");
                 assert_eq!(ok_c != 0, ok_r, "{ctx}");
@@ -291,7 +390,14 @@ fn rust_config(p: &[i32; 6]) -> WebPConfig {
     c
 }
 
-fn make_pic(argb: &[u32], w: usize, h: usize) -> (WebPPicture, std::rc::Rc<std::cell::RefCell<webp::enc::picture::WebPMemoryWriter>>) {
+fn make_pic(
+    argb: &[u32],
+    w: usize,
+    h: usize,
+) -> (
+    WebPPicture,
+    std::rc::Rc<std::cell::RefCell<webp::enc::picture::WebPMemoryWriter>>,
+) {
     let mut pic = WebPPicture::default();
     pic.use_argb = 1;
     pic.width = w as i32;
@@ -303,7 +409,13 @@ fn make_pic(argb: &[u32], w: usize, h: usize) -> (WebPPicture, std::rc::Rc<std::
     (pic, wr)
 }
 
-fn compare_encode_image(name: &str, argb: &[u32], w: usize, h: usize, p: &[i32; 6]) -> Option<String> {
+fn compare_encode_image(
+    name: &str,
+    argb: &[u32],
+    w: usize,
+    h: usize,
+    p: &[i32; 6],
+) -> Option<String> {
     let mut out = vec![0u8; w * h * 8 + 4096];
     let mut err = 0i32;
     let mut stats = [0i32; 10];
@@ -334,8 +446,38 @@ fn compare_encode_image(name: &str, argb: &[u32], w: usize, h: usize, p: &[i32; 
         let w = wr.borrow();
         if w.bytes() != &out[..n] {
             let s = pic.stats.unwrap();
-            let rs = [s.lossless_features as i32, s.histogram_bits, s.transform_bits, s.cross_color_transform_bits, s.cache_bits, s.palette_size, s.lossless_size, s.lossless_hdr_size, s.lossless_data_size, s.coded_size];
-            return Some(format!("{ctx}: bitstream differs (rust {} bytes, C {} bytes) stats rust {rs:?} C {stats:?}", w.size, n));
+            let rs = [
+                s.lossless_features as i32,
+                s.histogram_bits,
+                s.transform_bits,
+                s.cross_color_transform_bits,
+                s.cache_bits,
+                s.palette_size,
+                s.lossless_size,
+                s.lossless_hdr_size,
+                s.lossless_data_size,
+                s.coded_size,
+            ];
+            let first = w
+                .bytes()
+                .iter()
+                .zip(&out[..n])
+                .skip(21)
+                .position(|(a, b)| a != b)
+                .map(|x| x + 21);
+            if std::env::var("VP8L_A_DUMP").is_ok() {
+                let dr = webp_oracle::decode(w.bytes(), 1, &[]);
+                let dc = webp_oracle::decode(&out[..n], 1, &[]);
+                eprintln!(
+                    "decode status rust {} C {} equal pixels {}",
+                    dr.status,
+                    dc.status,
+                    dr.bytes == dc.bytes
+                );
+                eprintln!("rust {:02x?}", &w.bytes()[20..90.min(w.bytes().len())]);
+                eprintln!("C    {:02x?}", &out[20..90.min(n)]);
+            }
+            return Some(format!("{ctx}: bitstream differs (rust {} bytes, C {} bytes, first differing byte {first:?}) stats rust {rs:?} C {stats:?}", w.size, n));
         }
         let s = pic.stats.unwrap();
         let rs = [
@@ -361,13 +503,27 @@ fn report(test: &str, cases: usize, failures: Vec<String>) {
     for f in failures.iter().take(15) {
         eprintln!("MISMATCH {f}");
     }
-    assert!(failures.is_empty(), "{test}: {} of {cases} cases differ", failures.len());
+    assert!(
+        failures.is_empty(),
+        "{test}: {} of {cases} cases differ",
+        failures.len()
+    );
     eprintln!("{test}: {cases} differential cases matched");
 }
 
 #[test]
 fn enc_vp8l_a_encode_image() {
-    let sizes = [(1, 1), (2, 3), (7, 5), (17, 19), (31, 33), (64, 64), (100, 75), (129, 17), (257, 131)];
+    let sizes = [
+        (1, 1),
+        (2, 3),
+        (7, 5),
+        (17, 19),
+        (31, 33),
+        (64, 64),
+        (100, 75),
+        (129, 17),
+        (257, 131),
+    ];
     let mut cases = 0;
     let mut failures = Vec::new();
     let mut rng = Rng(0x1357);
@@ -378,7 +534,13 @@ fn enc_vp8l_a_encode_image() {
             let hint = [0, 3][rng.range(2) as usize];
             let near = [100, 100, 60, 0][rng.range(4) as usize];
             let exact = rng.range(2) as i32;
-            failures.extend(compare_encode_image(&name, &argb, w, h, &params_array(quality, method, hint, near, exact)));
+            failures.extend(compare_encode_image(
+                &name,
+                &argb,
+                w,
+                h,
+                &params_array(quality, method, hint, near, exact),
+            ));
             cases += 1;
         }
     }
@@ -392,15 +554,35 @@ fn enc_vp8l_a_encode_image_methods_quality_grid() {
     let mut cases = 0;
     let mut failures = Vec::new();
     let sizes = [(64, 64), (100, 75), (33, 21)];
-    for (name, w, h, argb) in images(&sizes, &[Kind::Photo, Kind::Palette4, Kind::Palette200, Kind::Text, Kind::Blocks], &[Alpha::Opaque, Alpha::Smooth]) {
+    for (name, w, h, argb) in images(
+        &sizes,
+        &[
+            Kind::Photo,
+            Kind::Palette4,
+            Kind::Palette200,
+            Kind::Text,
+            Kind::Blocks,
+        ],
+        &[Alpha::Opaque, Alpha::Smooth],
+    ) {
         for method in 0..=6 {
             for quality in [0, 30, 50, 80, 100] {
-                failures.extend(compare_encode_image(&name, &argb, w, h, &params_array(quality, method, 0, 100, 0)));
+                failures.extend(compare_encode_image(
+                    &name,
+                    &argb,
+                    w,
+                    h,
+                    &params_array(quality, method, 0, 100, 0),
+                ));
                 cases += 1;
             }
         }
     }
-    report("enc_vp8l_a_encode_image_methods_quality_grid", cases, failures);
+    report(
+        "enc_vp8l_a_encode_image_methods_quality_grid",
+        cases,
+        failures,
+    );
 }
 
 #[test]
@@ -417,7 +599,16 @@ fn enc_vp8l_a_encode_stream() {
         let mut out = vec![0u8; w * h * 8 + 4096];
         let mut err = 0i32;
         let n = unsafe {
-            shim_a_encode_stream(argb.as_ptr(), w as i32, w as i32, h as i32, p.as_ptr(), out.as_mut_ptr(), out.len(), &mut err)
+            shim_a_encode_stream(
+                argb.as_ptr(),
+                w as i32,
+                w as i32,
+                h as i32,
+                p.as_ptr(),
+                out.as_mut_ptr(),
+                out.len(),
+                &mut err,
+            )
         };
         let cfg = rust_config(&p);
         let (mut pic, _wr) = make_pic(&argb, w, h);
@@ -434,4 +625,61 @@ fn enc_vp8l_a_encode_stream() {
         cases += 1;
     }
     report("enc_vp8l_a_encode_stream", cases, failures);
+}
+
+/// THE key test: lossless entries of `encoder_settings()` x image kinds x alphas x sizes, our `VP8LEncodeImage` on
+/// the ARGB picture `WebPEncode` builds, against the bytes the original `WebPEncode` (through the facade)
+/// produces.
+#[test]
+fn enc_vp8l_a_encode_vs_webp_encode() {
+    use webp_difftest::{encoder_settings, SIZES};
+    let mut cases = 0;
+    let mut failures = Vec::new();
+    for (sname, params) in encoder_settings().into_iter().filter(|(_, p)| p[0] == 1) {
+        let get = |i: usize, d: i32| params.get(i).copied().filter(|&v| v != -1).unwrap_or(d);
+        let p6 = [
+            get(1, 7500) / 100 * 100,
+            get(2, 4),
+            get(3, 0),
+            get(22, 100),
+            get(23, 0),
+            get(20, 0),
+        ];
+        let cfg = rust_config(&p6);
+        for (ki, &k) in KINDS.iter().enumerate() {
+            for (ai, &a) in ALPHAS.iter().enumerate() {
+                for (zi, &(w, h)) in SIZES.iter().enumerate() {
+                    let seed = (ki * 100 + ai * 10 + zi) as u64 + 77;
+                    let rgba = image(k, a, w, h, seed);
+                    let reference =
+                        webp_oracle::encode(&rgba, w as i32, h as i32, (w * 4) as i32, 0, &params);
+                    let mut argb = to_argb(&rgba);
+                    if cfg.exact == 0 {
+                        // WebPEncode: WebPReplaceTransparentPixels(pic, 0)
+                        for p in argb.iter_mut() {
+                            if (*p >> 24) == 0 {
+                                *p = 0;
+                            }
+                        }
+                    }
+                    let (mut pic, wr) = make_pic(&argb, w, h);
+                    let ok = vp8l_encode_image(&cfg, &mut pic);
+                    cases += 1;
+                    match reference {
+                        Ok(bytes) => {
+                            if !ok || wr.borrow().bytes() != &bytes[..] {
+                                failures.push(format!("{sname}/{k:?}/{a:?}/{w}x{h}: bytes differ"));
+                            }
+                        }
+                        Err(e) => {
+                            if ok {
+                                failures.push(format!("{sname}/{k:?}/{a:?}/{w}x{h}: C failed ({e}) but Rust succeeded"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    report("enc_vp8l_a_encode_vs_webp_encode", cases, failures);
 }
