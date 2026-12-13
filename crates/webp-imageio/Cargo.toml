@@ -1,0 +1,25 @@
+[package]
+name = "webp-imageio"
+description = "Port of libwebp's imageio/ layer (image readers/writers) and examples/example_util used by the CLI tools."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[features]
+# Compiles the ORIGINAL C imageio readers/writers (via webp-oracle's libwebp) for differential tests.
+oracle = ["dep:webp-oracle"]
+
+[dependencies]
+webp = { path = "../webp" }
+# PNG decoding/encoding: the pure-Rust reference implementation of the format (replaces libpng).
+png = "0.18"
+# JPEG decoding (replaces libjpeg); see jpegdec.rs for the IDCT/upsampling caveat.
+jpeg-decoder = "0.3"
+# TIFF decoding (replaces libtiff).
+tiff = "0.11"
+webp-oracle = { path = "../webp-oracle", optional = true }
+
+[build-dependencies]
+cc = "1"
