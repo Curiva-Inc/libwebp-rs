@@ -32,7 +32,7 @@ const CASES: usize = 4000;
 fn bytes(r: &mut Rng, n: usize) -> Vec<u8> {
     let mode = r.next();
     match mode % 8 {
-        0 | 1 | 2 => (0..n).map(|_| r.next() as u8).collect(),
+        0..=2 => (0..n).map(|_| r.next() as u8).collect(),
         3 => vec![0; n],
         4 => vec![255; n],
         5 => vec![r.next() as u8; n],
@@ -203,7 +203,7 @@ fn collect_histogram_matches_c() {
     tally("vp8_collect_histogram", "sse4.1", n41);
 }
 
-fn opt<'a>(present: bool, v: &'a [u8]) -> Option<&'a [u8]> {
+fn opt(present: bool, v: &[u8]) -> Option<&[u8]> {
     if present {
         Some(v)
     } else {
@@ -531,22 +531,17 @@ fn short_slices_panic() {
     assert!(std::panic::catch_unwind(|| enc_sse2::vp8_sse4x4(&ok, &a)).is_err());
     let mut out = [0i16; 15];
     assert!(std::panic::catch_unwind(move || enc_sse2::vp8_ftransform(
-        &vec![0; 200],
-        &vec![0; 200],
-        &mut out
+        &[0; 200], &[0; 200], &mut out
     ))
     .is_err());
-    assert!(std::panic::catch_unwind(|| enc_sse2::vp8_enc_pred_luma4(
-        &mut vec![0; 1024],
-        &[0; 12]
-    ))
-    .is_err());
-    assert!(std::panic::catch_unwind(|| enc_sse2::vp8_enc_pred_luma16(
-        &mut vec![0; 10],
-        None,
-        None
-    ))
-    .is_err());
+    assert!(
+        std::panic::catch_unwind(|| enc_sse2::vp8_enc_pred_luma4(&mut [0; 1024], &[0; 12]))
+            .is_err()
+    );
+    assert!(
+        std::panic::catch_unwind(|| enc_sse2::vp8_enc_pred_luma16(&mut [0; 10], None, None))
+            .is_err()
+    );
     assert!(
         std::panic::catch_unwind(|| enc_sse2::vp8_ftransform_wht(&[0; 243], &mut [0; 16])).is_err()
     );
