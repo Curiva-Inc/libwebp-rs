@@ -75,7 +75,7 @@ extern "C" {
 }
 
 fn to_argb(rgba: &[u8]) -> Vec<u32> {
-    rgba.chunks_exact(4)
+    rgba.as_chunks::<4>().0.iter()
         .map(|p| ((p[3] as u32) << 24) | ((p[0] as u32) << 16) | ((p[1] as u32) << 8) | p[2] as u32)
         .collect()
 }
@@ -379,15 +379,16 @@ fn params_array(quality: i32, method: i32, hint: i32, near: i32, exact: i32) -> 
 }
 
 fn rust_config(p: &[i32; 6]) -> WebPConfig {
-    let mut c = WebPConfig::default();
-    c.lossless = 1;
-    c.quality = p[0] as f32 / 100.0;
-    c.method = p[1];
-    c.image_hint = p[2];
-    c.near_lossless = p[3];
-    c.exact = p[4];
-    c.thread_level = p[5];
-    c
+    WebPConfig {
+        lossless: 1,
+        quality: p[0] as f32 / 100.0,
+        method: p[1],
+        image_hint: p[2],
+        near_lossless: p[3],
+        exact: p[4],
+        thread_level: p[5],
+        ..Default::default()
+    }
 }
 
 fn make_pic(
@@ -398,13 +399,15 @@ fn make_pic(
     WebPPicture,
     std::rc::Rc<std::cell::RefCell<webp::enc::picture::WebPMemoryWriter>>,
 ) {
-    let mut pic = WebPPicture::default();
-    pic.use_argb = 1;
-    pic.width = w as i32;
-    pic.height = h as i32;
-    pic.argb = argb.to_vec();
-    pic.argb_stride = w as i32;
-    pic.stats = Some(Default::default());
+    let mut pic = WebPPicture {
+        use_argb: 1,
+        width: w as i32,
+        height: h as i32,
+        argb: argb.to_vec(),
+        argb_stride: w as i32,
+        stats: Some(Default::default()),
+        ..Default::default()
+    };
     let wr = pic.set_memory_writer();
     (pic, wr)
 }

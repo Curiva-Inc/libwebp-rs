@@ -270,8 +270,7 @@ fn compare(
     chunks: &[i32],
     mode: i32,
     append: bool,
-    hook_mode: i32,
-    ext: bool,
+    (hook_mode, ext): (i32, bool),
     hk: &Hk,
 ) -> HTrace {
     let c = run_c(data, chunks, mode, append, hook_mode, ext, hk);
@@ -350,7 +349,7 @@ fn shard(k: usize, n: usize) {
             };
             let append = (i + pi) % 2 == 0;
             let label = format!("{name} [{pname}]");
-            let t = compare(&label, data, chunks, mode, append, hook_mode, ext, &hk);
+            let t = compare(&label, data, chunks, mode, append, (hook_mode, ext), &hk);
             cases += 1;
             if lossless {
                 // C never calls the lossless decoder's hooks, and last_y stays 0 (it goes to the caller's params)

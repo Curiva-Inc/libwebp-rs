@@ -13,7 +13,7 @@ pub fn px(r: &mut Rng, kind: u32) -> u32 {
         4 => 0xffff_ffff,
         5 => (r.next() as u32 & 0x00ff_ffff) | if r.range(2) == 0 { 0 } else { 0xff00_0000 },
         6 => u32::from_le_bytes([r.byte(), r.byte(), r.byte(), edge(r)]),
-        _ => 0xff00_0000 | (r.next() as u32 & 0x0001_0101) * 0x7f,
+        _ => 0xff00_0000 | ((r.next() as u32 & 0x0001_0101) * 0x7f),
     }
 }
 

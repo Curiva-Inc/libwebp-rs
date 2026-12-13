@@ -36,9 +36,11 @@ pub struct EncProgress {
 impl EncProgress {
     /// Mirrors the picture's `error_code` and `progress_hook` (`percent` starts at 0).
     pub fn new(pic: &WebPPicture) -> EncProgress {
-        let mut shell = WebPPicture::default();
-        shell.error_code = pic.error_code;
-        shell.progress_hook = pic.progress_hook.clone();
+        let shell = WebPPicture {
+            error_code: pic.error_code,
+            progress_hook: pic.progress_hook.clone(),
+            ..Default::default()
+        };
         EncProgress { shell, percent: 0 }
     }
 

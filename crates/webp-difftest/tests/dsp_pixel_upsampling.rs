@@ -85,7 +85,7 @@ fn dsp_pixel_upsamplers_all_modes() {
         for len in 1..=67usize {
             for rep in 0..24 {
                 let kind = (rep % 4) as u32;
-                let nc = (len + 1) / 2 + 3;
+                let nc = len.div_ceil(2) + 3;
                 let top_y = edgy(&mut rng, len + 3, kind);
                 let bot_y = edgy(&mut rng, len + 3, kind);
                 let tu = edgy(&mut rng, nc, kind);
@@ -229,7 +229,7 @@ fn dsp_pixel_line_pair_converter_and_yuv444() {
     for alpha_is_last in [false, true] {
         for len in 1..=40usize {
             for _ in 0..10 {
-                let nc = (len + 1) / 2 + 2;
+                let nc = len.div_ceil(2) + 2;
                 let (ty, by) = (edgy(&mut rng, len + 2, 0), edgy(&mut rng, len + 2, 2));
                 let (tu, tv, cu, cv) = (
                     edgy(&mut rng, nc, 0),

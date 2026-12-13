@@ -55,7 +55,7 @@ fn imageio_writers_bytes() {
                     let (mut rgba, mut y, mut u, mut v, mut a) =
                         (vec![], vec![], vec![], vec![], vec![]);
                     let (mut stride, mut y_stride, mut uv_stride, mut a_stride) = (0, 0, 0, 0);
-                    let (uw, uh) = ((w + 1) / 2, (h + 1) / 2);
+                    let (uw, uh) = (w.div_ceil(2), h.div_ceil(2));
                     if mode < 11 {
                         stride = w * 4 + pad;
                         rgba = random_bytes(&mut rng, stride * h);
