@@ -13,7 +13,7 @@ claim below is "N cases matched", never "identical".
 |---|---|---|
 | Utilities, DSP (scalar paths) | done | per-function tests against the C internals |
 | Decoder: lossy, lossy+alpha, lossless | done | pixels, status, size for all colourspaces and many option sets |
-| Incremental decoder (`idec`) | done, except `WebPISetIOHooks` | per-chunk status, `last_y`, bytes, under many feed patterns, truncation, mutation |
+| Incremental decoder (`idec`) | done | per-chunk status, `last_y`, bytes, under many feed patterns, truncation, mutation |
 | Animated decode (`anim_decode`), demux | done | frames compared |
 | Encoder: lossy, lossless, alpha, picture/config | done | output **bytes**, 17,280-case grid (all settings x image kinds x alpha x sizes) |
 | Sharp YUV | done | per-function tests |
@@ -25,7 +25,7 @@ claim below is "N cases matched", never "identical".
 ## Known gaps (honest list)
 
 - **Not ported:** SIMD code paths (only the scalar C is ported), multithreading (options are accepted and
-  ignored), `anim_dump`, `anim_diff`, `gif2webp`, `vwebp`, `WebPISetIOHooks`, WIC (Windows-only) image I/O.
+  ignored), `anim_dump`, `anim_diff`, `gif2webp`, `vwebp`, WIC (Windows-only) image I/O.
 - **JPEG input is not bit-exact with libjpeg:** the `jpeg-decoder` crate differs from libjpeg's IDCT and
   upsampling; 4.45% of pixels differ by at most 3 per channel on our test set. `cwebp` fed JPEG may therefore
   produce different WebP bytes than the C tool.
