@@ -564,7 +564,19 @@ pub fn vp8_enc_finish_alpha(enc: &mut super::vp8i::VP8Encoder) -> bool {
                 enc.alpha_data_size = data.len() as u32;
                 enc.alpha_data = data;
                 enc.sse[3] = r.sse3;
-                enc.pic.stats = r.stats;
+                // Only the lossless-coding fields belong to the alpha job (the main thread keeps writing the
+                // others, e.g. the per-segment stats, while the job runs).
+                if let (Some(dst), Some(src)) = (enc.pic.stats.as_mut(), r.stats) {
+                    dst.lossless_features = src.lossless_features;
+                    dst.histogram_bits = src.histogram_bits;
+                    dst.transform_bits = src.transform_bits;
+                    dst.cross_color_transform_bits = src.cross_color_transform_bits;
+                    dst.cache_bits = src.cache_bits;
+                    dst.palette_size = src.palette_size;
+                    dst.lossless_size = src.lossless_size;
+                    dst.lossless_hdr_size = src.lossless_hdr_size;
+                    dst.lossless_data_size = src.lossless_data_size;
+                }
             }
         }
         if !ok {
