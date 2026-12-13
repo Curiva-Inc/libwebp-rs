@@ -33,10 +33,19 @@ fn main() {
         b.file(root.join("imageio").join(f));
     }
     b.file(root.join("examples/example_util.c"));
-    // pngdec/jpegdec/tiffdec compile to their "not compiled" stubs (no libpng/libjpeg/libtiff headers on
-    // this host); they are only needed to satisfy image_dec.c's reader table.
+    // tiffdec.c always compiles to its "not compiled" stub (no libtiff available); pngdec.c/jpegdec.c are the
+    // real readers only with `oracle-codecs` (libpng/libjpeg built from vendored source by the -sys crates).
     for f in ["pngdec.c", "jpegdec.c", "tiffdec.c"] {
         b.file(root.join("imageio").join(f));
+    }
+    if std::env::var("CARGO_FEATURE_ORACLE_CODECS").is_ok() {
+        b.define("WEBP_HAVE_PNG", None).define("WEBP_HAVE_JPEG", None);
+        for var in ["DEP_PNG_INCLUDE", "DEP_JPEG_INCLUDE"] {
+            let v = std::env::var(var).unwrap_or_else(|_| panic!("{var} not set"));
+            for p in std::env::split_paths(&v) {
+                b.include(p);
+            }
+        }
     }
     b.file(manifest.join("c/imageio_shim.c"));
     b.compile("imageio_oracle");
