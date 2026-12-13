@@ -9,8 +9,9 @@
 //! Histograms live in `Box`es so that the pointer swaps of the C (`HistogramSwap`) are `mem::swap`s.
 #![allow(clippy::needless_range_loop)] // C-shaped index loops are kept so the port stays diffable against the C
 
+use crate::types::EncodingError;
 use super::backward_references::{
-    EncProgress, PixOrCopy, VP8LBackwardRefs, VP8LRefsCursor, ENC_ERROR_OUT_OF_MEMORY,
+    EncProgress, PixOrCopy, VP8LBackwardRefs, VP8LRefsCursor,
 };
 use crate::dsp::lossless::{div_round, vp8l_sub_sample_size};
 use crate::dsp::lossless_enc::{
@@ -1305,12 +1306,12 @@ pub fn vp8l_get_histo_image_symbols(
         )) as i32;
         let (ok, do_greedy) = histogram_combine_stochastic(&mut image_histo, threshold_size);
         if !ok {
-            pic.set_error(ENC_ERROR_OUT_OF_MEMORY);
-            return pic.error_code == 0;
+            pic.set_error(EncodingError::OutOfMemory);
+            return pic.is_ok();
         }
         if do_greedy && !histogram_combine_greedy(&mut image_histo) {
-            pic.set_error(ENC_ERROR_OUT_OF_MEMORY);
-            return pic.error_code == 0;
+            pic.set_error(EncodingError::OutOfMemory);
+            return pic.is_ok();
         }
     }
 
@@ -1369,16 +1370,16 @@ pub fn vp8l_get_histo_image_symbols(
             &mut out_histo,
             histogram_symbols,
         ) {
-            pic.set_error(ENC_ERROR_OUT_OF_MEMORY);
-            return pic.error_code == 0;
+            pic.set_error(EncodingError::OutOfMemory);
+            return pic.is_ok();
         }
     }
 
     let target = pic.percent + percent_range;
     if !pic.report_progress(target) {
-        return pic.error_code == 0;
+        return pic.is_ok();
     }
 
     *image_histo_out = Some(out_histo);
-    pic.error_code == 0
+    pic.is_ok()
 }

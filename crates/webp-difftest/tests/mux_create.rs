@@ -113,7 +113,7 @@ fn mux_create_and_mutations_match_c() {
     for seed in 0..500u64 {
         let (ops, blob) = gen_script(seed, &imgs);
         let t = run_rust(&ops, &blob);
-        seeds.extend(t.assembled.into_iter());
+        seeds.extend(t.assembled);
     }
     let (mut n_created, mut n_total, mut n_anim) = (0usize, 0usize, 0usize);
     let mut r = Rng(0x1234_5678_9abc_def1);

@@ -14,6 +14,7 @@
 //! The C reads every input element before overwriting it (and for colour indexing moves the packed input out
 //! of the way with `memmove`), so the snapshot gives the same output; differential tests cover `in == out`.
 
+use crate::dsp::alpha_processing::{webp_apply_alpha_multiply, webp_apply_alpha_multiply4444};
 use crate::types::{
     CspMode, ARGB_BLACK, COLOR_INDEXING_TRANSFORM, CROSS_COLOR_TRANSFORM, PREDICTOR_TRANSFORM,
     SUBTRACT_GREEN_TRANSFORM,
@@ -885,49 +886,6 @@ fn copy_or_swap(src: &[u32], num_pixels: usize, dst: &mut [u8], bgra_layout: boo
     }
 }
 
-// DEVIATION: `WebPApplyAlphaMultiply` / `WebPApplyAlphaMultiply4444` live in alpha_processing.c, a different
-// port unit. The two scalar paths needed here (h == 1, `WEBP_SWAP_16BIT_CSP == 0`) are reproduced privately so
-// this file has no cross-module dependency; the differential test compares them with the C through
-// `VP8LConvertFromBGRA` for every premultiplied mode.
-// C: src/dsp/alpha_processing.c:230 (`ApplyAlphaMultiply_C`, one row)
-fn apply_alpha_multiply_row(rgba: &mut [u8], alpha_first: bool, w: usize) {
-    let (rgb_off, a_off) = if alpha_first { (1, 0) } else { (0, 3) };
-    for i in 0..w {
-        let a = u32::from(rgba[4 * i + a_off]);
-        if a != 0xff {
-            let mult = a.wrapping_mul(32897);
-            for k in 0..3 {
-                let v = u32::from(rgba[4 * i + rgb_off + k]);
-                rgba[4 * i + rgb_off + k] = ((v.wrapping_mul(mult)) >> 23) as u8;
-            }
-        }
-    }
-}
-
-// C: src/dsp/alpha_processing.c:268 (`ApplyAlphaMultiply4444_C`, one row, rg_byte_pos == 0)
-fn apply_alpha_multiply_4444_row(rgba4444: &mut [u8], w: usize) {
-    fn dither_hi(x: u8) -> u8 {
-        (x & 0xf0) | (x >> 4)
-    }
-    fn dither_lo(x: u8) -> u8 {
-        (x & 0x0f) | (x << 4)
-    }
-    fn multiply(x: u8, m: u32) -> u8 {
-        ((u32::from(x)).wrapping_mul(m) >> 16) as u8
-    }
-    for i in 0..w {
-        let rg = rgba4444[2 * i];
-        let ba = rgba4444[2 * i + 1];
-        let a = ba & 0x0f;
-        let mult = u32::from(a) * 0x1111;
-        let r = multiply(dither_hi(rg), mult);
-        let g = multiply(dither_lo(rg), mult);
-        let b = multiply(dither_hi(ba), mult);
-        rgba4444[2 * i] = (r & 0xf0) | ((g >> 4) & 0x0f);
-        rgba4444[2 * i + 1] = (b & 0xf0) | a;
-    }
-}
-
 /// `VP8LConvertFromBGRA`. Modes that are not RGB-family (YUV, YUVA) hit the C `assert(0)` default and write
 /// nothing (`debug_assert!` in debug builds).
 // C: src/dsp/lossless.c:560
@@ -942,23 +900,23 @@ pub fn vp8l_convert_from_bgra(
         CspMode::Rgba => vp8l_convert_bgra_to_rgba(in_data, num_pixels, rgba),
         CspMode::PremulRgba => {
             vp8l_convert_bgra_to_rgba(in_data, num_pixels, rgba);
-            apply_alpha_multiply_row(rgba, false, num_pixels);
+            webp_apply_alpha_multiply(rgba, false, num_pixels, 1, 0);
         }
         CspMode::Bgr => vp8l_convert_bgra_to_bgr(in_data, num_pixels, rgba),
         CspMode::Bgra => copy_or_swap(in_data, num_pixels, rgba, true),
         CspMode::PremulBgra => {
             copy_or_swap(in_data, num_pixels, rgba, true);
-            apply_alpha_multiply_row(rgba, false, num_pixels);
+            webp_apply_alpha_multiply(rgba, false, num_pixels, 1, 0);
         }
         CspMode::Argb => copy_or_swap(in_data, num_pixels, rgba, false),
         CspMode::PremulArgb => {
             copy_or_swap(in_data, num_pixels, rgba, false);
-            apply_alpha_multiply_row(rgba, true, num_pixels);
+            webp_apply_alpha_multiply(rgba, true, num_pixels, 1, 0);
         }
         CspMode::Rgba4444 => vp8l_convert_bgra_to_rgba4444(in_data, num_pixels, rgba),
         CspMode::PremulRgba4444 => {
             vp8l_convert_bgra_to_rgba4444(in_data, num_pixels, rgba);
-            apply_alpha_multiply_4444_row(rgba, num_pixels);
+            webp_apply_alpha_multiply4444(rgba, num_pixels, 1, 0);
         }
         CspMode::Rgb565 => vp8l_convert_bgra_to_rgb565(in_data, num_pixels, rgba),
         CspMode::Yuv | CspMode::Yuva => debug_assert!(false, "code flow should not reach here"),

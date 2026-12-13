@@ -126,8 +126,8 @@ fn yuv_flat(img: &[u8], w: usize, h: usize, has_alpha: bool) -> Flat {
     for i in 0..w * h {
         f.y.push(img[i * 4 + 1]);
     }
-    for j in 0..(h + 1) / 2 {
-        for i in 0..(w + 1) / 2 {
+    for j in 0..h.div_ceil(2) {
+        for i in 0..w.div_ceil(2) {
             let s = ((2 * j).min(h - 1) * w + (2 * i).min(w - 1)) * 4;
             f.u.push(img[s]);
             f.v.push(img[s + 2]);

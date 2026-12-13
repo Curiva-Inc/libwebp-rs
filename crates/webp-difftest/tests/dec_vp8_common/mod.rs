@@ -51,8 +51,9 @@ pub fn lossy_files() -> &'static Vec<(String, Vec<u8>, bool)> {
 }
 
 /// Lossy corpus files as (name, vp8 payload, alph payload).
-pub fn lossy_corpus() -> &'static Vec<(String, Vec<u8>, Option<Vec<u8>>)> {
-    static C: OnceLock<Vec<(String, Vec<u8>, Option<Vec<u8>>)>> = OnceLock::new();
+pub type LossyCorpusEntry = (String, Vec<u8>, Option<Vec<u8>>);
+pub fn lossy_corpus() -> &'static Vec<LossyCorpusEntry> {
+    static C: OnceLock<Vec<LossyCorpusEntry>> = OnceLock::new();
     C.get_or_init(|| {
         let stride: usize = std::env::var("DEC_VP8_STRIDE")
             .ok()
@@ -137,7 +138,7 @@ pub fn plane_sizes(data: &[u8], o: &Opts) -> Option<(usize, usize)> {
         Some((l, t, r, b)) => ((r - l) as usize, (b - t) as usize),
         None => (w as usize, h as usize),
     };
-    Some((cw * ch, ((cw + 1) / 2) * ((ch + 1) / 2)))
+    Some((cw * ch, cw.div_ceil(2) * ch.div_ceil(2)))
 }
 
 /// Rust equivalent of `shim_vp8dec_decode_yuv`.
@@ -159,7 +160,6 @@ pub fn rust_decode_yuv(data: &[u8], o: &Opts, ysz: usize, uvsz: usize) -> Planes
         };
         if !vp8_get_headers(&mut dec, &mut io) {
             let st = dec.status as i32;
-            drop(hooks);
             pl.status = st;
             return pl;
         }
@@ -319,11 +319,11 @@ pub fn dump_headers(dec: &VP8Decoder, io: &VP8Io) -> Vec<i32> {
     o.extend(dec.proba.segments.iter().map(|&v| v as i32));
     o.push(dec.use_skip_proba as i32);
     o.push(dec.skip_p as i32);
-    for t in 0..NUM_TYPES {
-        for b in 0..NUM_BANDS {
-            for c in 0..NUM_CTX {
-                for p in 0..NUM_PROBAS {
-                    o.push(dec.proba.bands[t][b].probas[c][p] as i32);
+    for t in dec.proba.bands.iter().take(NUM_TYPES) {
+        for b in t.iter().take(NUM_BANDS) {
+            for c in b.probas.iter().take(NUM_CTX) {
+                for &p in c.iter().take(NUM_PROBAS) {
+                    o.push(p as i32);
                 }
             }
         }

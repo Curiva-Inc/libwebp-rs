@@ -12,12 +12,9 @@ use crate::types::{
 };
 
 // ---- mux_types.h (feature flags, dispose/blend) ----
-pub const ANIMATION_FLAG: u32 = 0x02;
-pub const XMP_FLAG: u32 = 0x04;
-pub const EXIF_FLAG: u32 = 0x08;
-pub const ALPHA_FLAG: u32 = 0x10;
-pub const ICCP_FLAG: u32 = 0x20;
-pub const ALL_VALID_FLAGS: u32 = 0x3e;
+pub use crate::types::{
+    ALL_VALID_FLAGS, ALPHA_FLAG, ANIMATION_FLAG, EXIF_FLAG, ICCP_FLAG, XMP_FLAG,
+};
 
 /// `WebPMuxAnimDispose`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

@@ -44,7 +44,7 @@ pub fn flatten(pic: &WebPPicture, meta: &Metadata) -> CImage {
                 .extend_from_slice(&pic.argb[y * pic.argb_stride as usize..][..w]);
         }
     } else {
-        let (uw, uh) = ((w + 1) / 2, (h + 1) / 2);
+        let (uw, uh) = (w.div_ceil(2), h.div_ceil(2));
         for y in 0..h {
             img.y
                 .extend_from_slice(&pic.y[y * pic.y_stride as usize..][..w]);

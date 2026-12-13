@@ -167,8 +167,8 @@ fn enc_vp8l_b_histo_image_symbols() {
             let tag = format!("{} q={q} le={le} hb={hb} cb={cb}", img.name);
             assert_eq!(set.size, csize, "{tag} size");
             let mut rout = Vec::new();
-            for i in 0..set.size as usize {
-                dump_histo(&set.histograms[i], &mut rout);
+            for h in &set.histograms[..set.size as usize] {
+                dump_histo(h, &mut rout);
             }
             assert_eq!(rsym, csym, "{tag} symbols");
             assert_eq!(rout, cout, "{tag} histograms");

@@ -69,7 +69,7 @@ fn enc_vp8frame_filter_stats_and_adjust() {
     for round in 0..400 {
         let simple = (rng.range(2)) as i32;
         let sharpness = rng.range(8) as i32;
-        let filter_strength = rng.range(3) as i32 * 20 - 0; // 0, 20, 40
+        let filter_strength = rng.range(3) as i32 * 20; // 0, 20, 40
         let autofilter = round % 2 == 0;
         let n_mbs = 1 + rng.range(6) as usize;
         let mut dqm = Vec::new();

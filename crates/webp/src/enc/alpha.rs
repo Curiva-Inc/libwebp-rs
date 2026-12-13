@@ -8,6 +8,7 @@
 //! of the whole `VP8Encoder`; the `VP8EncInitAlpha` / `VP8EncStartAlpha` / `VP8EncFinishAlpha` /
 //! `VP8EncDeleteAlpha` entry points take the encoder.
 use super::config::WebPConfig;
+use super::webp::webp_report_progress;
 use super::picture::{
     webp_picture_alloc, webp_picture_free, webp_picture_init, WebPAuxStats, WebPPicture,
 };
@@ -459,7 +460,7 @@ pub fn vp8_enc_start_alpha(enc: &mut super::vp8i::VP8Encoder) -> bool {
 /// C: VP8EncFinishAlpha.
 pub fn vp8_enc_finish_alpha(enc: &mut super::vp8i::VP8Encoder) -> bool {
     let percent = enc.percent + 20;
-    super::webp::webp_report_progress(enc.pic, percent, &mut enc.percent)
+    webp_report_progress(enc.pic, percent, &mut enc.percent)
 }
 
 /// C: VP8EncDeleteAlpha.

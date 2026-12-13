@@ -88,14 +88,7 @@ fn config_out(r: &rc::WebPConfig, c: &mut WebPConfig) {
 }
 
 fn preset_from_c(p: c_int) -> Preset {
-    match p {
-        1 => Preset::Picture,
-        2 => Preset::Photo,
-        3 => Preset::Drawing,
-        4 => Preset::Icon,
-        5 => Preset::Text,
-        _ => Preset::Default, // upstream's `default:` arm
-    }
+    Preset::from_raw(p) // upstream's `default:` arm for out-of-range values
 }
 
 // C: src/enc/config_enc.c:WebPConfigInitInternal

@@ -8,6 +8,9 @@
 //! [`EncProgress`] (the picture's `error_code` and `progress_hook`, plus the percent store).
 #![allow(clippy::needless_range_loop)] // C-shaped index loops are kept so the port stays diffable against the C
 
+use super::picture::WebPPicture;
+use super::webp::webp_report_progress;
+use crate::types::EncodingError;
 use super::backward_references_cost::vp8l_backward_references_trace_backwards;
 use super::histogram::{
     vp8l_allocate_histogram, vp8l_histogram_create, vp8l_histogram_estimate_bits,
@@ -19,43 +22,44 @@ use crate::types::{
 };
 use crate::utils::color_cache::{vp8l_hash_pix, VP8LColorCache};
 
-/// `VP8_ENC_ERROR_OUT_OF_MEMORY`.
-pub const ENC_ERROR_OUT_OF_MEMORY: i32 = 1;
-/// `VP8_ENC_ERROR_USER_ABORT`.
-pub const ENC_ERROR_USER_ABORT: i32 = 10;
-
-/// Stand-in for the `(const WebPPicture* pic, int* percent)` pair: the picture's `error_code` and
-/// `progress_hook`, and the `percent` store.
+/// Stand-in for the `(const WebPPicture* pic, int* percent)` pair. The encoder borrows the picture shared while
+/// the error / progress state is mutated, which a `&mut WebPPicture` cannot do, so the state is split off into
+/// a hollow `WebPPicture` (only `error_code` and `progress_hook` are used) and the `percent` store. The logic
+/// is the picture's own: `WebPPicture::set_error` and `webp_report_progress`.
 #[derive(Default)]
 pub struct EncProgress {
-    /// `pic->error_code` (`VP8_ENC_OK` == 0).
-    pub error_code: i32,
+    shell: WebPPicture,
     /// `*percent`.
     pub percent: i32,
-    /// `pic->progress_hook` (returns false to abort).
-    pub progress_hook: Option<Box<dyn FnMut(i32) -> bool>>,
 }
 
 impl EncProgress {
+    /// Mirrors the picture's `error_code` and `progress_hook` (`percent` starts at 0).
+    pub fn new(pic: &WebPPicture) -> EncProgress {
+        let mut shell = WebPPicture::default();
+        shell.error_code = pic.error_code;
+        shell.progress_hook = pic.progress_hook.clone();
+        EncProgress { shell, percent: 0 }
+    }
+
+    /// `pic->error_code`.
+    pub fn error_code(&self) -> EncodingError {
+        self.shell.error_code
+    }
+
+    /// C: `pic->error_code == VP8_ENC_OK`.
+    pub fn is_ok(&self) -> bool {
+        self.shell.error_code == EncodingError::Ok
+    }
+
     /// C: webp_enc.c `WebPEncodingSetError` (the oldest error wins). Returns false.
-    pub fn set_error(&mut self, error: i32) -> bool {
-        if self.error_code == 0 {
-            self.error_code = error;
-        }
-        false
+    pub fn set_error(&mut self, error: EncodingError) -> bool {
+        self.shell.set_error(error)
     }
 
     /// C: webp_enc.c `WebPReportProgress`.
     pub fn report_progress(&mut self, percent: i32) -> bool {
-        if percent != self.percent {
-            self.percent = percent;
-            if let Some(hook) = self.progress_hook.as_mut() {
-                if !hook(percent) {
-                    return self.set_error(ENC_ERROR_USER_ABORT);
-                }
-            }
-        }
-        true
+        webp_report_progress(&mut self.shell, percent, &mut self.percent)
     }
 }
 
@@ -1344,7 +1348,7 @@ pub fn vp8l_get_backward_references(
             hash_chain,
             &mut refs[0],
         ) {
-            return pic.set_error(ENC_ERROR_OUT_OF_MEMORY);
+            return pic.set_error(EncodingError::OutOfMemory);
         }
     } else if !get_backward_references(
         width,
@@ -1358,7 +1362,7 @@ pub fn vp8l_get_backward_references(
         refs,
         cache_bits_best,
     ) {
-        return pic.set_error(ENC_ERROR_OUT_OF_MEMORY);
+        return pic.set_error(EncodingError::OutOfMemory);
     }
 
     let target = pic.percent + percent_range;
