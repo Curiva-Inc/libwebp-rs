@@ -248,23 +248,44 @@ fn check_memory_bounds(len: usize, stride: i32, step: i32, width: i32, height: i
 
 /// C: picture_enc.c:WebPValidatePicture, without recording the error (C records it through a const cast).
 pub fn validate_picture_error(picture: &WebPPicture) -> Option<EncodingError> {
-    if picture.width <= 0 || picture.width > i32::MAX / 4 || picture.height <= 0 || picture.height > i32::MAX / 4 {
+    if picture.width <= 0
+        || picture.width > i32::MAX / 4
+        || picture.height <= 0
+        || picture.height > i32::MAX / 4
+    {
         return Some(EncodingError::BadDimension);
     }
     if picture.colorspace != WEBP_YUV420 && picture.colorspace != WEBP_YUV420A {
         return Some(EncodingError::InvalidConfiguration);
     }
     if picture.use_argb != 0 {
-        if !check_memory_bounds(picture.argb.len(), picture.argb_stride, 4, picture.width, picture.height) {
+        if !check_memory_bounds(
+            picture.argb.len(),
+            picture.argb_stride,
+            4,
+            picture.width,
+            picture.height,
+        ) {
             return Some(EncodingError::BadDimension);
         }
     } else {
         let uv_width = (picture.width + 1) >> 1;
         let uv_height = (picture.height + 1) >> 1;
-        if !check_memory_bounds(picture.y.len(), picture.y_stride, 1, picture.width, picture.height)
-            || !check_memory_bounds(picture.u.len(), picture.uv_stride, 1, uv_width, uv_height)
+        if !check_memory_bounds(
+            picture.y.len(),
+            picture.y_stride,
+            1,
+            picture.width,
+            picture.height,
+        ) || !check_memory_bounds(picture.u.len(), picture.uv_stride, 1, uv_width, uv_height)
             || !check_memory_bounds(picture.v.len(), picture.uv_stride, 1, uv_width, uv_height)
-            || !check_memory_bounds(picture.a.len(), picture.a_stride, 1, picture.width, picture.height)
+            || !check_memory_bounds(
+                picture.a.len(),
+                picture.a_stride,
+                1,
+                picture.width,
+                picture.height,
+            )
         {
             return Some(EncodingError::BadDimension);
         }

@@ -11,12 +11,45 @@ use webp_difftest::{image, Alpha, Kind, Rng, ALPHAS, KINDS};
 use webp_oracle as _;
 
 extern "C" {
-    fn shim_pic_import(fmt: i32, use_argb: i32, w: i32, h: i32, px: *const u8, stride: i32, cap: i32,
-        argb: *mut u32, y: *mut u8, u: *mut u8, v: *mut u8, a: *mut u8, info: *mut i32) -> i32;
-    fn shim_pic_op(op: i32, p0: i32, p1: i32, p2: i32, p3: i32, f0: f32, use_argb: i32, w: i32, h: i32,
-        has_alpha: i32, in_argb: *const u32, in_y: *const u8, in_u: *const u8, in_v: *const u8,
-        in_a: *const u8, cap: i32, argb: *mut u32, y: *mut u8, u: *mut u8, v: *mut u8, a: *mut u8,
-        info: *mut i32) -> i32;
+    fn shim_pic_import(
+        fmt: i32,
+        use_argb: i32,
+        w: i32,
+        h: i32,
+        px: *const u8,
+        stride: i32,
+        cap: i32,
+        argb: *mut u32,
+        y: *mut u8,
+        u: *mut u8,
+        v: *mut u8,
+        a: *mut u8,
+        info: *mut i32,
+    ) -> i32;
+    fn shim_pic_op(
+        op: i32,
+        p0: i32,
+        p1: i32,
+        p2: i32,
+        p3: i32,
+        f0: f32,
+        use_argb: i32,
+        w: i32,
+        h: i32,
+        has_alpha: i32,
+        in_argb: *const u32,
+        in_y: *const u8,
+        in_u: *const u8,
+        in_v: *const u8,
+        in_a: *const u8,
+        cap: i32,
+        argb: *mut u32,
+        y: *mut u8,
+        u: *mut u8,
+        v: *mut u8,
+        a: *mut u8,
+        info: *mut i32,
+    ) -> i32;
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -29,7 +62,15 @@ struct Outcome {
     colorspace: i32,
 }
 
-fn c_flat(info: &[i32; 9], cap: usize, argb: &[u32], y: &[u8], u: &[u8], v: &[u8], a: &[u8]) -> Option<Flat> {
+fn c_flat(
+    info: &[i32; 9],
+    cap: usize,
+    argb: &[u32],
+    y: &[u8],
+    u: &[u8],
+    v: &[u8],
+    a: &[u8],
+) -> Option<Flat> {
     let (w, h) = (info[0], info[1]);
     if w <= 0 || h <= 0 || (w as usize * h as usize) > cap {
         return None;
@@ -39,27 +80,70 @@ fn c_flat(info: &[i32; 9], cap: usize, argb: &[u32], y: &[u8], u: &[u8], v: &[u8
     let use_argb = info[2] != 0;
     let has_alpha = !use_argb && (info[3] & 4) != 0;
     Some(if use_argb {
-        Flat { w, h, use_argb, argb: argb[..wu * hu].to_vec(), ..Default::default() }
+        Flat {
+            w,
+            h,
+            use_argb,
+            argb: argb[..wu * hu].to_vec(),
+            ..Default::default()
+        }
     } else {
         Flat {
-            w, h, use_argb, has_alpha, y: y[..wu * hu].to_vec(), u: u[..uvn].to_vec(), v: v[..uvn].to_vec(),
-            a: if has_alpha { a[..wu * hu].to_vec() } else { vec![] }, ..Default::default()
+            w,
+            h,
+            use_argb,
+            has_alpha,
+            y: y[..wu * hu].to_vec(),
+            u: u[..uvn].to_vec(),
+            v: v[..uvn].to_vec(),
+            a: if has_alpha {
+                a[..wu * hu].to_vec()
+            } else {
+                vec![]
+            },
+            ..Default::default()
         }
     })
 }
 
 fn c_import(fmt: i32, use_argb: bool, w: i32, h: i32, px: &[u8], stride: i32) -> Outcome {
     let cap = (w.max(1) as usize) * (h.max(1) as usize);
-    let (mut argb, mut y, mut u, mut v, mut a) =
-        (vec![0u32; cap], vec![0u8; cap], vec![0u8; cap], vec![0u8; cap], vec![0u8; cap]);
+    let (mut argb, mut y, mut u, mut v, mut a) = (
+        vec![0u32; cap],
+        vec![0u8; cap],
+        vec![0u8; cap],
+        vec![0u8; cap],
+        vec![0u8; cap],
+    );
     let mut info = [0i32; 9];
     let ok = unsafe {
-        shim_pic_import(fmt, use_argb as i32, w, h, px.as_ptr(), stride, cap as i32, argb.as_mut_ptr(),
-            y.as_mut_ptr(), u.as_mut_ptr(), v.as_mut_ptr(), a.as_mut_ptr(), info.as_mut_ptr())
+        shim_pic_import(
+            fmt,
+            use_argb as i32,
+            w,
+            h,
+            px.as_ptr(),
+            stride,
+            cap as i32,
+            argb.as_mut_ptr(),
+            y.as_mut_ptr(),
+            u.as_mut_ptr(),
+            v.as_mut_ptr(),
+            a.as_mut_ptr(),
+            info.as_mut_ptr(),
+        )
     } != 0;
     Outcome {
-        ok, err: info[4], flat: if ok { c_flat(&info, cap, &argb, &y, &u, &v, &a) } else { None },
-        has_transparency: info[5] != 0, is_view: info[6] != 0, colorspace: info[3],
+        ok,
+        err: info[4],
+        flat: if ok {
+            c_flat(&info, cap, &argb, &y, &u, &v, &a)
+        } else {
+            None
+        },
+        has_transparency: info[5] != 0,
+        is_view: info[6] != 0,
+        colorspace: info[3],
     }
 }
 
@@ -68,7 +152,11 @@ fn outcome_of(ok: bool, p: &WebPPicture) -> Outcome {
         ok,
         err: p.error_code as i32,
         flat: if ok { Some(flatten(p)) } else { None },
-        has_transparency: if ok { webp_picture_has_transparency(p) } else { false },
+        has_transparency: if ok {
+            webp_picture_has_transparency(p)
+        } else {
+            false
+        },
         is_view: if ok { webp_picture_is_view(p) } else { false },
         colorspace: p.colorspace,
     }
@@ -103,7 +191,10 @@ fn cmp_outcome(c: &Outcome, r: &Outcome, what: &str) {
     if c.ok {
         OK_CASES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         assert_eq!(c.flat, r.flat, "{what}: planes");
-        assert_eq!(c.has_transparency, r.has_transparency, "{what}: has_transparency");
+        assert_eq!(
+            c.has_transparency, r.has_transparency,
+            "{what}: has_transparency"
+        );
         assert_eq!(c.is_view, r.is_view, "{what}: is_view");
         assert_eq!(c.colorspace, r.colorspace, "{what}: colorspace");
     } else {
@@ -133,8 +224,22 @@ fn make_input(fmt: i32, img: &[u8], w: usize, h: usize, pad: usize) -> (Vec<u8>,
     (out, stride as i32)
 }
 
-const SIZES: [(usize, usize); 14] = [(1, 1), (1, 7), (2, 3), (3, 2), (4, 4), (5, 5), (7, 5), (8, 8), (16, 16),
-    (17, 19), (31, 33), (64, 64), (100, 75), (33, 130)];
+const SIZES: [(usize, usize); 14] = [
+    (1, 1),
+    (1, 7),
+    (2, 3),
+    (3, 2),
+    (4, 4),
+    (5, 5),
+    (7, 5),
+    (8, 8),
+    (16, 16),
+    (17, 19),
+    (31, 33),
+    (64, 64),
+    (100, 75),
+    (33, 130),
+];
 
 #[test]
 fn enc_picture_import_matches_c() {
@@ -154,14 +259,21 @@ fn enc_picture_import_matches_c() {
                         let (px, stride) = make_input(fmt, &img, w, h, pad);
                         let c = c_import(fmt, use_argb, w as i32, h as i32, &px, stride);
                         let r = rust_import(fmt, use_argb, w as i32, h as i32, &px, stride);
-                        cmp_outcome(&c, &r, &format!("fmt {fmt} argb {use_argb} {w}x{h} {k:?} {al:?} pad {pad}"));
+                        cmp_outcome(
+                            &c,
+                            &r,
+                            &format!("fmt {fmt} argb {use_argb} {w}x{h} {k:?} {al:?} pad {pad}"),
+                        );
                         n += 1;
                     }
                 }
             }
         }
     }
-    println!("{n} differential cases matched ({} succeeded in C)", OK_CASES.load(std::sync::atomic::Ordering::Relaxed));
+    println!(
+        "{n} differential cases matched ({} succeeded in C)",
+        OK_CASES.load(std::sync::atomic::Ordering::Relaxed)
+    );
 }
 
 #[test]
@@ -171,27 +283,57 @@ fn enc_picture_import_error_paths() {
     let mut n = 0;
     for fmt in 0..6 {
         for use_argb in [false, true] {
-            for (w, h, st) in [(0, 4, stride), (4, 0, stride), (-3, 4, stride), (16, 16, 4 * 16 - 1), (16, 16, 3),
-                (16, 16, 0), (16, 16, i32::MIN), (1 << 30, 4, stride)]
-            {
+            for (w, h, st) in [
+                (0, 4, stride),
+                (4, 0, stride),
+                (-3, 4, stride),
+                (16, 16, 4 * 16 - 1),
+                (16, 16, 3),
+                (16, 16, 0),
+                (16, 16, i32::MIN),
+                (1 << 30, 4, stride),
+            ] {
                 let c = c_import(fmt, use_argb, w, h, &px, st);
                 let r = rust_import(fmt, use_argb, w, h, &px, st);
-                cmp_outcome(&c, &r, &format!("err fmt {fmt} argb {use_argb} {w}x{h} stride {st}"));
+                cmp_outcome(
+                    &c,
+                    &r,
+                    &format!("err fmt {fmt} argb {use_argb} {w}x{h} stride {st}"),
+                );
                 assert!(!c.ok || (w > 0 && h > 0), "{w} {h}");
                 n += 1;
             }
         }
     }
-    println!("{n} differential cases matched ({} succeeded in C)", OK_CASES.load(std::sync::atomic::Ordering::Relaxed));
+    println!(
+        "{n} differential cases matched ({} succeeded in C)",
+        OK_CASES.load(std::sync::atomic::Ordering::Relaxed)
+    );
 }
 
-fn make_flat(use_argb: bool, has_alpha: bool, w: usize, h: usize, k: Kind, al: Alpha, seed: u64) -> Flat {
+fn make_flat(
+    use_argb: bool,
+    has_alpha: bool,
+    w: usize,
+    h: usize,
+    k: Kind,
+    al: Alpha,
+    seed: u64,
+) -> Flat {
     let img = image(k, if has_alpha { al } else { Alpha::Opaque }, w, h, seed);
-    let mut f = Flat { w: w as i32, h: h as i32, use_argb, has_alpha: !use_argb && has_alpha, ..Default::default() };
+    let mut f = Flat {
+        w: w as i32,
+        h: h as i32,
+        use_argb,
+        has_alpha: !use_argb && has_alpha,
+        ..Default::default()
+    };
     if use_argb {
         for i in 0..w * h {
             let p = &img[i * 4..i * 4 + 4];
-            f.argb.push(((p[3] as u32) << 24) | ((p[0] as u32) << 16) | ((p[1] as u32) << 8) | p[2] as u32);
+            f.argb.push(
+                ((p[3] as u32) << 24) | ((p[0] as u32) << 16) | ((p[1] as u32) << 8) | p[2] as u32,
+            );
         }
     } else {
         for i in 0..w * h {
@@ -216,17 +358,51 @@ fn make_flat(use_argb: bool, has_alpha: bool, w: usize, h: usize, k: Kind, al: A
 
 fn c_op(op: i32, p: [i32; 4], f0: f32, f: &Flat) -> Outcome {
     let cap = (f.w as usize * 4 + 8) * (f.h as usize * 4 + 8);
-    let (mut argb, mut y, mut u, mut v, mut a) =
-        (vec![0u32; cap], vec![0u8; cap], vec![0u8; cap], vec![0u8; cap], vec![0u8; cap]);
+    let (mut argb, mut y, mut u, mut v, mut a) = (
+        vec![0u32; cap],
+        vec![0u8; cap],
+        vec![0u8; cap],
+        vec![0u8; cap],
+        vec![0u8; cap],
+    );
     let mut info = [0i32; 9];
     let ok = unsafe {
-        shim_pic_op(op, p[0], p[1], p[2], p[3], f0, f.use_argb as i32, f.w, f.h, f.has_alpha as i32,
-            f.argb.as_ptr(), f.y.as_ptr(), f.u.as_ptr(), f.v.as_ptr(), f.a.as_ptr(), cap as i32,
-            argb.as_mut_ptr(), y.as_mut_ptr(), u.as_mut_ptr(), v.as_mut_ptr(), a.as_mut_ptr(), info.as_mut_ptr())
+        shim_pic_op(
+            op,
+            p[0],
+            p[1],
+            p[2],
+            p[3],
+            f0,
+            f.use_argb as i32,
+            f.w,
+            f.h,
+            f.has_alpha as i32,
+            f.argb.as_ptr(),
+            f.y.as_ptr(),
+            f.u.as_ptr(),
+            f.v.as_ptr(),
+            f.a.as_ptr(),
+            cap as i32,
+            argb.as_mut_ptr(),
+            y.as_mut_ptr(),
+            u.as_mut_ptr(),
+            v.as_mut_ptr(),
+            a.as_mut_ptr(),
+            info.as_mut_ptr(),
+        )
     } != 0;
     Outcome {
-        ok, err: info[4], flat: if ok { c_flat(&info, cap, &argb, &y, &u, &v, &a) } else { None },
-        has_transparency: info[5] != 0, is_view: info[6] != 0, colorspace: info[3],
+        ok,
+        err: info[4],
+        flat: if ok {
+            c_flat(&info, cap, &argb, &y, &u, &v, &a)
+        } else {
+            None
+        },
+        has_transparency: info[5] != 0,
+        is_view: info[6] != 0,
+        colorspace: info[3],
     }
 }
 
@@ -305,7 +481,10 @@ fn enc_picture_argb_to_yuva_matches_c() {
             }
         }
     }
-    println!("{n} differential cases matched ({} succeeded in C)", OK_CASES.load(std::sync::atomic::Ordering::Relaxed));
+    println!(
+        "{n} differential cases matched ({} succeeded in C)",
+        OK_CASES.load(std::sync::atomic::Ordering::Relaxed)
+    );
 }
 
 #[test]
@@ -318,14 +497,31 @@ fn enc_picture_yuva_to_argb_matches_c() {
                     continue;
                 }
                 for has_alpha in [false, true] {
-                    let f = make_flat(false, has_alpha, w, h, k, al, (zi * 17 + ki * 3 + ai) as u64 + 5);
-                    run_both(4, [0; 4], 0.0, &f, &format!("yuva2argb {w}x{h} {k:?} {al:?} a={has_alpha}"));
+                    let f = make_flat(
+                        false,
+                        has_alpha,
+                        w,
+                        h,
+                        k,
+                        al,
+                        (zi * 17 + ki * 3 + ai) as u64 + 5,
+                    );
+                    run_both(
+                        4,
+                        [0; 4],
+                        0.0,
+                        &f,
+                        &format!("yuva2argb {w}x{h} {k:?} {al:?} a={has_alpha}"),
+                    );
                     n += 1;
                 }
             }
         }
     }
-    println!("{n} differential cases matched ({} succeeded in C)", OK_CASES.load(std::sync::atomic::Ordering::Relaxed));
+    println!(
+        "{n} differential cases matched ({} succeeded in C)",
+        OK_CASES.load(std::sync::atomic::Ordering::Relaxed)
+    );
 }
 
 #[test]
@@ -343,10 +539,24 @@ fn enc_picture_rescale_crop_view_copy_match_c() {
                 let f = make_flat(use_argb, has_alpha, w, h, k, al, zi as u64 + 100);
                 let what = format!("{w}x{h} argb={use_argb} a={has_alpha} {k:?} {al:?}");
                 // rescale: assorted targets incl. 0 (aspect preserving), upscale, 1x1, invalid
-                for (tw, th) in [(0, 5), (7, 0), (w as i32 * 2, h as i32 + 3), (1, 1), (3, 9), (w as i32, h as i32),
-                    (0, 0), (-1, 4), ((w as i32 / 2).max(1), (h as i32 / 3).max(1))]
-                {
-                    run_both(5, [tw, th, 0, 0], 0.0, &f, &format!("rescale {tw}x{th} {what}"));
+                for (tw, th) in [
+                    (0, 5),
+                    (7, 0),
+                    (w as i32 * 2, h as i32 + 3),
+                    (1, 1),
+                    (3, 9),
+                    (w as i32, h as i32),
+                    (0, 0),
+                    (-1, 4),
+                    ((w as i32 / 2).max(1), (h as i32 / 3).max(1)),
+                ] {
+                    run_both(
+                        5,
+                        [tw, th, 0, 0],
+                        0.0,
+                        &f,
+                        &format!("rescale {tw}x{th} {what}"),
+                    );
                     n += 1;
                 }
                 // crop / view: random rectangles, some invalid
@@ -355,8 +565,20 @@ fn enc_picture_rescale_crop_view_copy_match_c() {
                     let t = rng.range(h as u32 + 2) as i32 - 1;
                     let cw = rng.range(w as u32 + 2) as i32;
                     let ch = rng.range(h as u32 + 2) as i32;
-                    run_both(6, [l, t, cw, ch], 0.0, &f, &format!("crop {l},{t} {cw}x{ch} {what}"));
-                    run_both(7, [l, t, cw, ch], 0.0, &f, &format!("view {l},{t} {cw}x{ch} {what}"));
+                    run_both(
+                        6,
+                        [l, t, cw, ch],
+                        0.0,
+                        &f,
+                        &format!("crop {l},{t} {cw}x{ch} {what}"),
+                    );
+                    run_both(
+                        7,
+                        [l, t, cw, ch],
+                        0.0,
+                        &f,
+                        &format!("view {l},{t} {cw}x{ch} {what}"),
+                    );
                     n += 2;
                 }
                 run_both(11, [0; 4], 0.0, &f, &format!("copy {what}"));
@@ -365,7 +587,10 @@ fn enc_picture_rescale_crop_view_copy_match_c() {
             }
         }
     }
-    println!("{n} differential cases matched ({} succeeded in C)", OK_CASES.load(std::sync::atomic::Ordering::Relaxed));
+    println!(
+        "{n} differential cases matched ({} succeeded in C)",
+        OK_CASES.load(std::sync::atomic::Ordering::Relaxed)
+    );
 }
 
 #[test]
@@ -378,17 +603,46 @@ fn enc_picture_transparency_tools_match_c() {
                     if (ki + ai + zi) % 2 != 0 {
                         continue;
                     }
-                    let f = make_flat(use_argb, true, w, h, k, al, (zi * 19 + ki * 11 + ai) as u64 + 3);
+                    let f = make_flat(
+                        use_argb,
+                        true,
+                        w,
+                        h,
+                        k,
+                        al,
+                        (zi * 19 + ki * 11 + ai) as u64 + 3,
+                    );
                     let what = format!("{w}x{h} argb={use_argb} {k:?} {al:?}");
                     run_both(8, [0; 4], 0.0, &f, &format!("cleanup {what}"));
-                    run_both(9, [0x00123456, 0, 0, 0], 0.0, &f, &format!("replace {what}"));
+                    run_both(
+                        9,
+                        [0x00123456, 0, 0, 0],
+                        0.0,
+                        &f,
+                        &format!("replace {what}"),
+                    );
                     run_both(9, [-1, 0, 0, 0], 0.0, &f, &format!("replace2 {what}"));
-                    run_both(10, [0x00ffffff, 0, 0, 0], 0.0, &f, &format!("blend white {what}"));
-                    run_both(10, [0x0033aa77, 0, 0, 0], 0.0, &f, &format!("blend colour {what}"));
+                    run_both(
+                        10,
+                        [0x00ffffff, 0, 0, 0],
+                        0.0,
+                        &f,
+                        &format!("blend white {what}"),
+                    );
+                    run_both(
+                        10,
+                        [0x0033aa77, 0, 0, 0],
+                        0.0,
+                        &f,
+                        &format!("blend colour {what}"),
+                    );
                     n += 5;
                 }
             }
         }
     }
-    println!("{n} differential cases matched ({} succeeded in C)", OK_CASES.load(std::sync::atomic::Ordering::Relaxed));
+    println!(
+        "{n} differential cases matched ({} succeeded in C)",
+        OK_CASES.load(std::sync::atomic::Ordering::Relaxed)
+    );
 }

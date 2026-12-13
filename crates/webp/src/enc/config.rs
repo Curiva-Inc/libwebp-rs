@@ -175,6 +175,7 @@ pub fn webp_config_preset(config: &mut WebPConfig, preset: Preset, quality: f32)
 }
 
 /// C: config_enc.c:WebPValidateConfig.
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // negated so that NaN is rejected, as in C
 pub fn webp_validate_config(config: &WebPConfig) -> bool {
     // Written as negated conditions so that NaN is rejected too.
     if !(config.quality >= 0.0 && config.quality <= 100.0) {

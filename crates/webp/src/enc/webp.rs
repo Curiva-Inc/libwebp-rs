@@ -5,11 +5,11 @@
 //!
 //! DEVIATIONS: threads are not ported (`thread_level` is stored but encoding is single-threaded, which gives
 //! identical output). `WebPEncodingSetError` / `WebPReportProgress` live on [`WebPPicture`] / here.
-use super::alpha::{vp8_enc_delete_alpha, vp8_enc_finish_alpha, vp8_enc_init_alpha, vp8_enc_start_alpha};
-use super::config::{webp_validate_config, WebPConfig};
-use super::picture::{
-    webp_validate_picture, WebPPicture, WEBP_MAX_DIMENSION, WEBP_YUV420,
+use super::alpha::{
+    vp8_enc_delete_alpha, vp8_enc_finish_alpha, vp8_enc_init_alpha, vp8_enc_start_alpha,
 };
+use super::config::{webp_validate_config, WebPConfig};
+use super::picture::{webp_validate_picture, WebPPicture, WEBP_MAX_DIMENSION, WEBP_YUV420};
 use super::picture_csp::{
     webp_picture_argb_to_yuva_dithered, webp_picture_sharp_argb_to_yuva, webp_picture_yuva_to_argb,
 };
@@ -76,7 +76,8 @@ fn map_config_to_tools(enc: &mut VP8Encoder) {
         VP8RDLevel::None
     };
     enc.max_i4_header_bits = 256 * 16 * 16 * // upper bound: up to 16bit per 4x4 block
-        (limit * limit) / (100 * 100); // ... modulated with a quadratic curve.
+        (limit * limit)
+        / (100 * 100); // ... modulated with a quadratic curve.
 
     // partition0 = 512k max.
     enc.mb_header_limit = ((256i64 * 510 * 8 * 1024) / (enc.mb_w as i64 * enc.mb_h as i64)) as i32;
@@ -93,7 +94,10 @@ fn map_config_to_tools(enc: &mut VP8Encoder) {
 }
 
 /// C: InitVP8Encoder. `None` (with `picture.error_code` set) on allocation failure.
-fn init_vp8_encoder<'a>(config: &'a WebPConfig, picture: &'a mut WebPPicture) -> Option<VP8Encoder<'a>> {
+fn init_vp8_encoder<'a>(
+    config: &'a WebPConfig,
+    picture: &'a mut WebPPicture,
+) -> Option<VP8Encoder<'a>> {
     let use_filter = config.filter_strength > 0 || config.autofilter > 0;
     let mb_w = (picture.width + 15) >> 4;
     let mb_h = (picture.height + 15) >> 4;
@@ -150,10 +154,26 @@ fn init_vp8_encoder<'a>(config: &'a WebPConfig, picture: &'a mut WebPPicture) ->
         nz: vec![0u32; mb_w as usize + 1 + NZ_ORIGIN - 1],
         y_top: vec![0u8; top_stride],
         uv_top: vec![0u8; top_stride],
-        lf_stats: if config.autofilter != 0 { Some(Box::new([[0.0; MAX_LF_LEVELS]; NUM_MB_SEGMENTS])) } else { None },
-        top_derr: if top_derr_size { Some(vec![DError::default(); mb_w as usize]) } else { None },
+        lf_stats: if config.autofilter != 0 {
+            Some(Box::new([[0.0; MAX_LF_LEVELS]; NUM_MB_SEGMENTS]))
+        } else {
+            None
+        },
+        top_derr: if top_derr_size {
+            Some(vec![DError::default(); mb_w as usize])
+        } else {
+            None
+        },
     };
-    enc.profile = if use_filter { if config.filter_type == 1 { 0 } else { 1 } } else { 2 };
+    enc.profile = if use_filter {
+        if config.filter_type == 1 {
+            0
+        } else {
+            1
+        }
+    } else {
+        2
+    };
 
     map_config_to_tools(&mut enc);
     super::tree::vp8_default_probas(&mut enc);
@@ -261,8 +281,7 @@ pub fn webp_encode(config: &WebPConfig, pic: &mut WebPPicture) -> bool {
         *s = Default::default();
     }
 
-    let ok;
-    if config.lossless == 0 {
+    let ok = if config.lossless == 0 {
         if pic.use_argb != 0 || pic.y.is_empty() || pic.u.is_empty() || pic.v.is_empty() {
             // Make sure we have YUVA samples.
             if config.use_sharp_yuv != 0 || (config.preprocessing & 4) != 0 {
@@ -308,7 +327,7 @@ pub fn webp_encode(config: &WebPConfig, pic: &mut WebPPicture) -> bool {
         if !o {
             super::syntax::vp8_enc_free_bit_writers(&mut enc);
         }
-        ok = delete_vp8_encoder(enc) && o; // must always be called, even if !ok
+        delete_vp8_encoder(enc) && o // must always be called, even if !ok
     } else {
         // Make sure we have ARGB samples.
         if (pic.use_argb == 0 || pic.argb.is_empty()) && !webp_picture_yuva_to_argb(pic) {
@@ -319,8 +338,8 @@ pub fn webp_encode(config: &WebPConfig, pic: &mut WebPPicture) -> bool {
             webp_replace_transparent_pixels(pic, 0x000000);
         }
 
-        ok = super::vp8l::vp8l_encode_image(config, pic); // Sets pic->error in case of problem.
-    }
+        super::vp8l::vp8l_encode_image(config, pic) // Sets pic->error in case of problem.
+    };
 
     ok
 }
@@ -331,42 +350,106 @@ pub fn webp_encode(config: &WebPConfig, pic: &mut WebPPicture) -> bool {
 /// the `params` layout; `-1` = keep the libwebp default). `fmt`: 0 RGBA, 1 BGRA, 2 RGB, 3 BGR. Returns the
 /// bitstream or `Err(WebPEncodingError)` (or the facade's negative codes: -2 invalid config, -3 import failure
 /// without an error code).
-pub fn encode(px: &[u8], w: i32, h: i32, stride: i32, fmt: i32, params: &[i32]) -> Result<Vec<u8>, i32> {
+pub fn encode(
+    px: &[u8],
+    w: i32,
+    h: i32,
+    stride: i32,
+    fmt: i32,
+    params: &[i32],
+) -> Result<Vec<u8>, i32> {
     use super::picture::{webp_picture_free, webp_picture_init};
     use super::picture_csp::{
-        webp_picture_import_bgr, webp_picture_import_bgra, webp_picture_import_rgb, webp_picture_import_rgba,
+        webp_picture_import_bgr, webp_picture_import_bgra, webp_picture_import_rgb,
+        webp_picture_import_rgba,
     };
     let np = params.len();
     let has = |i: usize| i < np && params[i] != -1;
     let mut c = WebPConfig::default();
-    if has(0) { c.lossless = params[0]; }
-    if has(1) { c.quality = params[1] as f32 / 100.0; }
-    if has(2) { c.method = params[2]; }
-    if has(3) { c.image_hint = params[3]; }
-    if has(4) { c.target_size = params[4]; }
-    if has(5) { c.target_psnr = params[5] as f32 / 100.0; }
-    if has(6) { c.segments = params[6]; }
-    if has(7) { c.sns_strength = params[7]; }
-    if has(8) { c.filter_strength = params[8]; }
-    if has(9) { c.filter_sharpness = params[9]; }
-    if has(10) { c.filter_type = params[10]; }
-    if has(11) { c.autofilter = params[11]; }
-    if has(12) { c.alpha_compression = params[12]; }
-    if has(13) { c.alpha_filtering = params[13]; }
-    if has(14) { c.alpha_quality = params[14]; }
-    if has(15) { c.pass = params[15]; }
-    if has(16) { c.preprocessing = params[16]; }
-    if has(17) { c.partitions = params[17]; }
-    if has(18) { c.partition_limit = params[18]; }
-    if has(19) { c.emulate_jpeg_size = params[19]; }
-    if has(20) { c.thread_level = params[20]; }
-    if has(21) { c.low_memory = params[21]; }
-    if has(22) { c.near_lossless = params[22]; }
-    if has(23) { c.exact = params[23]; }
-    if has(24) { c.use_delta_palette = params[24]; }
-    if has(25) { c.use_sharp_yuv = params[25]; }
-    if has(26) { c.qmin = params[26]; }
-    if has(27) { c.qmax = params[27]; }
+    if has(0) {
+        c.lossless = params[0];
+    }
+    if has(1) {
+        c.quality = params[1] as f32 / 100.0;
+    }
+    if has(2) {
+        c.method = params[2];
+    }
+    if has(3) {
+        c.image_hint = params[3];
+    }
+    if has(4) {
+        c.target_size = params[4];
+    }
+    if has(5) {
+        c.target_psnr = params[5] as f32 / 100.0;
+    }
+    if has(6) {
+        c.segments = params[6];
+    }
+    if has(7) {
+        c.sns_strength = params[7];
+    }
+    if has(8) {
+        c.filter_strength = params[8];
+    }
+    if has(9) {
+        c.filter_sharpness = params[9];
+    }
+    if has(10) {
+        c.filter_type = params[10];
+    }
+    if has(11) {
+        c.autofilter = params[11];
+    }
+    if has(12) {
+        c.alpha_compression = params[12];
+    }
+    if has(13) {
+        c.alpha_filtering = params[13];
+    }
+    if has(14) {
+        c.alpha_quality = params[14];
+    }
+    if has(15) {
+        c.pass = params[15];
+    }
+    if has(16) {
+        c.preprocessing = params[16];
+    }
+    if has(17) {
+        c.partitions = params[17];
+    }
+    if has(18) {
+        c.partition_limit = params[18];
+    }
+    if has(19) {
+        c.emulate_jpeg_size = params[19];
+    }
+    if has(20) {
+        c.thread_level = params[20];
+    }
+    if has(21) {
+        c.low_memory = params[21];
+    }
+    if has(22) {
+        c.near_lossless = params[22];
+    }
+    if has(23) {
+        c.exact = params[23];
+    }
+    if has(24) {
+        c.use_delta_palette = params[24];
+    }
+    if has(25) {
+        c.use_sharp_yuv = params[25];
+    }
+    if has(26) {
+        c.qmin = params[26];
+    }
+    if has(27) {
+        c.qmax = params[27];
+    }
     if !webp_validate_config(&c) {
         return Err(-2);
     }
@@ -381,13 +464,21 @@ pub fn encode(px: &[u8], w: i32, h: i32, stride: i32, fmt: i32, params: &[i32]) 
         _ => webp_picture_import_bgr(&mut pic, px, stride),
     };
     if !ok {
-        let e = if pic.error_code != EncodingError::Ok { pic.error_code as i32 } else { -3 };
+        let e = if pic.error_code != EncodingError::Ok {
+            pic.error_code as i32
+        } else {
+            -3
+        };
         webp_picture_free(&mut pic);
         return Err(e);
     }
     let wr = pic.set_memory_writer();
     let ok = webp_encode(&c, &mut pic);
-    let res = if ok { Ok(wr.borrow().bytes().to_vec()) } else { Err(pic.error_code as i32) };
+    let res = if ok {
+        Ok(wr.borrow().bytes().to_vec())
+    } else {
+        Err(pic.error_code as i32)
+    };
     webp_picture_free(&mut pic);
     res
 }

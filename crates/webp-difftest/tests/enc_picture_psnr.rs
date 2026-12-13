@@ -6,15 +6,51 @@ use webp::enc::picture_psnr::*;
 use webp_difftest::{image, Alpha, Kind, Rng, ALPHAS, KINDS};
 
 extern "C" {
-    fn shim_plane_distortion(src: *const u8, src_stride: usize, rf: *const u8, ref_stride: usize, w: i32, h: i32,
-        x_step: usize, ty: i32, dist: *mut f32, res: *mut f32) -> i32;
-    fn shim_pic_distortion(use_argb: i32, w: i32, h: i32, has_alpha: i32, a_argb: *const u32, a_y: *const u8,
-        a_u: *const u8, a_v: *const u8, a_a: *const u8, b_argb: *const u32, b_y: *const u8, b_u: *const u8,
-        b_v: *const u8, b_a: *const u8, ty: i32, res: *mut f32) -> i32;
+    fn shim_plane_distortion(
+        src: *const u8,
+        src_stride: usize,
+        rf: *const u8,
+        ref_stride: usize,
+        w: i32,
+        h: i32,
+        x_step: usize,
+        ty: i32,
+        dist: *mut f32,
+        res: *mut f32,
+    ) -> i32;
+    fn shim_pic_distortion(
+        use_argb: i32,
+        w: i32,
+        h: i32,
+        has_alpha: i32,
+        a_argb: *const u32,
+        a_y: *const u8,
+        a_u: *const u8,
+        a_v: *const u8,
+        a_a: *const u8,
+        b_argb: *const u32,
+        b_y: *const u8,
+        b_u: *const u8,
+        b_v: *const u8,
+        b_a: *const u8,
+        ty: i32,
+        res: *mut f32,
+    ) -> i32;
 }
 
-const SIZES: [(usize, usize); 11] = [(1, 1), (2, 3), (3, 3), (4, 7), (7, 5), (8, 8), (16, 16), (17, 19), (31, 33),
-    (64, 40), (100, 75)];
+const SIZES: [(usize, usize); 11] = [
+    (1, 1),
+    (2, 3),
+    (3, 3),
+    (4, 7),
+    (7, 5),
+    (8, 8),
+    (16, 16),
+    (17, 19),
+    (31, 33),
+    (64, 40),
+    (100, 75),
+];
 
 fn perturb(img: &[u8], rng: &mut Rng, amp: u32) -> Vec<u8> {
     img.iter()
@@ -54,10 +90,22 @@ fn enc_picture_distortion_rgba_matches_c() {
                             p.height = h as i32;
                             p.use_argb = 1;
                         }
-                        assert!(webp::enc::picture_csp::webp_picture_import_rgba(&mut pa, &a, 4 * w as i32));
-                        assert!(webp::enc::picture_csp::webp_picture_import_rgba(&mut pb, &b, 4 * w as i32));
+                        assert!(webp::enc::picture_csp::webp_picture_import_rgba(
+                            &mut pa,
+                            &a,
+                            4 * w as i32
+                        ));
+                        assert!(webp::enc::picture_csp::webp_picture_import_rgba(
+                            &mut pb,
+                            &b,
+                            4 * w as i32
+                        ));
                         let r = webp_picture_distortion(&pa, &pb, ty);
-                        assert_eq!(c.map(bits), r.map(bits), "{w}x{h} {k:?} {al:?} amp {amp} type {ty}: {c:?} vs {r:?}");
+                        assert_eq!(
+                            c.map(bits),
+                            r.map(bits),
+                            "{w}x{h} {k:?} {al:?} amp {amp} type {ty}: {c:?} vs {r:?}"
+                        );
                         n += 1;
                     }
                 }
@@ -68,7 +116,13 @@ fn enc_picture_distortion_rgba_matches_c() {
 }
 
 fn yuv_flat(img: &[u8], w: usize, h: usize, has_alpha: bool) -> Flat {
-    let mut f = Flat { w: w as i32, h: h as i32, use_argb: false, has_alpha, ..Default::default() };
+    let mut f = Flat {
+        w: w as i32,
+        h: h as i32,
+        use_argb: false,
+        has_alpha,
+        ..Default::default()
+    };
     for i in 0..w * h {
         f.y.push(img[i * 4 + 1]);
     }
@@ -103,12 +157,28 @@ fn enc_picture_distortion_yuva_matches_c() {
                 for ty in 0..3 {
                     let mut c = [0f32; 5];
                     let ok = unsafe {
-                        shim_pic_distortion(0, w as i32, h as i32, has_alpha as i32, fa.argb.as_ptr(), fa.y.as_ptr(),
-                            fa.u.as_ptr(), fa.v.as_ptr(), fa.a.as_ptr(), fb.argb.as_ptr(), fb.y.as_ptr(),
-                            fb.u.as_ptr(), fb.v.as_ptr(), fb.a.as_ptr(), ty, c.as_mut_ptr())
+                        shim_pic_distortion(
+                            0,
+                            w as i32,
+                            h as i32,
+                            has_alpha as i32,
+                            fa.argb.as_ptr(),
+                            fa.y.as_ptr(),
+                            fa.u.as_ptr(),
+                            fa.v.as_ptr(),
+                            fa.a.as_ptr(),
+                            fb.argb.as_ptr(),
+                            fb.y.as_ptr(),
+                            fb.u.as_ptr(),
+                            fb.v.as_ptr(),
+                            fb.a.as_ptr(),
+                            ty,
+                            c.as_mut_ptr(),
+                        )
                     };
                     assert_eq!(ok, 1);
-                    let r = webp_picture_distortion(&load(&fa), &load(&fb), ty).expect("rust distortion");
+                    let r = webp_picture_distortion(&load(&fa), &load(&fb), ty)
+                        .expect("rust distortion");
                     assert_eq!(bits(c), bits(r), "{w}x{h} {k:?} a={has_alpha} type {ty}");
                     n += 1;
                 }
@@ -132,13 +202,29 @@ fn enc_picture_plane_distortion_matches_c() {
                 for ty in 0..3 {
                     let (mut cd, mut cr) = (0f32, 0f32);
                     let ok = unsafe {
-                        shim_plane_distortion(src.as_ptr(), stride, rf.as_ptr(), stride, w as i32, h as i32, x_step, ty,
-                            &mut cd, &mut cr)
+                        shim_plane_distortion(
+                            src.as_ptr(),
+                            stride,
+                            rf.as_ptr(),
+                            stride,
+                            w as i32,
+                            h as i32,
+                            x_step,
+                            ty,
+                            &mut cd,
+                            &mut cr,
+                        )
                     };
-                    let r = webp_plane_distortion(&src, stride, &rf, stride, w as i32, h as i32, x_step, ty);
+                    let r = webp_plane_distortion(
+                        &src, stride, &rf, stride, w as i32, h as i32, x_step, ty,
+                    );
                     assert_eq!(ok != 0, r.is_some());
                     if let Some((d, res)) = r {
-                        assert_eq!((cd.to_bits(), cr.to_bits()), (d.to_bits(), res.to_bits()), "{w}x{h} step {x_step} type {ty}");
+                        assert_eq!(
+                            (cd.to_bits(), cr.to_bits()),
+                            (d.to_bits(), res.to_bits()),
+                            "{w}x{h} step {x_step} type {ty}"
+                        );
                     }
                     n += 1;
                 }
@@ -147,10 +233,29 @@ fn enc_picture_plane_distortion_matches_c() {
     }
     // invalid parameters
     let buf = vec![7u8; 64];
-    for (w, h, xs, st) in [(0, 4, 1, 8usize), (4, 0, 1, 8), (4, 4, 0, 8), (4, 4, 3, 8), (4, 4, 1, 3)] {
+    for (w, h, xs, st) in [
+        (0, 4, 1, 8usize),
+        (4, 0, 1, 8),
+        (4, 4, 0, 8),
+        (4, 4, 3, 8),
+        (4, 4, 1, 3),
+    ] {
         for ty in 0..3 {
             let (mut cd, mut cr) = (0f32, 0f32);
-            let ok = unsafe { shim_plane_distortion(buf.as_ptr(), st, buf.as_ptr(), st, w, h, xs, ty, &mut cd, &mut cr) };
+            let ok = unsafe {
+                shim_plane_distortion(
+                    buf.as_ptr(),
+                    st,
+                    buf.as_ptr(),
+                    st,
+                    w,
+                    h,
+                    xs,
+                    ty,
+                    &mut cd,
+                    &mut cr,
+                )
+            };
             let r = webp_plane_distortion(&buf, st, &buf, st, w, h, xs, ty);
             assert_eq!(ok != 0, r.is_some(), "{w} {h} {xs} {st}");
             n += 1;

@@ -13,8 +13,14 @@ extern "C" {
     fn shim_config_validate(inp: *const i32) -> i32;
 }
 
-const PRESETS: [Preset; 6] =
-    [Preset::Default, Preset::Picture, Preset::Photo, Preset::Drawing, Preset::Icon, Preset::Text];
+const PRESETS: [Preset; 6] = [
+    Preset::Default,
+    Preset::Picture,
+    Preset::Photo,
+    Preset::Drawing,
+    Preset::Icon,
+    Preset::Text,
+];
 
 #[test]
 fn enc_picture_config_struct_size() {
@@ -23,7 +29,20 @@ fn enc_picture_config_struct_size() {
 
 #[test]
 fn enc_picture_config_presets() {
-    let qualities = [0.0f32, 1.0, 25.5, 50.0, 75.0, 99.9, 100.0, 100.5, -1.0, f32::NAN, f32::INFINITY, -0.0];
+    let qualities = [
+        0.0f32,
+        1.0,
+        25.5,
+        50.0,
+        75.0,
+        99.9,
+        100.0,
+        100.5,
+        -1.0,
+        f32::NAN,
+        f32::INFINITY,
+        -0.0,
+    ];
     let mut n = 0;
     for (pi, &p) in PRESETS.iter().enumerate() {
         for &q in &qualities {
@@ -38,8 +57,18 @@ fn enc_picture_config_presets() {
     }
     // abi mismatch
     let mut c = WebPConfig::zeroed();
-    assert!(!webp_config_init_internal(&mut c, Preset::Default, 75.0, 0x0310));
-    assert!(webp_config_init_internal(&mut c, Preset::Default, 75.0, 0x0200 + 0x10));
+    assert!(!webp_config_init_internal(
+        &mut c,
+        Preset::Default,
+        75.0,
+        0x0310
+    ));
+    assert!(webp_config_init_internal(
+        &mut c,
+        Preset::Default,
+        75.0,
+        0x0200 + 0x10
+    ));
     assert_eq!(WebPConfig::default(), {
         let mut d = WebPConfig::zeroed();
         assert!(webp_config_preset(&mut d, Preset::Default, 75.0));
@@ -76,8 +105,38 @@ fn enc_picture_config_validate_random() {
     let mut rng = Rng(0xC0FFEE);
     let mut base = WebPConfig::zeroed();
     assert!(webp_config_preset(&mut base, Preset::Default, 75.0));
-    let special_ints = [i32::MIN, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 50, 99, 100, 101, i32::MAX];
-    let special_f = [0.0f32, -0.0, 1.0, 100.0, 100.0001, -0.0001, f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1e30];
+    let special_ints = [
+        i32::MIN,
+        -1,
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        10,
+        11,
+        50,
+        99,
+        100,
+        101,
+        i32::MAX,
+    ];
+    let special_f = [
+        0.0f32,
+        -0.0,
+        1.0,
+        100.0,
+        100.0001,
+        -0.0001,
+        f32::NAN,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        1e30,
+    ];
     let (mut n, mut valid) = (0, 0);
     for _ in 0..60000 {
         let mut a = cfg_to_arr(&base);

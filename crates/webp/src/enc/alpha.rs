@@ -8,7 +8,9 @@
 //! of the whole `VP8Encoder`; the `VP8EncInitAlpha` / `VP8EncStartAlpha` / `VP8EncFinishAlpha` /
 //! `VP8EncDeleteAlpha` entry points take the encoder.
 use super::config::WebPConfig;
-use super::picture::{webp_picture_alloc, webp_picture_free, webp_picture_init, WebPAuxStats, WebPPicture};
+use super::picture::{
+    webp_picture_alloc, webp_picture_free, webp_picture_init, WebPAuxStats, WebPPicture,
+};
 use super::picture_csp::webp_picture_has_transparency;
 use crate::dsp::alpha_processing::webp_dispatch_alpha_to_green;
 use crate::dsp::filters::{
@@ -60,10 +62,14 @@ fn encode_lossless(
     // information in RGB channels.
     config.exact = 1;
     config.method = effort_level; // impact is very small
-    // Set a low default quality for encoding alpha. Ensure that Alpha quality at lower methods (3 and below)
-    // is less than the threshold for triggering costly 'BackwardReferencesTraceBackwards'. If the alpha
-    // quality is set to 100 and the method to 6, allow for a high lossless quality to trigger the cruncher.
-    config.quality = if use_quality_100 && effort_level == 6 { 100.0 } else { 8.0 * effort_level as f32 };
+                                  // Set a low default quality for encoding alpha. Ensure that Alpha quality at lower methods (3 and below)
+                                  // is less than the threshold for triggering costly 'BackwardReferencesTraceBackwards'. If the alpha
+                                  // quality is set to 100 and the method to 6, allow for a high lossless quality to trigger the cruncher.
+    config.quality = if use_quality_100 && effort_level == 6 {
+        100.0
+    } else {
+        8.0 * effort_level as f32
+    };
     debug_assert!((0.0..=100.0).contains(&config.quality));
 
     let mut ok = super::vp8l::vp8l_encode_stream(&config, &mut picture, bw);
@@ -116,7 +122,13 @@ fn encode_alpha_internal(
     result.stats = WebPAuxStats::default();
 
     let alpha_src: &[u8] = if let Some(filter_func) = webp_filter(filter) {
-        filter_func(data, width as usize, height as usize, width as usize, tmp_alpha);
+        filter_func(
+            data,
+            width as usize,
+            height as usize,
+            width as usize,
+            tmp_alpha,
+        );
         tmp_alpha
     } else {
         data
@@ -252,8 +264,15 @@ fn apply_filters_and_encode(
             if try_map & 1 != 0 {
                 let mut trial = init_filter_trial();
                 ok = encode_alpha_internal(
-                    alpha, width, height, method, filter, reduce_levels, effort_level,
-                    &mut filtered_alpha, &mut trial,
+                    alpha,
+                    width,
+                    height,
+                    method,
+                    filter,
+                    reduce_levels,
+                    effort_level,
+                    &mut filtered_alpha,
+                    &mut trial,
                 );
                 if ok && trial.score < best.score {
                     best = trial;
@@ -266,7 +285,14 @@ fn apply_filters_and_encode(
         }
     } else {
         ok = encode_alpha_internal(
-            alpha, width, height, method, WEBP_FILTER_NONE, reduce_levels, effort_level, &mut [],
+            alpha,
+            width,
+            height,
+            method,
+            WEBP_FILTER_NONE,
+            reduce_levels,
+            effort_level,
+            &mut [],
             &mut best,
         );
     }
@@ -325,15 +351,34 @@ pub fn encode_alpha(
 
     let mut quant_alpha = vec![0u8; data_size];
     // Extract alpha data (width x height) from raw_data (stride x height).
-    let copied = webp_copy_plane(&pic.a, 0, pic.a_stride, &mut quant_alpha, 0, width, width, height);
+    let copied = webp_copy_plane(
+        &pic.a,
+        0,
+        pic.a_stride,
+        &mut quant_alpha,
+        0,
+        width,
+        width,
+        height,
+    );
     debug_assert!(copied);
 
     if reduce_levels {
         // No Quantization required for 'quality = 100'. 16 alpha levels gives quite a low MSE w.r.t original
         // alpha plane hence mapped to moderate quality 70. Hence Quality:[0, 70] -> Levels:[2, 16] and
         // Quality:]70, 100] -> Levels:]16, 256].
-        let alpha_levels = if quality <= 70 { 2 + quality / 5 } else { 16 + (quality - 70) * 8 };
-        ok = quantize_levels(&mut quant_alpha, width, height, alpha_levels, Some(&mut sse));
+        let alpha_levels = if quality <= 70 {
+            2 + quality / 5
+        } else {
+            16 + (quality - 70) * 8
+        };
+        ok = quantize_levels(
+            &mut quant_alpha,
+            width,
+            height,
+            alpha_levels,
+            Some(&mut sse),
+        );
     }
 
     let mut out = None;
@@ -341,7 +386,14 @@ pub fn encode_alpha(
         let has_stats = pic.stats.is_some();
         let mut stats = pic.stats;
         out = apply_filters_and_encode(
-            &quant_alpha, width, height, data_size, method, filter, reduce_levels, effort_level,
+            &quant_alpha,
+            width,
+            height,
+            data_size,
+            method,
+            filter,
+            reduce_levels,
+            effort_level,
             stats.as_mut(),
         );
         ok = out.is_some();

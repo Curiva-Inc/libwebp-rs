@@ -54,7 +54,13 @@ fn snap_top_left_position(pic: &WebPPicture, left: &mut i32, top: &mut i32) {
 }
 
 /// C: AdjustAndCheckRectangle.
-fn adjust_and_check_rectangle(pic: &WebPPicture, left: &mut i32, top: &mut i32, width: i32, height: i32) -> bool {
+fn adjust_and_check_rectangle(
+    pic: &WebPPicture,
+    left: &mut i32,
+    top: &mut i32,
+    width: i32,
+    height: i32,
+) -> bool {
     snap_top_left_position(pic, left, top);
     if *left < 0 || *top < 0 {
         return false;
@@ -71,7 +77,15 @@ fn adjust_and_check_rectangle(pic: &WebPPicture, left: &mut i32, top: &mut i32, 
     true
 }
 
-fn copy_u8(src: &[u8], src_off: usize, src_stride: i32, dst: &mut [u8], dst_stride: i32, w: i32, h: i32) {
+fn copy_u8(
+    src: &[u8],
+    src_off: usize,
+    src_stride: i32,
+    dst: &mut [u8],
+    dst_stride: i32,
+    w: i32,
+    h: i32,
+) {
     let ok = webp_copy_plane(src, src_off, src_stride, dst, 0, dst_stride, w, h);
     debug_assert!(ok);
 }
@@ -85,8 +99,8 @@ fn argb_bytes(v: &[u32]) -> Vec<u8> {
 }
 
 fn bytes_to_argb(b: &[u8], out: &mut [u32]) {
-    for (o, c) in out.iter_mut().zip(b.chunks_exact(4)) {
-        *o = u32::from_ne_bytes([c[0], c[1], c[2], c[3]]);
+    for (o, c) in out.iter_mut().zip(b.as_chunks::<4>().0.iter()) {
+        *o = u32::from_ne_bytes(*c);
     }
 }
 
@@ -100,15 +114,52 @@ pub fn webp_picture_copy(src: &WebPPicture) -> Result<WebPPicture, EncodingError
         return Err(dst.error_code);
     }
     if src.use_argb == 0 {
-        copy_u8(&src.y, 0, src.y_stride, &mut dst.y, dst.y_stride, dst.width, dst.height);
-        copy_u8(&src.u, 0, src.uv_stride, &mut dst.u, dst.uv_stride, halve(dst.width), halve(dst.height));
-        copy_u8(&src.v, 0, src.uv_stride, &mut dst.v, dst.uv_stride, halve(dst.width), halve(dst.height));
+        copy_u8(
+            &src.y,
+            0,
+            src.y_stride,
+            &mut dst.y,
+            dst.y_stride,
+            dst.width,
+            dst.height,
+        );
+        copy_u8(
+            &src.u,
+            0,
+            src.uv_stride,
+            &mut dst.u,
+            dst.uv_stride,
+            halve(dst.width),
+            halve(dst.height),
+        );
+        copy_u8(
+            &src.v,
+            0,
+            src.uv_stride,
+            &mut dst.v,
+            dst.uv_stride,
+            halve(dst.width),
+            halve(dst.height),
+        );
         if !dst.a.is_empty() {
-            copy_u8(&src.a, 0, src.a_stride, &mut dst.a, dst.a_stride, dst.width, dst.height);
+            copy_u8(
+                &src.a,
+                0,
+                src.a_stride,
+                &mut dst.a,
+                dst.a_stride,
+                dst.width,
+                dst.height,
+            );
         }
     } else {
         let ok = crate::utils::misc::webp_copy_pixels(
-            &src.argb, src.argb_stride, &mut dst.argb, dst.argb_stride, dst.width, dst.height,
+            &src.argb,
+            src.argb_stride,
+            &mut dst.argb,
+            dst.argb_stride,
+            dst.width,
+            dst.height,
         );
         debug_assert!(ok);
     }
@@ -126,7 +177,13 @@ pub fn webp_picture_is_view(picture: &WebPPicture) -> bool {
 
 /// C: picture_rescale_enc.c:WebPPictureView. `None` when the source or the rectangle is invalid.
 // DEVIATION: the result owns a copy of the rectangle but is reported as a view by `webp_picture_is_view`.
-pub fn webp_picture_view(src: &WebPPicture, left: i32, top: i32, width: i32, height: i32) -> Option<WebPPicture> {
+pub fn webp_picture_view(
+    src: &WebPPicture,
+    left: i32,
+    top: i32,
+    width: i32,
+    height: i32,
+) -> Option<WebPPicture> {
     if validate_allocated_picture_error(src).is_some() {
         return None;
     }
@@ -146,14 +203,46 @@ pub fn webp_picture_view(src: &WebPPicture, left: i32, top: i32, width: i32, hei
         dst.y = vec![0; width as usize * height as usize];
         dst.u = vec![0; uw as usize * uh as usize];
         dst.v = vec![0; uw as usize * uh as usize];
-        copy_u8(&src.y, y_off, src.y_stride, &mut dst.y, dst.y_stride, width, height);
-        copy_u8(&src.u, uv_off, src.uv_stride, &mut dst.u, dst.uv_stride, uw, uh);
-        copy_u8(&src.v, uv_off, src.uv_stride, &mut dst.v, dst.uv_stride, uw, uh);
+        copy_u8(
+            &src.y,
+            y_off,
+            src.y_stride,
+            &mut dst.y,
+            dst.y_stride,
+            width,
+            height,
+        );
+        copy_u8(
+            &src.u,
+            uv_off,
+            src.uv_stride,
+            &mut dst.u,
+            dst.uv_stride,
+            uw,
+            uh,
+        );
+        copy_u8(
+            &src.v,
+            uv_off,
+            src.uv_stride,
+            &mut dst.v,
+            dst.uv_stride,
+            uw,
+            uh,
+        );
         if !src.a.is_empty() {
             let a_off = top as usize * src.a_stride as usize + left as usize;
             dst.a_stride = width;
             dst.a = vec![0; width as usize * height as usize];
-            copy_u8(&src.a, a_off, src.a_stride, &mut dst.a, dst.a_stride, width, height);
+            copy_u8(
+                &src.a,
+                a_off,
+                src.a_stride,
+                &mut dst.a,
+                dst.a_stride,
+                width,
+                height,
+            );
         }
     } else {
         let off = top as usize * src.argb_stride as usize + left as usize;
@@ -169,7 +258,13 @@ pub fn webp_picture_view(src: &WebPPicture, left: i32, top: i32, width: i32, hei
 }
 
 /// C: picture_rescale_enc.c:WebPPictureCrop.
-pub fn webp_picture_crop(pic: &mut WebPPicture, left: i32, top: i32, width: i32, height: i32) -> bool {
+pub fn webp_picture_crop(
+    pic: &mut WebPPicture,
+    left: i32,
+    top: i32,
+    width: i32,
+    height: i32,
+) -> bool {
     if let Some(e) = validate_allocated_picture_error(pic) {
         return pic.set_error(e);
     }
@@ -186,12 +281,44 @@ pub fn webp_picture_crop(pic: &mut WebPPicture, left: i32, top: i32, width: i32,
     if pic.use_argb == 0 {
         let y_off = top as usize * pic.y_stride as usize + left as usize;
         let uv_off = (top / 2) as usize * pic.uv_stride as usize + (left / 2) as usize;
-        copy_u8(&pic.y, y_off, pic.y_stride, &mut tmp.y, tmp.y_stride, width, height);
-        copy_u8(&pic.u, uv_off, pic.uv_stride, &mut tmp.u, tmp.uv_stride, halve(width), halve(height));
-        copy_u8(&pic.v, uv_off, pic.uv_stride, &mut tmp.v, tmp.uv_stride, halve(width), halve(height));
+        copy_u8(
+            &pic.y,
+            y_off,
+            pic.y_stride,
+            &mut tmp.y,
+            tmp.y_stride,
+            width,
+            height,
+        );
+        copy_u8(
+            &pic.u,
+            uv_off,
+            pic.uv_stride,
+            &mut tmp.u,
+            tmp.uv_stride,
+            halve(width),
+            halve(height),
+        );
+        copy_u8(
+            &pic.v,
+            uv_off,
+            pic.uv_stride,
+            &mut tmp.v,
+            tmp.uv_stride,
+            halve(width),
+            halve(height),
+        );
         if !tmp.a.is_empty() {
             let a_off = top as usize * pic.a_stride as usize + left as usize;
-            copy_u8(&pic.a, a_off, pic.a_stride, &mut tmp.a, tmp.a_stride, width, height);
+            copy_u8(
+                &pic.a,
+                a_off,
+                pic.a_stride,
+                &mut tmp.a,
+                tmp.a_stride,
+                width,
+                height,
+            );
         }
     } else {
         let off = top as usize * pic.argb_stride as usize + left as usize;
@@ -219,14 +346,24 @@ fn rescale_plane(
     dst_stride: i32,
     num_channels: i32,
 ) -> bool {
-    let Some(mut rescaler) =
-        Rescaler::new(src_width, src_height, 0, dst_width, dst_height, dst_stride, num_channels)
-    else {
+    let Some(mut rescaler) = Rescaler::new(
+        src_width,
+        src_height,
+        0,
+        dst_width,
+        dst_height,
+        dst_stride,
+        num_channels,
+    ) else {
         return false;
     };
     let mut y = 0;
     while y < src_height {
-        y += rescaler.import(src_height - y, &src[y as usize * src_stride as usize..], src_stride as usize);
+        y += rescaler.import(
+            src_height - y,
+            &src[y as usize * src_stride as usize..],
+            src_stride as usize,
+        );
         rescaler.export(dst);
     }
     true
@@ -265,7 +402,8 @@ pub fn webp_picture_rescale(picture: &mut WebPPicture, width: i32, height: i32) 
     }
     let prev_width = picture.width;
     let prev_height = picture.height;
-    let Some((width, height)) = webp_rescaler_get_scaled_dimensions(prev_width, prev_height, width, height)
+    let Some((width, height)) =
+        webp_rescaler_get_scaled_dimensions(prev_width, prev_height, width, height)
     else {
         return picture.set_error(EncodingError::BadDimension);
     };
@@ -281,8 +419,15 @@ pub fn webp_picture_rescale(picture: &mut WebPPicture, width: i32, height: i32) 
         let mut ok = true;
         if !tmp.a.is_empty() {
             ok = rescale_plane(
-                &picture.a, prev_width, prev_height, picture.a_stride, &mut tmp.a, width, height,
-                tmp.a_stride, 1,
+                &picture.a,
+                prev_width,
+                prev_height,
+                picture.a_stride,
+                &mut tmp.a,
+                width,
+                height,
+                tmp.a_stride,
+                1,
             );
             if !ok {
                 status = EncodingError::BadDimension;
@@ -294,14 +439,35 @@ pub fn webp_picture_rescale(picture: &mut WebPPicture, width: i32, height: i32) 
                 alpha_multiply_y(picture, false);
             }
             if !rescale_plane(
-                &picture.y, prev_width, prev_height, picture.y_stride, &mut tmp.y, width, height,
-                tmp.y_stride, 1,
+                &picture.y,
+                prev_width,
+                prev_height,
+                picture.y_stride,
+                &mut tmp.y,
+                width,
+                height,
+                tmp.y_stride,
+                1,
             ) || !rescale_plane(
-                &picture.u, halve(prev_width), halve(prev_height), picture.uv_stride, &mut tmp.u,
-                halve(width), halve(height), tmp.uv_stride, 1,
+                &picture.u,
+                halve(prev_width),
+                halve(prev_height),
+                picture.uv_stride,
+                &mut tmp.u,
+                halve(width),
+                halve(height),
+                tmp.uv_stride,
+                1,
             ) || !rescale_plane(
-                &picture.v, halve(prev_width), halve(prev_height), picture.uv_stride, &mut tmp.v,
-                halve(width), halve(height), tmp.uv_stride, 1,
+                &picture.v,
+                halve(prev_width),
+                halve(prev_height),
+                picture.uv_stride,
+                &mut tmp.v,
+                halve(width),
+                halve(height),
+                tmp.uv_stride,
+                1,
             ) {
                 status = EncodingError::BadDimension;
             } else {
@@ -314,8 +480,15 @@ pub fn webp_picture_rescale(picture: &mut WebPPicture, width: i32, height: i32) 
         let src = argb_bytes(&picture.argb);
         let mut dst = vec![0u8; tmp.argb.len() * 4];
         if !rescale_plane(
-            &src, prev_width, prev_height, picture.argb_stride * 4, &mut dst, width, height,
-            tmp.argb_stride * 4, 4,
+            &src,
+            prev_width,
+            prev_height,
+            picture.argb_stride * 4,
+            &mut dst,
+            width,
+            height,
+            tmp.argb_stride * 4,
+            4,
         ) {
             status = EncodingError::BadDimension;
         } else {

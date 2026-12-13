@@ -4,23 +4,36 @@
 use super::picture::WebPPicture;
 use super::picture_csp::webp_picture_yuva_to_argb;
 use super::picture_rescale::webp_picture_view;
-use crate::dsp::ssim::{
-    vp8_accumulate_sse, vp8_ssim_get, vp8_ssim_get_clipped, VP8_SSIM_KERNEL,
-};
+use crate::dsp::ssim::{vp8_accumulate_sse, vp8_ssim_get, vp8_ssim_get_clipped, VP8_SSIM_KERNEL};
 
 // ---- local-min distortion: for every pixel of the *reference*, search the best match in the compressed image.
 
 const RADIUS: i32 = 2; // search radius. Shouldn't be too large.
 
 /// C: AccumulateLSIM.
-fn accumulate_lsim(src: &[u8], src_stride: usize, refp: &[u8], ref_stride: usize, w: i32, h: i32) -> f64 {
+fn accumulate_lsim(
+    src: &[u8],
+    src_stride: usize,
+    refp: &[u8],
+    ref_stride: usize,
+    w: i32,
+    h: i32,
+) -> f64 {
     let mut total_sse = 0.0f64;
     for y in 0..h {
         let y_0 = if y - RADIUS < 0 { 0 } else { y - RADIUS };
-        let y_1 = if y >= h - RADIUS - 1 { h } else { y + RADIUS + 1 };
+        let y_1 = if y >= h - RADIUS - 1 {
+            h
+        } else {
+            y + RADIUS + 1
+        };
         for x in 0..w {
             let x_0 = if x - RADIUS < 0 { 0 } else { x - RADIUS };
-            let x_1 = if x >= w - RADIUS - 1 { w } else { x + RADIUS + 1 };
+            let x_1 = if x >= w - RADIUS - 1 {
+                w
+            } else {
+                x + RADIUS + 1
+            };
             let mut best_sse = 255.0f64 * 255.0;
             let value = refp[y as usize * ref_stride + x as usize] as f64;
             for j in y_0..y_1 {
@@ -40,22 +53,46 @@ fn accumulate_lsim(src: &[u8], src_stride: usize, refp: &[u8], ref_stride: usize
 }
 
 /// C: AccumulateSSE.
-fn accumulate_sse(src: &[u8], src_stride: usize, refp: &[u8], ref_stride: usize, w: i32, h: i32) -> f64 {
+fn accumulate_sse(
+    src: &[u8],
+    src_stride: usize,
+    refp: &[u8],
+    ref_stride: usize,
+    w: i32,
+    h: i32,
+) -> f64 {
     let mut total_sse = 0.0f64;
     for y in 0..h as usize {
-        total_sse += vp8_accumulate_sse(&src[y * src_stride..], &refp[y * ref_stride..], w as usize) as f64;
+        total_sse +=
+            vp8_accumulate_sse(&src[y * src_stride..], &refp[y * ref_stride..], w as usize) as f64;
     }
     total_sse
 }
 
 /// C: AccumulateSSIM.
-fn accumulate_ssim(src: &[u8], src_stride: usize, refp: &[u8], ref_stride: usize, w: i32, h: i32) -> f64 {
-    let w0 = if w < VP8_SSIM_KERNEL { w } else { VP8_SSIM_KERNEL };
+fn accumulate_ssim(
+    src: &[u8],
+    src_stride: usize,
+    refp: &[u8],
+    ref_stride: usize,
+    w: i32,
+    h: i32,
+) -> f64 {
+    let w0 = if w < VP8_SSIM_KERNEL {
+        w
+    } else {
+        VP8_SSIM_KERNEL
+    };
     let w1 = w - VP8_SSIM_KERNEL - 1;
-    let h0 = if h < VP8_SSIM_KERNEL { h } else { VP8_SSIM_KERNEL };
+    let h0 = if h < VP8_SSIM_KERNEL {
+        h
+    } else {
+        VP8_SSIM_KERNEL
+    };
     let h1 = h - VP8_SSIM_KERNEL - 1;
     let mut sum = 0.0f64;
-    let clipped = |x: i32, y: i32| vp8_ssim_get_clipped(src, src_stride, refp, ref_stride, x, y, w, h);
+    let clipped =
+        |x: i32, y: i32| vp8_ssim_get_clipped(src, src_stride, refp, ref_stride, x, y, w, h);
     let mut y = 0;
     while y < h0 {
         for x in 0..w {
@@ -139,13 +176,13 @@ pub fn webp_plane_distortion(
     if src.len() < need(src_stride) || refp.len() < need(ref_stride) {
         return None;
     }
-    let metric: fn(&[u8], usize, &[u8], usize, i32, i32) -> f64 = match type_ {
+    type Metric = fn(&[u8], usize, &[u8], usize, i32, i32) -> f64;
+    let metric: Metric = match type_ {
         0 => accumulate_sse,
         1 => accumulate_ssim,
         _ => accumulate_lsim,
     };
-    let distortion;
-    if x_step != 1 {
+    let distortion = if x_step != 1 {
         // extract a packed plane if needed
         let (w, h) = (width as usize, height as usize);
         let mut tmp1 = vec![0u8; w * h];
@@ -156,10 +193,10 @@ pub fn webp_plane_distortion(
                 tmp2[x + y * w] = refp[x * x_step + y * ref_stride];
             }
         }
-        distortion = metric(&tmp1, w, &tmp2, w, width, height) as f32;
+        metric(&tmp1, w, &tmp2, w, width, height) as f32
     } else {
-        distortion = metric(src, src_stride, refp, ref_stride, width, height) as f32;
-    }
+        metric(src, src_stride, refp, ref_stride, width, height) as f32
+    };
     let result = if type_ == 1 {
         get_log_ssim(distortion as f64, width as f64 * height as f64) as f32
     } else {
@@ -169,7 +206,11 @@ pub fn webp_plane_distortion(
 }
 
 /// C: picture_psnr_enc.c:WebPPictureDistortion. Returns `[B, G, R, A, All]`.
-pub fn webp_picture_distortion(src: &WebPPicture, refp: &WebPPicture, type_: i32) -> Option<[f32; 5]> {
+pub fn webp_picture_distortion(
+    src: &WebPPicture,
+    refp: &WebPPicture,
+    type_: i32,
+) -> Option<[f32; 5]> {
     if src.width != refp.width || src.height != refp.height {
         return None;
     }
@@ -198,14 +239,22 @@ pub fn webp_picture_distortion(src: &WebPPicture, refp: &WebPPicture, type_: i32
     let mut results = [0f32; 5];
     let mut total_size = 0.0f64;
     let mut total_distortion = 0.0f64;
-    for c in 0..4usize {
+    for (c, res) in results.iter_mut().take(4).enumerate() {
         let stride0 = 4 * p0.argb_stride as usize;
         let stride1 = 4 * p1.argb_stride as usize;
         // results are reported as BGRA
         let offset = c ^ blue_offset;
-        let (distortion, r) =
-            webp_plane_distortion(&b0[offset..], stride0, &b1[offset..], stride1, w, h, 4, type_)?;
-        results[c] = r;
+        let (distortion, r) = webp_plane_distortion(
+            &b0[offset..],
+            stride0,
+            &b1[offset..],
+            stride1,
+            w,
+            h,
+            4,
+            type_,
+        )?;
+        *res = r;
         total_distortion += distortion as f64;
         total_size += w as f64 * h as f64;
     }

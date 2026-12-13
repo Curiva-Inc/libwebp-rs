@@ -15,40 +15,148 @@ fn extra_settings() -> Vec<(String, Vec<i32>)> {
         v.push((name.to_string(), a));
     };
     for pre in [1, 2, 4, 6, 7] {
-        p(&format!("pre{pre}"), &|a| { a[0] = 0; a[1] = 6000; a[2] = 4; a[16] = pre; });
+        p(&format!("pre{pre}"), &|a| {
+            a[0] = 0;
+            a[1] = 6000;
+            a[2] = 4;
+            a[16] = pre;
+        });
     }
     for q in [0, 30, 97, 100] {
-        p(&format!("dither-q{q}"), &|a| { a[0] = 0; a[1] = q * 100; a[2] = 3; a[16] = 2; });
+        p(&format!("dither-q{q}"), &|a| {
+            a[0] = 0;
+            a[1] = q * 100;
+            a[2] = 3;
+            a[16] = 2;
+        });
     }
-    for (c, f, aq) in [(0, 0, 100), (1, 0, 100), (1, 1, 100), (1, 2, 100), (1, 1, 50), (1, 2, 20), (0, 1, 70), (1, 1, 0)] {
-        p(&format!("alpha-c{c}-f{f}-q{aq}"), &|a| { a[0] = 0; a[1] = 7000; a[2] = 4; a[12] = c; a[13] = f; a[14] = aq; });
+    for (c, f, aq) in [
+        (0, 0, 100),
+        (1, 0, 100),
+        (1, 1, 100),
+        (1, 2, 100),
+        (1, 1, 50),
+        (1, 2, 20),
+        (0, 1, 70),
+        (1, 1, 0),
+    ] {
+        p(&format!("alpha-c{c}-f{f}-q{aq}"), &|a| {
+            a[0] = 0;
+            a[1] = 7000;
+            a[2] = 4;
+            a[12] = c;
+            a[13] = f;
+            a[14] = aq;
+        });
     }
     for m_ in [0, 3, 6] {
-        p(&format!("alpha-m{m_}"), &|a| { a[0] = 0; a[1] = 7000; a[2] = m_; a[14] = 90; });
+        p(&format!("alpha-m{m_}"), &|a| {
+            a[0] = 0;
+            a[1] = 7000;
+            a[2] = m_;
+            a[14] = 90;
+        });
     }
-    p("exact", &|a| { a[0] = 0; a[1] = 7500; a[23] = 1; });
-    p("lossless-exact", &|a| { a[0] = 1; a[1] = 7500; a[2] = 3; a[23] = 1; });
-    p("lossless-noexact", &|a| { a[0] = 1; a[1] = 7500; a[2] = 3; a[23] = 0; });
-    p("argb-input-lossy", &|a| { a[0] = 0; a[1] = 7500; a[28] = 1; });
+    p("exact", &|a| {
+        a[0] = 0;
+        a[1] = 7500;
+        a[23] = 1;
+    });
+    p("lossless-exact", &|a| {
+        a[0] = 1;
+        a[1] = 7500;
+        a[2] = 3;
+        a[23] = 1;
+    });
+    p("lossless-noexact", &|a| {
+        a[0] = 1;
+        a[1] = 7500;
+        a[2] = 3;
+        a[23] = 0;
+    });
+    p("argb-input-lossy", &|a| {
+        a[0] = 0;
+        a[1] = 7500;
+        a[28] = 1;
+    });
     for parts in [1, 2, 3] {
-        p(&format!("partitions{parts}"), &|a| { a[0] = 0; a[1] = 7500; a[2] = 4; a[17] = parts; });
+        p(&format!("partitions{parts}"), &|a| {
+            a[0] = 0;
+            a[1] = 7500;
+            a[2] = 4;
+            a[17] = parts;
+        });
     }
-    p("target-size", &|a| { a[0] = 0; a[2] = 4; a[4] = 3000; a[15] = 4; });
-    p("target-psnr", &|a| { a[0] = 0; a[2] = 4; a[5] = 3500; a[15] = 5; });
-    p("pass3", &|a| { a[0] = 0; a[1] = 5000; a[2] = 5; a[15] = 3; });
-    p("low-memory", &|a| { a[0] = 0; a[1] = 7500; a[2] = 6; a[21] = 1; });
-    p("filter-simple", &|a| { a[0] = 0; a[1] = 7500; a[10] = 0; a[8] = 40; a[9] = 3; });
-    p("emulate-jpeg", &|a| { a[0] = 0; a[1] = 7500; a[19] = 1; });
-    p("hint-photo", &|a| { a[0] = 1; a[1] = 7500; a[3] = 2; });
-    p("hint-graph", &|a| { a[0] = 1; a[1] = 7500; a[3] = 3; });
-    p("qmin-qmax", &|a| { a[0] = 0; a[1] = 7500; a[26] = 30; a[27] = 60; });
-    p("invalid-quality", &|a| { a[0] = 0; a[1] = 20000; });
-    p("invalid-method", &|a| { a[0] = 0; a[2] = 9; });
+    p("target-size", &|a| {
+        a[0] = 0;
+        a[2] = 4;
+        a[4] = 3000;
+        a[15] = 4;
+    });
+    p("target-psnr", &|a| {
+        a[0] = 0;
+        a[2] = 4;
+        a[5] = 3500;
+        a[15] = 5;
+    });
+    p("pass3", &|a| {
+        a[0] = 0;
+        a[1] = 5000;
+        a[2] = 5;
+        a[15] = 3;
+    });
+    p("low-memory", &|a| {
+        a[0] = 0;
+        a[1] = 7500;
+        a[2] = 6;
+        a[21] = 1;
+    });
+    p("filter-simple", &|a| {
+        a[0] = 0;
+        a[1] = 7500;
+        a[10] = 0;
+        a[8] = 40;
+        a[9] = 3;
+    });
+    p("emulate-jpeg", &|a| {
+        a[0] = 0;
+        a[1] = 7500;
+        a[19] = 1;
+    });
+    p("hint-photo", &|a| {
+        a[0] = 1;
+        a[1] = 7500;
+        a[3] = 2;
+    });
+    p("hint-graph", &|a| {
+        a[0] = 1;
+        a[1] = 7500;
+        a[3] = 3;
+    });
+    p("qmin-qmax", &|a| {
+        a[0] = 0;
+        a[1] = 7500;
+        a[26] = 30;
+        a[27] = 60;
+    });
+    p("invalid-quality", &|a| {
+        a[0] = 0;
+        a[1] = 20000;
+    });
+    p("invalid-method", &|a| {
+        a[0] = 0;
+        a[2] = 9;
+    });
     v
 }
 
 /// Runs the grid restricted to settings accepted by `keep`, sampling with `stride`. Returns (cases, mismatches).
-fn run(keep: impl Fn(&str, &[i32]) -> bool, stride: usize, fmt_rot: bool, only_opaque: bool) -> (usize, usize, Vec<String>) {
+fn run(
+    keep: impl Fn(&str, &[i32]) -> bool,
+    stride: usize,
+    fmt_rot: bool,
+    only_opaque: bool,
+) -> (usize, usize, Vec<String>) {
     run_with(encoder_settings(), keep, stride, fmt_rot, only_opaque)
 }
 
@@ -83,20 +191,49 @@ fn run_with(
                     let fmt = if fmt_rot { (n % 4) as i32 } else { 0 };
                     let (px, stride_b, step) = match fmt {
                         0 => (img.clone(), w * 4, 4),
-                        1 => (img.chunks(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect::<Vec<u8>>(), w * 4, 4),
-                        2 => (img.chunks(4).flat_map(|p| [p[0], p[1], p[2]]).collect::<Vec<u8>>(), w * 3, 3),
-                        _ => (img.chunks(4).flat_map(|p| [p[2], p[1], p[0]]).collect::<Vec<u8>>(), w * 3, 3),
+                        1 => (
+                            img.chunks(4)
+                                .flat_map(|p| [p[2], p[1], p[0], p[3]])
+                                .collect::<Vec<u8>>(),
+                            w * 4,
+                            4,
+                        ),
+                        2 => (
+                            img.chunks(4)
+                                .flat_map(|p| [p[0], p[1], p[2]])
+                                .collect::<Vec<u8>>(),
+                            w * 3,
+                            3,
+                        ),
+                        _ => (
+                            img.chunks(4)
+                                .flat_map(|p| [p[2], p[1], p[0]])
+                                .collect::<Vec<u8>>(),
+                            w * 3,
+                            3,
+                        ),
                     };
                     let _ = step;
                     let c = oracle::encode(&px, w as i32, h as i32, stride_b as i32, fmt, params);
-                    let r = webp::enc::webp::encode(&px, w as i32, h as i32, stride_b as i32, fmt, params);
+                    let r = webp::enc::webp::encode(
+                        &px,
+                        w as i32,
+                        h as i32,
+                        stride_b as i32,
+                        fmt,
+                        params,
+                    );
                     cases += 1;
                     let name = format!("{sname}/{k:?}/{a:?}/{w}x{h}/fmt{fmt}");
                     match (&c, &r) {
                         (Ok(cb), Ok(rb)) => {
                             both_ok += 1;
                             if cb != rb {
-                                bad.push(format!("{name}: bytes differ (C {} B, Rust {} B)", cb.len(), rb.len()));
+                                bad.push(format!(
+                                    "{name}: bytes differ (C {} B, Rust {} B)",
+                                    cb.len(),
+                                    rb.len()
+                                ));
                             } else {
                                 let dc = oracle::decode(cb, oracle::mode::RGBA, &[]);
                                 let dr = oracle::decode(rb, oracle::mode::RGBA, &[]);
@@ -110,7 +247,11 @@ fn run_with(
                                 bad.push(format!("{name}: error code C {ce} Rust {re}"));
                             }
                         }
-                        _ => bad.push(format!("{name}: C {:?} Rust {:?}", c.as_ref().map(|v| v.len()), r.as_ref().map(|v| v.len()))),
+                        _ => bad.push(format!(
+                            "{name}: C {:?} Rust {:?}",
+                            c.as_ref().map(|v| v.len()),
+                            r.as_ref().map(|v| v.len())
+                        )),
                     }
                 }
             }
@@ -128,8 +269,16 @@ fn report_min(what: &str, cases: usize, both_ok: usize, bad: &[String], min_pct:
         eprintln!("MISMATCH {b}");
     }
     println!("{what}: {cases} differential cases ({both_ok} encoded by both, byte-compared), {} mismatches", bad.len());
-    assert!(both_ok * 100 >= cases * min_pct, "too few successful encodes: {both_ok}/{cases}");
-    assert!(bad.is_empty(), "{} mismatches, first: {}", bad.len(), bad.first().cloned().unwrap_or_default());
+    assert!(
+        both_ok * 100 >= cases * min_pct,
+        "too few successful encodes: {both_ok}/{cases}"
+    );
+    assert!(
+        bad.is_empty(),
+        "{} mismatches, first: {}",
+        bad.len(),
+        bad.first().cloned().unwrap_or_default()
+    );
 }
 
 fn is_lossless(_n: &str, p: &[i32]) -> bool {
