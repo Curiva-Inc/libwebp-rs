@@ -7,24 +7,27 @@
 //! point and its state is written back on exit; the `htree_groups`/`huffman_tables`/`huffman_image` of the
 //! metadata are moved out of `dec.hdr` while a decode loop borrows them; the row-processing callback of
 //! `DecodeImageData` is a closure receiving the pixel buffer explicitly.
+#![allow(clippy::too_many_arguments, clippy::needless_range_loop)]
 
+use crate::dec::alpha::{get_alpha_window_row_offset, webp_shift_alpha_window, ALPHDecoder};
 use crate::dec::buffer::*;
 use crate::dec::io::{VP8Io, WebPDecParams};
 use crate::dec::vp8li::*;
 use crate::dec::webp::webp_io_init_from_options;
-use crate::dsp::alpha_processing::webp_mult_argb_row;
+use crate::dsp::alpha_processing::{webp_extract_green, webp_mult_argb_row};
+use crate::dsp::filters::{webp_unfilter_in_place, WEBP_FILTER_NONE};
 use crate::dsp::lossless::*;
 use crate::dsp::rescaler::webp_rescaler_export_row;
 use crate::dsp::yuv::{
     convert_argb_to_y, webp_convert_argb_to_uv, webp_import_yuva_from_rgba,
     webp_import_yuva_from_rgba_last_line,
 };
-use crate::utils::rescaler::{webp_rescaler_work_size, Rescaler};
 use crate::types::*;
 use crate::utils::bit_reader::*;
 use crate::utils::color_cache::VP8LColorCache;
 use crate::utils::huffman::*;
 use crate::utils::misc::{check_size_arguments_overflow, safe_calloc, safe_malloc};
+use crate::utils::rescaler::{webp_rescaler_work_size, Rescaler};
 
 const CODE_LENGTH_LITERALS: i32 = 16;
 const CODE_LENGTH_REPEAT_CODE: i32 = 16;
@@ -49,8 +52,9 @@ const ALPHABET_SIZE: [u16; HUFFMAN_CODES_PER_META_CODE] = [
 const LITERAL_MAP: [u8; HUFFMAN_CODES_PER_META_CODE] = [0, 1, 1, 1, 0];
 
 const NUM_CODE_LENGTH_CODES: usize = 19;
-const CODE_LENGTH_CODE_ORDER: [u8; NUM_CODE_LENGTH_CODES] =
-    [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+const CODE_LENGTH_CODE_ORDER: [u8; NUM_CODE_LENGTH_CODES] = [
+    17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+];
 
 const CODE_TO_PLANE_CODES: i32 = 120;
 const CODE_TO_PLANE: [u8; CODE_TO_PLANE_CODES as usize] = [
@@ -153,10 +157,8 @@ fn read_image_info(br: &mut VP8LBitReader<'_>) -> Option<(i32, i32, i32)> {
 
 // C: vp8l_dec.c:123 `VP8LGetInfo`. Returns (width, height, has_alpha) or `None` (C returns 0).
 pub fn vp8l_get_info(data: &[u8]) -> Option<(i32, i32, i32)> {
-    if data.len() < VP8L_FRAME_HEADER_SIZE {
-        None // not enough data
-    } else if !vp8l_check_signature(data) {
-        None // bad signature
+    if data.len() < VP8L_FRAME_HEADER_SIZE || !vp8l_check_signature(data) {
+        None // not enough data, or bad signature
     } else {
         let mut br = VP8LBitReader::init(data);
         read_image_info(&mut br)
@@ -270,7 +272,8 @@ fn read_packed_symbols(
     let mut next_code = 0;
     debug_assert!(!packed_table.is_empty());
     loop {
-        let index = (vp8l_prefetch_bits_fast(val, bit_pos) & (HUFFMAN_PACKED_TABLE_SIZE - 1)) as usize;
+        let index =
+            (vp8l_prefetch_bits_fast(val, bit_pos) & (HUFFMAN_PACKED_TABLE_SIZE - 1)) as usize;
         let code = packed_table[index];
         if code.bits >= BITS_SPECIAL_MARKER {
             bit_pos += code.bits - BITS_SPECIAL_MARKER;
@@ -307,8 +310,7 @@ fn accumulate_hcode(hcode: HuffmanCode, shift: i32, huff: &mut HuffmanCode32) ->
 fn build_packed_table(htree_group: &mut HTreeGroup, huffman_tables: &mut HuffmanTables) -> bool {
     // C stores the packed table inside `huffman_tables`; here it is a separate Vec, but the space accounting
     // (and hence the segment chaining) is kept.
-    let total_size = (HUFFMAN_PACKED_TABLE_SIZE as usize
-        * std::mem::size_of::<HuffmanCode32>()
+    let total_size = (HUFFMAN_PACKED_TABLE_SIZE as usize * std::mem::size_of::<HuffmanCode32>()
         / std::mem::size_of::<HuffmanCode>()) as i32;
     if !huffman_tables.ensure_capacity(total_size) {
         return false;
@@ -386,7 +388,6 @@ fn read_huffman_code_lengths(
         let lengths_table = &tables.segments.last().expect("allocated").start;
         let mut symbol = 0i32;
         while !br.eos && symbol < num_symbols {
-            let code_len;
             {
                 let m = max_symbol;
                 max_symbol -= 1;
@@ -400,7 +401,7 @@ fn read_huffman_code_lengths(
             if br.is_end_of_stream() {
                 break;
             }
-            code_len = p.value as i32;
+            let code_len = p.value as i32;
             if code_len < CODE_LENGTH_LITERALS {
                 code_lengths[symbol as usize] = code_len;
                 symbol += 1;
@@ -473,12 +474,22 @@ fn read_huffman_code(
         for &order in CODE_LENGTH_CODE_ORDER.iter().take(num_codes) {
             code_length_code_lengths[order as usize] = br.read_bits(3) as i32;
         }
-        ok = read_huffman_code_lengths(dec, br, &code_length_code_lengths, alphabet_size, code_lengths);
+        ok = read_huffman_code_lengths(
+            dec,
+            br,
+            &code_length_code_lengths,
+            alphabet_size,
+            code_lengths,
+        );
     }
 
     ok = ok && !br.eos;
     if ok {
-        size = vp8l_build_huffman_table(table, HUFFMAN_TABLE_BITS, &code_lengths[..alphabet_size as usize]);
+        size = vp8l_build_huffman_table(
+            table,
+            HUFFMAN_TABLE_BITS,
+            &code_lengths[..alphabet_size as usize],
+        );
     }
     if !ok || size <= 0 {
         return vp8l_set_error(
@@ -588,7 +599,6 @@ fn read_huffman_codes(
 }
 
 // C: vp8l_dec.c:529 `ReadHuffmanCodesHelper`.
-#[allow(clippy::too_many_arguments)]
 pub fn read_huffman_codes_helper(
     color_cache_bits: i32,
     num_htree_groups: i32,
@@ -719,7 +729,8 @@ pub fn read_huffman_codes_helper(
                         htree_group.literal_arb |= (green as u32) << 8;
                     }
                 } else if htree_group.is_trivial_alpha {
-                    htree_group.literal_arb = (huffman_tables.table(htrees[ALPHA])[0].value as u32) << 24;
+                    htree_group.literal_arb =
+                        (huffman_tables.table(htrees[ALPHA])[0].value as u32) << 24;
                 }
                 htree_group.packed_table = Vec::new();
                 if !htree_group.is_trivial_code
@@ -817,7 +828,13 @@ fn apply_inverse_transforms(
             );
             first = false;
         } else {
-            vp8l_inverse_transform_in_place(&tr, start_row as usize, end_row as usize, rest, out_off);
+            vp8l_inverse_transform_in_place(
+                &tr,
+                start_row as usize,
+                end_row as usize,
+                rest,
+                out_off,
+            );
         }
     }
     if first {
@@ -924,7 +941,13 @@ fn shift_window<T: Copy>(
     }
     let min_window_start_row = min_row - get_max_distance_rows(dec.width);
     let width = dec.width;
-    vp8l_shift_window_buffer(data, width, min_window_start_row, src_offset, &mut dec.window_start_row)
+    vp8l_shift_window_buffer(
+        data,
+        width,
+        min_window_start_row,
+        src_offset,
+        &mut dec.window_start_row,
+    )
 }
 
 // C: vp8l_dec.c:1346 `ShiftWindow8b`.
@@ -958,7 +981,9 @@ fn shift_window_32b(
         return;
     }
     if dec.hdr.color_cache_size > 0 {
-        dec.hdr.color_cache.insert(&data[*last_cached as usize..*src as usize]);
+        dec.hdr
+            .color_cache
+            .insert(&data[*last_cached as usize..*src as usize]);
         *last_cached = *src;
     }
     let shift_pixels = shift_window(dec, data, *src, window_limit);
@@ -1041,7 +1066,6 @@ fn decode_alpha_data(
     r
 }
 
-#[allow(clippy::too_many_arguments)]
 fn decode_alpha_data_inner(
     dec: &mut VP8LDecoder,
     br: &mut VP8LBitReader<'_>,
@@ -1116,7 +1140,14 @@ fn decode_alpha_data_inner(
                     && (row % NUM_ARGB_CACHE_ROWS == 0 || (window_limit > 0 && src >= window_limit))
                 {
                     extract_rows(dec, data, row);
-                    shift_window_8b(dec, data, window_limit, &mut src, &mut src_end, &mut src_last);
+                    shift_window_8b(
+                        dec,
+                        data,
+                        window_limit,
+                        &mut src,
+                        &mut src_end,
+                        &mut src_last,
+                    );
                 }
             }
         }
@@ -1152,7 +1183,9 @@ fn save_state(
     dec.saved_br = br_state(br);
     dec.saved_last_pixel = last_pixel;
     if dec.hdr.color_cache_size > 0 {
-        dec.hdr.color_cache.insert(&data[*last_cached as usize..src as usize]);
+        dec.hdr
+            .color_cache
+            .insert(&data[*last_cached as usize..src as usize]);
         *last_cached = src;
         let VP8LMetadata {
             color_cache,
@@ -1265,7 +1298,6 @@ fn decode_image_data(
     r
 }
 
-#[allow(clippy::too_many_arguments)]
 fn decode_image_data_inner(
     dec: &mut VP8LDecoder,
     br: &mut VP8LBitReader<'_>,
@@ -1430,7 +1462,7 @@ fn decode_image_data_inner(
                     row_start += width as isize;
                     row += 1;
                     if row <= last_row {
-                        if let Some(pf) = process_func.as_deref_mut() {
+                        if let Some(pf) = process_func.as_mut() {
                             pf(dec, data, row, true);
                         }
                     }
@@ -1472,8 +1504,13 @@ fn decode_image_data_inner(
         restore_state(dec, br);
     } else if (dec.incremental && src >= src_last) || !br.eos {
         // Process the remaining rows corresponding to last row-block.
-        if let Some(pf) = process_func.as_deref_mut() {
-            pf(dec, data, if row > last_row { last_row } else { row }, false);
+        if let Some(pf) = process_func.as_mut() {
+            pf(
+                dec,
+                data,
+                if row > last_row { last_row } else { row },
+                false,
+            );
         }
         dec.status = VP8StatusCode::Ok;
         dec.last_pixel = get_absolute_offset(dec, src);
@@ -1665,7 +1702,11 @@ fn update_decoder(dec: &mut VP8LDecoder, width: i32, height: i32) {
     dec.height = height;
 
     hdr.huffman_xsize = vp8l_sub_sample_size(width as u32, num_bits as u32) as i32;
-    hdr.huffman_mask = if num_bits == 0 { !0 } else { (1 << num_bits) - 1 };
+    hdr.huffman_mask = if num_bits == 0 {
+        !0
+    } else {
+        (1 << num_bits) - 1
+    };
 }
 
 // C: vp8l_dec.c:1893 `DecodeImageStream`. Returns the decoded data of a non-level-0 stream (`Some(empty)` at
@@ -1749,7 +1790,15 @@ fn decode_image_stream(
         }
 
         // Use the Huffman trees to decode the LZ77 encoded data.
-        ok = decode_image_data(dec, br, &mut data, transform_xsize, transform_ysize, transform_ysize, None);
+        ok = decode_image_data(
+            dec,
+            br,
+            &mut data,
+            transform_xsize,
+            transform_ysize,
+            transform_ysize,
+            None,
+        );
         ok = ok && !br.eos;
     }
 
@@ -1787,10 +1836,8 @@ fn allocate_internal_buffers_32b(
         accumulated_rgb_pixels = (4i64.wrapping_mul(uv_width as i64)) as u64;
     }
     // In `u32` units, as in C.
-    let total_num_pixels = num_pixels
-        + cache_top_pixels
-        + cache_pixels
-        + (accumulated_rgb_pixels * 2 / 4);
+    let total_num_pixels =
+        num_pixels + cache_top_pixels + cache_pixels + (accumulated_rgb_pixels * 2 / 4);
     debug_assert!(dec.width <= final_width);
     let Some(pixels) = safe_malloc::<u32>(total_num_pixels) else {
         clear_internal_buffers(dec);
@@ -1828,7 +1875,8 @@ fn allocate_and_init_rescaler(dec: &mut VP8LDecoder, io: &VP8Io<'_>) -> bool {
     let out_width = io.scaled_width;
     let in_height = io.mb_h;
     let out_height = io.scaled_height;
-    let work_size_bytes = webp_rescaler_work_size(in_width, in_height, out_width, out_height, num_channels);
+    let work_size_bytes =
+        webp_rescaler_work_size(in_width, in_height, out_width, out_height, num_channels);
     let scaled_data_size = out_width as i64 as u64;
     // Temporary storage for scaled BGRA data.
     let scaled_data = safe_malloc::<u32>(scaled_data_size);
@@ -1837,7 +1885,15 @@ fn allocate_and_init_rescaler(dec: &mut VP8LDecoder, io: &VP8Io<'_>) -> bool {
         return vp8l_set_error(dec, VP8StatusCode::OutOfMemory);
     };
     debug_assert!(dec.rescaler.is_none());
-    match Rescaler::new(in_width, in_height, 0, out_width, out_height, 0, num_channels) {
+    match Rescaler::new(
+        in_width,
+        in_height,
+        0,
+        out_width,
+        out_height,
+        0,
+        num_channels,
+    ) {
         Some(r) => {
             dec.rescaler = Some(r);
             dec.rescaler_dst = vec![0u8; scaled_data.len() * 4];
@@ -1852,8 +1908,10 @@ fn allocate_and_init_rescaler(dec: &mut VP8LDecoder, io: &VP8Io<'_>) -> bool {
 
 fn bytes_to_argb(bytes: &[u8], n: usize) -> Vec<u32> {
     bytes[..4 * n]
-        .chunks_exact(4)
-        .map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| u32::from_ne_bytes(*c))
         .collect()
 }
 
@@ -1993,7 +2051,12 @@ fn convert_to_yuva(src: &[u32], width: usize, y_pos: i32, output: &mut WebPDecBu
 }
 
 // C: vp8l_dec.c:799 `ExportYUVA`.
-fn export_yuva(rescaler: &mut Rescaler, dst: &mut [u8], output: &mut WebPDecBuffer, mut y_pos: i32) -> i32 {
+fn export_yuva(
+    rescaler: &mut Rescaler,
+    dst: &mut [u8],
+    output: &mut WebPDecBuffer,
+    mut y_pos: i32,
+) -> i32 {
     let dst_width = rescaler.dst_width as usize;
     let mut num_lines_out = 0;
     while rescaler.has_pending_output() {
@@ -2041,7 +2104,13 @@ fn emit_rescaled_rows_yuva(
 }
 
 // C: vp8l_dec.c:836 `CheckNonOpaque`: true if alpha has non-0xff values (alpha stored as 32-bit RGBA bytes).
-fn check_non_opaque(bytes: &[u8], a_off: usize, width: usize, height: usize, y_step: usize) -> bool {
+fn check_non_opaque(
+    bytes: &[u8],
+    a_off: usize,
+    width: usize,
+    height: usize,
+    y_step: usize,
+) -> bool {
     for y in 0..height {
         let base = a_off + y * y_step;
         if (0..width).any(|i| bytes[base + 4 * i] != 0xff) {
@@ -2375,4 +2444,226 @@ pub fn vp8l_decode_image(
         return false;
     }
     true
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Alpha (ALPH chunk) decoding.
+
+// C: vp8l_dec.c:1100 `AlphaApplyFilter`. `out_off` is the offset in `alph_dec.output` of row `first_row`.
+fn alpha_apply_filter(
+    alph_dec: &mut ALPHDecoder,
+    first_row: i32,
+    last_row: i32,
+    out_off: usize,
+    stride: i32,
+) {
+    if alph_dec.filter != WEBP_FILTER_NONE {
+        let stride = stride as usize;
+        let mut prev_line = alph_dec.prev_line;
+        let unfilter = webp_unfilter_in_place(alph_dec.filter).expect("filter validated");
+        let mut out = out_off;
+        for _ in first_row..last_row {
+            let (head, tail) = alph_dec.output.split_at_mut(out);
+            let prev = prev_line.map(|p| &head[p as usize..p as usize + stride]);
+            unfilter(prev, &mut tail[..stride], stride);
+            prev_line = Some(out as isize);
+            out += stride;
+        }
+        alph_dec.prev_line = prev_line;
+    }
+}
+
+// C: vp8l_dec.c:1115 `ExtractPalettedAlphaRows`. `data` is `dec.pixels8`.
+fn extract_paletted_alpha_rows(
+    dec: &mut VP8LDecoder,
+    alph_dec: &mut ALPHDecoder,
+    data: &[u8],
+    last_row: i32,
+) {
+    // For horizontal, vertical and gradient filtering, we need to decode the part above the crop_top row, in
+    // order to have the correct spatial predictors.
+    let top_row = if alph_dec.filter == WEBP_FILTER_NONE {
+        alph_dec.io.crop_top
+    } else {
+        dec.last_row
+    };
+    let first_row = if dec.last_row < top_row {
+        top_row
+    } else {
+        dec.last_row
+    };
+    debug_assert!(last_row <= alph_dec.io.crop_bottom);
+    webp_shift_alpha_window(alph_dec, dec.last_out_row, last_row);
+    if last_row > first_row {
+        // Special method for paletted alpha data. We only process the cropped area.
+        let width = alph_dec.io.width;
+        let out_off = get_alpha_window_row_offset(alph_dec, first_row) as usize;
+        let in_off = get_window_row_offset(dec, first_row) as usize;
+        let t = &dec.transforms[0];
+        debug_assert!(dec.next_transform == 1);
+        debug_assert!(t.ttype == COLOR_INDEXING_TRANSFORM);
+        let tr = Transform {
+            ttype: t.ttype,
+            bits: t.bits,
+            xsize: t.xsize,
+            ysize: t.ysize,
+            data: &t.data,
+        };
+        vp8l_color_index_inverse_transform_alpha(
+            &tr,
+            first_row as usize,
+            last_row as usize,
+            &data[in_off..],
+            &mut alph_dec.output[out_off..],
+        );
+        alpha_apply_filter(alph_dec, first_row, last_row, out_off, width);
+        dec.last_out_row = last_row;
+    }
+    dec.last_row = last_row;
+}
+
+// C: vp8l_dec.c:2034 `ExtractAlphaRows`: special row-processing that only stores the alpha data.
+fn extract_alpha_rows(
+    dec: &mut VP8LDecoder,
+    alph_dec: &mut ALPHDecoder,
+    data: &mut [u32],
+    last_row: i32,
+    wait_for_biggest_batch: bool,
+) {
+    let mut cur_row = dec.last_row;
+    let mut num_rows = last_row - cur_row;
+    let mut in_off = get_window_row_offset(dec, cur_row) as usize;
+
+    if wait_for_biggest_batch && last_row % NUM_ARGB_CACHE_ROWS != 0 {
+        return;
+    }
+    debug_assert!(last_row <= alph_dec.io.crop_bottom);
+    while num_rows > 0 {
+        let num_rows_to_process = if num_rows > NUM_ARGB_CACHE_ROWS {
+            NUM_ARGB_CACHE_ROWS
+        } else {
+            num_rows
+        };
+        // Extract alpha (which is stored in the green plane).
+        let width = alph_dec.io.width; // the final width (!= dec.width)
+        let cache_pixs = (width * num_rows_to_process) as usize;
+        webp_shift_alpha_window(alph_dec, cur_row, cur_row + num_rows_to_process);
+        let dst_off = get_alpha_window_row_offset(alph_dec, cur_row) as usize;
+        apply_inverse_transforms(dec, data, cur_row, num_rows_to_process, in_off);
+        webp_extract_green(
+            &data[dec.argb_cache_off..],
+            &mut alph_dec.output[dst_off..],
+            cache_pixs,
+        );
+        alpha_apply_filter(
+            alph_dec,
+            cur_row,
+            cur_row + num_rows_to_process,
+            dst_off,
+            width,
+        );
+        num_rows -= num_rows_to_process;
+        in_off += (num_rows_to_process * dec.width) as usize;
+        cur_row += num_rows_to_process;
+    }
+    debug_assert!(cur_row == last_row);
+    dec.last_row = last_row;
+    dec.last_out_row = last_row;
+}
+
+// C: vp8l_dec.c:2068 `VP8LDecodeAlphaHeader`. Decodes the image header for alpha data stored using lossless
+// compression. Returns Ok on success, the reason for the failure otherwise.
+pub fn vp8l_decode_alpha_header(alph_dec: &mut ALPHDecoder, data: &[u8]) -> VP8StatusCode {
+    let mut dec = vp8l_new();
+
+    dec.width = alph_dec.width;
+    dec.height = alph_dec.height;
+    dec.is_alpha = true;
+    alph_dec.io.width = alph_dec.width;
+    alph_dec.io.height = alph_dec.height;
+
+    dec.status = VP8StatusCode::Ok;
+    dec.data = data.to_vec();
+    dec.br = br_state(&VP8LBitReader::init(&dec.data));
+
+    let (aw, ah) = (alph_dec.width, alph_dec.height);
+    let ok = 'err: {
+        if with_br(&mut dec, |dec, br| {
+            decode_image_stream(aw, ah, true, dec, br)
+        })
+        .is_none()
+        {
+            break 'err false;
+        }
+
+        // Special case: if alpha data uses only the color indexing transform and doesn't use color cache (a
+        // frequent case), we will use DecodeAlphaData() method that only needs allocation of 1 byte per pixel
+        // (alpha channel).
+        if dec.next_transform == 1
+            && dec.transforms[0].ttype == COLOR_INDEXING_TRANSFORM
+            && is_8b_optimizable(&dec.hdr, &dec.hdr.huffman_tables)
+        {
+            alph_dec.use_8b_decode = true;
+            allocate_internal_buffers_8b(&mut dec)
+        } else {
+            // Allocate internal buffers (note that dec.width may have changed here).
+            alph_dec.use_8b_decode = false;
+            allocate_internal_buffers_32b(&mut dec, alph_dec.width, None)
+        }
+    };
+
+    if !ok {
+        // The whole ALPH chunk is available, so SUSPENDED means a truncated stream.
+        return if dec.status == VP8StatusCode::Suspended {
+            VP8StatusCode::BitstreamError
+        } else {
+            dec.status
+        };
+    }
+
+    // Only set here, once we are sure it is valid (to avoid thread races).
+    alph_dec.vp8l_dec = Some(Box::new(dec));
+    VP8StatusCode::Ok
+}
+
+// C: vp8l_dec.c:2122 `VP8LDecodeAlphaImageStream`: decodes *at least* 'last_row' rows of alpha. If some of the
+// initial rows are already decoded in previous call(s), it will resume decoding from where it was paused.
+// Returns false in case of bitstream error.
+pub fn vp8l_decode_alpha_image_stream(alph_dec: &mut ALPHDecoder, last_row: i32) -> bool {
+    let mut dec = alph_dec
+        .vp8l_dec
+        .take()
+        .expect("VP8LDecodeAlphaHeader was called");
+    debug_assert!(last_row <= dec.height);
+
+    if dec.last_row >= last_row {
+        alph_dec.vp8l_dec = Some(dec);
+        return true; // done
+    }
+
+    // Decode (with special row processing).
+    let (width, height) = (dec.width, dec.height);
+    let r = if alph_dec.use_8b_decode {
+        let mut data8 = std::mem::take(&mut dec.pixels8);
+        let r = with_br(&mut dec, |dec, br| {
+            let mut f = |d: &mut VP8LDecoder, data: &mut [u8], row: i32| {
+                extract_paletted_alpha_rows(d, alph_dec, data, row)
+            };
+            decode_alpha_data(dec, br, &mut data8, width, height, last_row, &mut f)
+        });
+        dec.pixels8 = data8;
+        r
+    } else {
+        let mut pixels = std::mem::take(&mut dec.pixels);
+        let r = with_br(&mut dec, |dec, br| {
+            let mut f = |d: &mut VP8LDecoder, px: &mut [u32], row: i32, wait: bool| {
+                extract_alpha_rows(d, alph_dec, px, row, wait)
+            };
+            decode_image_data(dec, br, &mut pixels, width, height, last_row, Some(&mut f))
+        });
+        dec.pixels = pixels;
+        r
+    };
+    alph_dec.vp8l_dec = Some(dec);
+    r
 }
