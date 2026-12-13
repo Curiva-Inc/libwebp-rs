@@ -172,7 +172,16 @@ fn dsp_lossless_dec_predictor_add() {
                             cbuf.as_mut_ptr().add(out_pos),
                         );
                     }
-                    rs::vp8l_predictor_add(mode, &inp, &mut rbuf, out_pos, upper_pos, w);
+                    // table 0 is the C run-time dispatch (NEON only when the oracle is built with `simd`); table 1 is
+                    // always the scalar C. This layout overlaps `upper[w]` with `out[0]` (num_pixels == width), which
+                    // the decoder never does; there the C NEON (reads the row above before writing) and the C scalar
+                    // (sequential) legitimately differ, so each Rust path is compared to its matching C table.
+                    let run = |rbuf: &mut Vec<u32>| rs::vp8l_predictor_add(mode, &inp, rbuf, out_pos, upper_pos, w);
+                    if table == 0 && cfg!(feature = "simd") {
+                        run(&mut rbuf);
+                    } else {
+                        webp::dsp::cpu::with_simd_disabled(|| run(&mut rbuf));
+                    }
                     assert_eq!(rbuf, cbuf, "add mode {mode} w {w} gap {gap}");
                     n += 1;
                 }
