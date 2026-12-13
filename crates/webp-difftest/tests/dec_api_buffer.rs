@@ -82,7 +82,7 @@ fn rand_opts(r: &mut Rng) -> [i32; 14] {
 }
 
 #[test]
-fn validate_config() {
+fn dec_api_validate_config() {
     let mut r = Rng(0x7a11_dec0_0001);
     let mut n = 0;
     for _ in 0..200_000 {
@@ -108,7 +108,7 @@ fn validate_config() {
 }
 
 #[test]
-fn crop_dimensions() {
+fn dec_api_crop_dimensions() {
     let mut r = Rng(0xc0b0_0002);
     let mut n = 0;
     for _ in 0..300_000 {
@@ -125,7 +125,7 @@ fn crop_dimensions() {
 }
 
 #[test]
-fn io_init_from_options() {
+fn dec_api_io_init_from_options() {
     let mut r = Rng(0x10_0003);
     let mut n = 0;
     for _ in 0..200_000 {
@@ -166,7 +166,7 @@ fn io_init_from_options() {
 }
 
 #[test]
-fn allocate_buffer() {
+fn dec_api_allocate_buffer() {
     let mut r = Rng(0xa110c_0004);
     let mut n = 0;
     let mut ok_n = 0;

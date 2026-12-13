@@ -15,7 +15,7 @@ fn pack_rgb(img: &DecodedImage, bpp: usize) -> Vec<u8> {
 }
 
 #[test]
-fn simple_api_matches_oracle() {
+fn dec_api_simple_api_matches_oracle() {
     let mut n = 0;
     for (name, data) in corpus(89) {
         let type_fns: [(i32, usize, fn(&[u8]) -> Option<DecodedImage>); 5] = [
