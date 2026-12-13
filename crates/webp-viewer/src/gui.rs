@@ -111,7 +111,9 @@ pub fn show_image(ctx: &mut Ctx, img: &SdlImage, title: &str) -> bool {
     // The SDL texture is ABGR8888 without blending: alpha is ignored.
     let buf: Vec<u32> = img
         .rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| ((p[0] as u32) << 16) | ((p[1] as u32) << 8) | p[2] as u32)
         .collect();
     while window.is_open() {
