@@ -10,9 +10,7 @@ const MAX_LIMIT_BITS: i32 = 5;
 // C: near_lossless_enc.c:30 `FindClosestDiscretized`
 fn find_closest_discretized(a: u32, bits: i32) -> u32 {
     let mask = (1u32 << bits) - 1;
-    let biased = a
-        .wrapping_add(mask >> 1)
-        .wrapping_add((a >> bits) & 1);
+    let biased = a.wrapping_add(mask >> 1).wrapping_add((a >> bits) & 1);
     debug_assert!(bits > 0);
     if biased > 0xff {
         return 0xff;

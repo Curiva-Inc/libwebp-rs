@@ -21,7 +21,8 @@ pub type Streaks = VP8LStreaks;
 pub const MAX_TRANSFORM_BITS: i32 = MIN_TRANSFORM_BITS + (1 << NUM_TRANSFORM_BITS) - 1;
 
 /// C: vp8l_enc.c `MAX_HUFFMAN_BITS`.
-pub const MAX_HUFFMAN_BITS: i32 = crate::types::MIN_HUFFMAN_BITS + (1 << crate::types::NUM_HUFFMAN_BITS) - 1;
+pub const MAX_HUFFMAN_BITS: i32 =
+    crate::types::MIN_HUFFMAN_BITS + (1 << crate::types::NUM_HUFFMAN_BITS) - 1;
 /// C: vp8l_enc.c `MAX_PREDICTOR_IMAGE_SIZE`: empirical value for which it becomes too computationally
 /// expensive to compute the best predictor image.
 pub const MAX_PREDICTOR_IMAGE_SIZE: i32 = 1 << 14;
@@ -103,7 +104,10 @@ pub struct CrunchSubConfig {
 
 impl Default for CrunchSubConfig {
     fn default() -> Self {
-        CrunchSubConfig { lz77: 0, do_no_cache: 0 }
+        CrunchSubConfig {
+            lz77: 0,
+            do_no_cache: 0,
+        }
     }
 }
 
@@ -129,7 +133,8 @@ impl Default for CrunchConfig {
 
 /// C: vp8l_enc.c `CRUNCH_CONFIGS_MAX`: +2 because a palette sorting configuration is added for kPalette and
 /// kPaletteAndSpatial.
-pub const CRUNCH_CONFIGS_MAX: usize = NUM_ENTROPY_IX + 2 * (PaletteSorting::PaletteSortingNum as usize);
+pub const CRUNCH_CONFIGS_MAX: usize =
+    NUM_ENTROPY_IX + 2 * (PaletteSorting::PaletteSortingNum as usize);
 
 /// C: `VP8LEncoder`.
 pub struct VP8LEncoder<'a> {

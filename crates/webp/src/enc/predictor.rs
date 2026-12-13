@@ -9,8 +9,8 @@
 #![allow(clippy::too_many_arguments)]
 
 use crate::dsp::lossless::{
-    div_round, vp8l_add_pixels, vp8l_near_lossless_bits, vp8l_predictor, vp8l_sub_pixels, Multipliers,
-    WEBP_INT64_MAX,
+    div_round, vp8l_add_pixels, vp8l_near_lossless_bits, vp8l_predictor, vp8l_sub_pixels,
+    Multipliers, WEBP_INT64_MAX,
 };
 use crate::dsp::lossless_enc::{
     vp8l_add_vector_eq, vp8l_collect_color_blue_transforms, vp8l_collect_color_red_transforms,
@@ -337,7 +337,12 @@ pub fn near_lossless_pixel(
         // Preserve transparency of fully transparent or fully opaque pixels.
         near_lossless_diff(((value >> 24) & 0xff) as u8, ((predict >> 24) & 0xff) as u8)
     } else {
-        near_lossless_component((value >> 24) as u8, (predict >> 24) as u8, 0xff, quantization)
+        near_lossless_component(
+            (value >> 24) as u8,
+            (predict >> 24) as u8,
+            0xff,
+            quantization,
+        )
     };
     let g = near_lossless_component(
         ((value >> 8) & 0xff) as u8,
@@ -457,8 +462,8 @@ fn get_best_predictor_for_tile(
     min_mode: i32,
     diff_mask: u32,
 ) {
-    let accumulated_argb =
-        &mut all_accumulated_argb[subsampling_index * HISTO_SIZE..(subsampling_index + 1) * HISTO_SIZE];
+    let accumulated_argb = &mut all_accumulated_argb
+        [subsampling_index * HISTO_SIZE..(subsampling_index + 1) * HISTO_SIZE];
     let modes = &mut all_modes[subsampling_index];
     let pred_histos = &mut all_pred_histos[subsampling_index * K_NUM_PRED_MODES..];
     // Prediction modes of the left and above neighbor tiles.
@@ -669,7 +674,8 @@ fn copy_image_with_prediction(
             }
             let mut x = 0;
             while x < width {
-                let mode = ((modes[((y >> bits) * tiles_per_row + (x >> bits)) as usize] >> 8) & 0xff) as i32;
+                let mode = ((modes[((y >> bits) * tiles_per_row + (x >> bits)) as usize] >> 8)
+                    & 0xff) as i32;
                 let mut x_end = x + (1 << bits);
                 if x_end > width {
                     x_end = width;
@@ -806,8 +812,7 @@ fn get_best_predictors_and_sub_sampling(
     let max_tile_size = 1u32 << max_subsampling_index; // in tile size
     let percent_start = pic.percent;
     // See the C comment: residuals are added individually up to this subsampling index.
-    let update_up_to_index: u32 =
-        (get_max(get_min(4, max_bits), min_bits) - min_bits) as u32;
+    let update_up_to_index: u32 = (get_max(get_min(4, max_bits), min_bits) - min_bits) as u32;
     // Coordinates in the max-tile in tile units.
     let mut local_tile_x: u32 = 0;
     let mut local_tile_y: u32 = 0;
@@ -859,9 +864,11 @@ fn get_best_predictors_and_sub_sampling(
 
             // Update the following super-tile histogram if it has not been updated yet.
             subsampling_index += 1;
-            if subsampling_index > update_up_to_index && subsampling_index <= max_subsampling_index {
+            if subsampling_index > update_up_to_index && subsampling_index <= max_subsampling_index
+            {
                 for mode in min_mode as usize..K_NUM_PRED_MODES {
-                    let so = ((subsampling_index as usize - 1) * K_NUM_PRED_MODES + mode) * HISTO_SIZE;
+                    let so =
+                        ((subsampling_index as usize - 1) * K_NUM_PRED_MODES + mode) * HISTO_SIZE;
                     let d_o = (subsampling_index as usize * K_NUM_PRED_MODES + mode) * HISTO_SIZE;
                     for plane in 0..4 {
                         if (diff_mask >> plane) & 1 != 0 {
@@ -877,8 +884,10 @@ fn get_best_predictors_and_sub_sampling(
                 }
             }
             // Check whether the super-tile is not complete.
-            if !((tile_x == (tiles_per_row - 1) || (local_tile_x + 1) % (1 << subsampling_index) == 0)
-                && (tile_y == (tiles_per_col - 1) || (local_tile_y + 1) % (1 << subsampling_index) == 0))
+            if !((tile_x == (tiles_per_row - 1)
+                || (local_tile_x + 1) % (1 << subsampling_index) == 0)
+                && (tile_y == (tiles_per_col - 1)
+                    || (local_tile_y + 1) % (1 << subsampling_index) == 0))
             {
                 subsampling_index -= 1;
                 // subsampling_index now is the index of the last finished super-tile.
@@ -934,7 +943,9 @@ fn get_best_predictors_and_sub_sampling(
 
         if tile_x == 0
             && !pic.report_progress(
-                percent_start.wrapping_add(((percent_range as u32).wrapping_mul(tile_y) / tiles_per_col) as i32),
+                percent_start.wrapping_add(
+                    ((percent_range as u32).wrapping_mul(tile_y) / tiles_per_col) as i32,
+                ),
             )
         {
             return (0, Vec::new());
@@ -953,7 +964,8 @@ fn get_best_predictors_and_sub_sampling(
         ) as i64;
         for plane in 0..4 {
             if (diff_mask >> plane) & 1 != 0 {
-                cost = cost.wrapping_add(vp8l_shannon_entropy(&accumulated[plane * 256..], 256) as i64);
+                cost = cost
+                    .wrapping_add(vp8l_shannon_entropy(&accumulated[plane * 256..], 256) as i64);
             }
         }
         if cost < best_cost {
@@ -965,7 +977,14 @@ fn get_best_predictors_and_sub_sampling(
 
     let mut best_mode = std::mem::take(&mut all_modes[best_si]);
     let mut out_bits = best_bits;
-    vp8l_optimize_sampling(&mut best_mode, width, height, best_bits, MAX_TRANSFORM_BITS, &mut out_bits);
+    vp8l_optimize_sampling(
+        &mut best_mode,
+        width,
+        height,
+        best_bits,
+        MAX_TRANSFORM_BITS,
+        &mut out_bits,
+    );
     (out_bits, best_mode)
 }
 
@@ -1057,15 +1076,21 @@ fn color_code_to_multipliers(color_code: u32, m: &mut Multipliers) {
 
 #[inline]
 fn multipliers_to_color_code(m: &Multipliers) -> u32 {
-    0xff00_0000 | ((m.red_to_blue as u32) << 16) | ((m.green_to_blue as u32) << 8) | m.green_to_red as u32
+    0xff00_0000
+        | ((m.red_to_blue as u32) << 16)
+        | ((m.green_to_blue as u32) << 8)
+        | m.green_to_red as u32
 }
 
 // C: predictor_enc.c:952 `PredictionCostCrossColor`
 fn prediction_cost_cross_color(accumulated: &[u32; 256], counts: &[u32; 256]) -> i64 {
     // Favor low entropy, locally and globally. Favor small absolute values for PredictionCostSpatial.
     const K_EXP_VALUE: u64 = 240;
-    (vp8l_combined_shannon_entropy(counts, accumulated) as i64)
-        .wrapping_add(prediction_cost_bias(counts, 3, K_EXP_VALUE))
+    (vp8l_combined_shannon_entropy(counts, accumulated) as i64).wrapping_add(prediction_cost_bias(
+        counts,
+        3,
+        K_EXP_VALUE,
+    ))
 }
 
 // C: predictor_enc.c:961 `GetPredictionCostCrossColorRed`
@@ -1212,8 +1237,16 @@ fn get_best_green_red_to_blue(
     accumulated_blue_histo: &[u32; 256],
     best_tx: &mut Multipliers,
 ) {
-    const OFFSET: [[i32; 2]; K_GREEN_RED_TO_BLUE_NUM_AXIS] =
-        [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]];
+    const OFFSET: [[i32; 2]; K_GREEN_RED_TO_BLUE_NUM_AXIS] = [
+        [0, -1],
+        [0, 1],
+        [-1, 0],
+        [1, 0],
+        [-1, -1],
+        [-1, 1],
+        [1, -1],
+        [1, 1],
+    ];
     // Must stay positive and non-increasing: skip_delta below assumes a value never recurs once a smaller
     // one has been tried, and uses -1 as "none".
     const DELTA_LUT: [i32; K_GREEN_RED_TO_BLUE_MAX_ITERS] = [16, 16, 8, 4, 2, 2, 2];
@@ -1425,9 +1458,9 @@ pub fn vp8l_color_space_transform(
                 }
             }
         }
-        if !pic.report_progress(
-            percent_start.wrapping_add(((percent_range as u32).wrapping_mul(tile_y as u32) / tile_ysize as u32) as i32),
-        ) {
+        if !pic.report_progress(percent_start.wrapping_add(
+            ((percent_range as u32).wrapping_mul(tile_y as u32) / tile_ysize as u32) as i32,
+        )) {
             return false;
         }
     }
