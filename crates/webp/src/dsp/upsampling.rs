@@ -154,13 +154,57 @@ macro_rules! upsample_func {
 }
 
 // All variants implemented.
-upsample_func!(upsample_rgba_line_pair, vp8_yuv_to_rgba, 4);
-upsample_func!(upsample_bgra_line_pair, vp8_yuv_to_bgra, 4);
-upsample_func!(upsample_argb_line_pair, vp8_yuv_to_argb, 4);
-upsample_func!(upsample_rgb_line_pair, vp8_yuv_to_rgb, 3);
-upsample_func!(upsample_bgr_line_pair, vp8_yuv_to_bgr, 3);
-upsample_func!(upsample_rgba4444_line_pair, vp8_yuv_to_rgba4444, 2);
-upsample_func!(upsample_rgb565_line_pair, vp8_yuv_to_rgb565, 2);
+upsample_func!(upsample_rgba_line_pair_c, vp8_yuv_to_rgba, 4);
+upsample_func!(upsample_bgra_line_pair_c, vp8_yuv_to_bgra, 4);
+upsample_func!(upsample_argb_line_pair_c, vp8_yuv_to_argb, 4);
+upsample_func!(upsample_rgb_line_pair_c, vp8_yuv_to_rgb, 3);
+upsample_func!(upsample_bgr_line_pair_c, vp8_yuv_to_bgr, 3);
+upsample_func!(upsample_rgba4444_line_pair_c, vp8_yuv_to_rgba4444, 2);
+upsample_func!(upsample_rgb565_line_pair_c, vp8_yuv_to_rgb565, 2);
+
+// Dispatchers mirroring `WebPInitUpsamplers` (C versions, then SSE2, then SSE4.1 overriding, each guarded by its
+// own `VP8GetCPUInfo` check): the `_c` function is installed unless a SIMD module provides the slot.
+macro_rules! upsample_dispatch {
+    ($name:ident, $c:ident, $sse2:ident $(, $sse41:ident)?) => {
+        #[allow(clippy::too_many_arguments)]
+        pub fn $name(
+            top_y: &[u8],
+            bottom_y: Option<&[u8]>,
+            top_u: &[u8],
+            top_v: &[u8],
+            cur_u: &[u8],
+            cur_v: &[u8],
+            top_dst: &mut [u8],
+            bottom_dst: Option<&mut [u8]>,
+            len: usize,
+        ) {
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            {
+                $(
+                    if super::cpu::have_sse4_1() {
+                        return super::upsampling_sse41::$sse41(
+                            top_y, bottom_y, top_u, top_v, cur_u, cur_v, top_dst, bottom_dst, len,
+                        );
+                    }
+                )?
+                if super::cpu::have_sse2() {
+                    return super::upsampling_sse2::$sse2(
+                        top_y, bottom_y, top_u, top_v, cur_u, cur_v, top_dst, bottom_dst, len,
+                    );
+                }
+            }
+            $c(top_y, bottom_y, top_u, top_v, cur_u, cur_v, top_dst, bottom_dst, len)
+        }
+    };
+}
+
+upsample_dispatch!(upsample_rgba_line_pair, upsample_rgba_line_pair_c, upsample_rgba_line_pair);
+upsample_dispatch!(upsample_bgra_line_pair, upsample_bgra_line_pair_c, upsample_bgra_line_pair);
+upsample_dispatch!(upsample_argb_line_pair, upsample_argb_line_pair_c, upsample_argb_line_pair);
+upsample_dispatch!(upsample_rgb_line_pair, upsample_rgb_line_pair_c, upsample_rgb_line_pair, upsample_rgb_line_pair);
+upsample_dispatch!(upsample_bgr_line_pair, upsample_bgr_line_pair_c, upsample_bgr_line_pair, upsample_bgr_line_pair);
+upsample_dispatch!(upsample_rgba4444_line_pair, upsample_rgba4444_line_pair_c, upsample_rgba4444_line_pair);
+upsample_dispatch!(upsample_rgb565_line_pair, upsample_rgb565_line_pair_c, upsample_rgb565_line_pair);
 
 /// C: `WebPUpsamplers[mode]` (filled by `WebPInitUpsamplers`, src/dsp/upsampling.c:289). `None` for the
 /// YUV/YUVA modes, whose table entries are NULL in C.
@@ -203,13 +247,51 @@ macro_rules! yuv444_func {
     };
 }
 
-yuv444_func!(webp_yuv444_to_rgba, vp8_yuv_to_rgba, 4);
-yuv444_func!(webp_yuv444_to_bgra, vp8_yuv_to_bgra, 4);
-yuv444_func!(webp_yuv444_to_rgb, vp8_yuv_to_rgb, 3);
-yuv444_func!(webp_yuv444_to_bgr, vp8_yuv_to_bgr, 3);
-yuv444_func!(webp_yuv444_to_argb, vp8_yuv_to_argb, 4);
-yuv444_func!(webp_yuv444_to_rgba4444, vp8_yuv_to_rgba4444, 2);
-yuv444_func!(webp_yuv444_to_rgb565, vp8_yuv_to_rgb565, 2);
+yuv444_func!(webp_yuv444_to_rgba_c, vp8_yuv_to_rgba, 4);
+yuv444_func!(webp_yuv444_to_bgra_c, vp8_yuv_to_bgra, 4);
+yuv444_func!(webp_yuv444_to_rgb_c, vp8_yuv_to_rgb, 3);
+yuv444_func!(webp_yuv444_to_bgr_c, vp8_yuv_to_bgr, 3);
+yuv444_func!(webp_yuv444_to_argb_c, vp8_yuv_to_argb, 4);
+yuv444_func!(webp_yuv444_to_rgba4444_c, vp8_yuv_to_rgba4444, 2);
+yuv444_func!(webp_yuv444_to_rgb565_c, vp8_yuv_to_rgb565, 2);
+
+// Dispatchers mirroring `WebPInitYUV444Converters` (C, then SSE2, then SSE4.1 overriding).
+macro_rules! yuv444_dispatch {
+    ($name:ident, $c:ident) => {
+        pub fn $name(y: &[u8], u: &[u8], v: &[u8], dst: &mut [u8], len: usize) {
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            {
+                if super::cpu::have_sse2() {
+                    return super::upsampling_sse2::$name(y, u, v, dst, len);
+                }
+            }
+            $c(y, u, v, dst, len)
+        }
+    };
+    // Variant whose slot is also overridden by SSE4.1.
+    ($name:ident, $c:ident, sse41) => {
+        pub fn $name(y: &[u8], u: &[u8], v: &[u8], dst: &mut [u8], len: usize) {
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            {
+                if super::cpu::have_sse4_1() {
+                    return super::upsampling_sse41::$name(y, u, v, dst, len);
+                }
+                if super::cpu::have_sse2() {
+                    return super::upsampling_sse2::$name(y, u, v, dst, len);
+                }
+            }
+            $c(y, u, v, dst, len)
+        }
+    };
+}
+
+yuv444_dispatch!(webp_yuv444_to_rgba, webp_yuv444_to_rgba_c);
+yuv444_dispatch!(webp_yuv444_to_bgra, webp_yuv444_to_bgra_c);
+yuv444_dispatch!(webp_yuv444_to_rgb, webp_yuv444_to_rgb_c, sse41);
+yuv444_dispatch!(webp_yuv444_to_bgr, webp_yuv444_to_bgr_c, sse41);
+yuv444_dispatch!(webp_yuv444_to_argb, webp_yuv444_to_argb_c);
+yuv444_dispatch!(webp_yuv444_to_rgba4444, webp_yuv444_to_rgba4444_c);
+yuv444_dispatch!(webp_yuv444_to_rgb565, webp_yuv444_to_rgb565_c);
 
 /// C: `WebPYUV444Converters[mode]` (filled by `WebPInitYUV444Converters`, src/dsp/upsampling.c:252).
 /// `None` for the YUV/YUVA modes, whose table entries are NULL in C.
