@@ -325,3 +325,70 @@ pub fn webp_encode(config: &WebPConfig, pic: &mut WebPPicture) -> bool {
 
     ok
 }
+
+// ---- Facade-compatible convenience entry point
+
+/// Encodes interleaved pixels like the C test facade `facade_encode` (see crates/webp-oracle/c/facade_enc.c for
+/// the `params` layout; `-1` = keep the libwebp default). `fmt`: 0 RGBA, 1 BGRA, 2 RGB, 3 BGR. Returns the
+/// bitstream or `Err(WebPEncodingError)` (or the facade's negative codes: -2 invalid config, -3 import failure
+/// without an error code).
+pub fn encode(px: &[u8], w: i32, h: i32, stride: i32, fmt: i32, params: &[i32]) -> Result<Vec<u8>, i32> {
+    use super::picture::{webp_picture_free, webp_picture_init};
+    use super::picture_csp::{
+        webp_picture_import_bgr, webp_picture_import_bgra, webp_picture_import_rgb, webp_picture_import_rgba,
+    };
+    let np = params.len();
+    let has = |i: usize| i < np && params[i] != -1;
+    let mut c = WebPConfig::default();
+    if has(0) { c.lossless = params[0]; }
+    if has(1) { c.quality = params[1] as f32 / 100.0; }
+    if has(2) { c.method = params[2]; }
+    if has(3) { c.image_hint = params[3]; }
+    if has(4) { c.target_size = params[4]; }
+    if has(5) { c.target_psnr = params[5] as f32 / 100.0; }
+    if has(6) { c.segments = params[6]; }
+    if has(7) { c.sns_strength = params[7]; }
+    if has(8) { c.filter_strength = params[8]; }
+    if has(9) { c.filter_sharpness = params[9]; }
+    if has(10) { c.filter_type = params[10]; }
+    if has(11) { c.autofilter = params[11]; }
+    if has(12) { c.alpha_compression = params[12]; }
+    if has(13) { c.alpha_filtering = params[13]; }
+    if has(14) { c.alpha_quality = params[14]; }
+    if has(15) { c.pass = params[15]; }
+    if has(16) { c.preprocessing = params[16]; }
+    if has(17) { c.partitions = params[17]; }
+    if has(18) { c.partition_limit = params[18]; }
+    if has(19) { c.emulate_jpeg_size = params[19]; }
+    if has(20) { c.thread_level = params[20]; }
+    if has(21) { c.low_memory = params[21]; }
+    if has(22) { c.near_lossless = params[22]; }
+    if has(23) { c.exact = params[23]; }
+    if has(24) { c.use_delta_palette = params[24]; }
+    if has(25) { c.use_sharp_yuv = params[25]; }
+    if has(26) { c.qmin = params[26]; }
+    if has(27) { c.qmax = params[27]; }
+    if !webp_validate_config(&c) {
+        return Err(-2);
+    }
+    let mut pic = webp_picture_init();
+    pic.width = w;
+    pic.height = h;
+    pic.use_argb = ((np > 28 && params[28] == 1) || c.lossless != 0) as i32;
+    let ok = match fmt {
+        0 => webp_picture_import_rgba(&mut pic, px, stride),
+        1 => webp_picture_import_bgra(&mut pic, px, stride),
+        2 => webp_picture_import_rgb(&mut pic, px, stride),
+        _ => webp_picture_import_bgr(&mut pic, px, stride),
+    };
+    if !ok {
+        let e = if pic.error_code != EncodingError::Ok { pic.error_code as i32 } else { -3 };
+        webp_picture_free(&mut pic);
+        return Err(e);
+    }
+    let wr = pic.set_memory_writer();
+    let ok = webp_encode(&c, &mut pic);
+    let res = if ok { Ok(wr.borrow().bytes().to_vec()) } else { Err(pic.error_code as i32) };
+    webp_picture_free(&mut pic);
+    res
+}
