@@ -915,3 +915,93 @@ impl VP8IoHooks for WebPDecParams<'_> {
         self.rtmp = Default::default();
     }
 }
+
+// ---- Incremental-decoding support (used by dec/idec.rs; no C counterpart) ----
+//
+// DEVIATION: C keeps one `WebPDecParams` alive inside `WebPIDecoder`, pointing at the output buffer. Rust cannot
+// store a struct borrowing its sibling field, so the incremental decoder re-creates the params on every call
+// from the output buffer it owns plus the private state saved here.
+
+/// The private state of a [`WebPDecParams`] (everything except the `output` / `options` borrows).
+pub struct WebPDecParamsState {
+    pub last_y: i32,
+    pub status: VP8StatusCode,
+    tmp_y: Vec<u8>,
+    tmp_u: Vec<u8>,
+    tmp_v: Vec<u8>,
+    scaler_y: Option<Rescaler>,
+    scaler_u: Option<Rescaler>,
+    scaler_v: Option<Rescaler>,
+    scaler_a: Option<Rescaler>,
+    rtmp: [Vec<u8>; 4],
+    emit: Emit,
+    emit_alpha: EmitAlpha,
+    emit_alpha_row: EmitAlphaRow,
+}
+
+impl Default for WebPDecParamsState {
+    /// C: `WebPResetDecParams` (zeroed params).
+    fn default() -> Self {
+        WebPDecParamsState {
+            last_y: 0,
+            status: VP8StatusCode::Ok,
+            tmp_y: Vec::new(),
+            tmp_u: Vec::new(),
+            tmp_v: Vec::new(),
+            scaler_y: None,
+            scaler_u: None,
+            scaler_v: None,
+            scaler_a: None,
+            rtmp: Default::default(),
+            emit: Emit::None,
+            emit_alpha: EmitAlpha::None,
+            emit_alpha_row: EmitAlphaRow::None,
+        }
+    }
+}
+
+impl<'a> WebPDecParams<'a> {
+    /// Rebuild params around `output` / `options` with a previously saved state.
+    pub fn from_state(
+        output: &'a mut WebPDecBuffer,
+        options: Option<&'a WebPDecoderOptions>,
+        st: WebPDecParamsState,
+    ) -> Self {
+        WebPDecParams {
+            output,
+            options,
+            last_y: st.last_y,
+            status: st.status,
+            tmp_y: st.tmp_y,
+            tmp_u: st.tmp_u,
+            tmp_v: st.tmp_v,
+            scaler_y: st.scaler_y,
+            scaler_u: st.scaler_u,
+            scaler_v: st.scaler_v,
+            scaler_a: st.scaler_a,
+            rtmp: st.rtmp,
+            emit: st.emit,
+            emit_alpha: st.emit_alpha,
+            emit_alpha_row: st.emit_alpha_row,
+        }
+    }
+
+    /// Detach the private state (drops the `output` / `options` borrows).
+    pub fn into_state(self) -> WebPDecParamsState {
+        WebPDecParamsState {
+            last_y: self.last_y,
+            status: self.status,
+            tmp_y: self.tmp_y,
+            tmp_u: self.tmp_u,
+            tmp_v: self.tmp_v,
+            scaler_y: self.scaler_y,
+            scaler_u: self.scaler_u,
+            scaler_v: self.scaler_v,
+            scaler_a: self.scaler_a,
+            rtmp: self.rtmp,
+            emit: self.emit,
+            emit_alpha: self.emit_alpha,
+            emit_alpha_row: self.emit_alpha_row,
+        }
+    }
+}
