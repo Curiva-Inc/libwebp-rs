@@ -135,3 +135,10 @@ pub fn have_sse4_1() -> bool {
 pub fn have_avx2() -> bool {
     cfg!(any(target_arch = "x86", target_arch = "x86_64")) && cpu_info(CpuFeature::AVX2)
 }
+
+/// Soundness guard for SIMD entry points: panics unless the hardware really supports `feature`
+/// (ignores the test/env overrides, which only steer dispatch). Cheap: `std` caches detection.
+#[inline]
+pub fn assert_hw(feature: CpuFeature) {
+    assert!(hardware_has(feature), "SIMD entry point called without {feature:?} support");
+}
