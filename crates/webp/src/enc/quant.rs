@@ -505,26 +505,6 @@ fn copy_score(dst: &mut VP8ModeScore, src: &VP8ModeScore) {
     dst.score = src.score;
 }
 
-// C: CopyScore (ModeScore <- Score)
-fn copy_score_from(dst: &mut VP8ModeScore, src: &Score) {
-    dst.d = src.d;
-    dst.sd = src.sd;
-    dst.r = src.r;
-    dst.h = src.h;
-    dst.nz = src.nz;
-    dst.score = src.score;
-}
-
-// C: src/enc/quant_enc.c:538 AddScore (ModeScore += ModeScore)
-fn add_score(dst: &mut VP8ModeScore, src: &VP8ModeScore) {
-    dst.d += src.d;
-    dst.sd += src.sd;
-    dst.r += src.r;
-    dst.h += src.h;
-    dst.nz |= src.nz; // here, new nz bits are accumulated.
-    dst.score += src.score;
-}
-
 // C: AddScore (ModeScore += Score)
 fn add_score_from(dst: &mut VP8ModeScore, src: &Score) {
     dst.d += src.d;
@@ -1499,8 +1479,8 @@ fn refine_using_distortion(
 // Entry point
 
 // C: src/enc/quant_enc.c:1355 VP8Decimate
-/// Pick best modes and fills the levels. Returns true if skipped.
-pub fn vp8_decimate(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &mut VP8ModeScore, rd_opt: VP8RDLevel) -> bool {
+/// Pick best modes and fills the levels. Returns 1 if skipped (C `int`).
+pub fn vp8_decimate(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &mut VP8ModeScore, rd_opt: VP8RDLevel) -> i32 {
     let method = enc.method;
 
     init_score(rd);
@@ -1531,5 +1511,5 @@ pub fn vp8_decimate(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &mut VP8M
     }
     let is_skipped = rd.nz == 0;
     vp8_set_skip(enc, it, is_skipped as i32);
-    is_skipped
+    is_skipped as i32
 }
