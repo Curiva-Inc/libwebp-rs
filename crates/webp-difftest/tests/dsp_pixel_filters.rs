@@ -135,12 +135,14 @@ fn dsp_pixel_filters_unfilter_all_types() {
         WEBP_FILTER_LAST,
         WEBP_FILTER_BEST,
     ] {
+        // `in`/`out` must be writable: the C NEON horizontal unfilter stores out[0] even for width 0.
+        let mut scratch = [0u8; 4];
         let ok = unsafe {
             shim_unfilter(
                 ty,
                 std::ptr::null(),
-                [0u8].as_ptr(),
-                [0u8].as_ptr() as *mut u8,
+                scratch.as_ptr(),
+                scratch.as_mut_ptr(),
                 0,
             )
         };
@@ -159,7 +161,8 @@ fn dsp_pixel_filters_unfilter_all_types() {
     ] {
         let f = webp_unfilter(ty).unwrap();
         let fi = webp_unfilter_in_place(ty).unwrap();
-        for width in 0..=70usize {
+        // width 0 is outside the C contract (the C NEON horizontal unfilter writes out[0] unconditionally).
+        for width in 1..=70usize {
             for rep in 0..30 {
                 let kind = (rep % 4) as u32;
                 let prev = plane(&mut rng, width + 2, kind);
