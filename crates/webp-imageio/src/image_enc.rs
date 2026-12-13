@@ -5,8 +5,13 @@
 //!
 //! PNG is written with the `png` crate (the C uses libpng): the pixels are identical but the compressed
 //! bytes are not libpng's (different deflate implementation); compare PNG output by decoding.
+//!
+//! DEVIATION: the C `WebPDecBuffer` holds `RGBA` and `YUVA` in a union; here they are separate fields, so an
+//! RGBA writer given a YUV buffer (or the reverse) fails cleanly instead of reading aliased memory.
 use std::io::Write;
-use webp::dec::buffer::{plane_row_start, webp_is_alpha_mode, webp_is_premultiplied_mode, WebPDecBuffer};
+use webp::dec::buffer::{
+    plane_row_start, webp_is_alpha_mode, webp_is_premultiplied_mode, WebPDecBuffer,
+};
 
 /// C: `WebPOutputFileFormat`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,11 +69,17 @@ pub fn webp_write_png(out: &mut dyn Write, buffer: &WebPDecBuffer) -> bool {
         }
     }
     let mut enc = png::Encoder::new(out, width, height);
-    enc.set_color(if has_alpha { png::ColorType::Rgba } else { png::ColorType::Rgb });
+    enc.set_color(if has_alpha {
+        png::ColorType::Rgba
+    } else {
+        png::ColorType::Rgb
+    });
     enc.set_depth(png::BitDepth::Eight);
     enc.set_compression(png::Compression::Balanced);
     enc.set_filter(png::Filter::Adaptive);
-    let Ok(mut writer) = enc.write_header() else { return false };
+    let Ok(mut writer) = enc.write_header() else {
+        return false;
+    };
     writer.write_image_data(&data).is_ok() && writer.finish().is_ok()
 }
 
@@ -81,13 +92,17 @@ fn write_ppm_pam(fout: &mut dyn Write, buffer: &WebPDecBuffer, alpha: bool) -> b
         return false;
     }
     let header = if alpha {
-        format!("P7\nWIDTH {width}\nHEIGHT {height}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n")
+        format!(
+            "P7\nWIDTH {width}\nHEIGHT {height}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"
+        )
     } else {
         format!("P6\n{width} {height}\n255\n")
     };
     let _ = fout.write_all(header.as_bytes());
     for y in 0..height as usize {
-        let Some(row) = rgba_row(buffer, y, width as usize * bytes_per_px) else { return false };
+        let Some(row) = rgba_row(buffer, y, width as usize * bytes_per_px) else {
+            return false;
+        };
         if fout.write_all(row).is_err() && width > 0 {
             return false;
         }
@@ -113,9 +128,16 @@ pub fn webp_write_16b_as_pgm(fout: &mut dyn Write, buffer: &WebPDecBuffer) -> bo
     if buffer.rgba.rgba.is_empty() {
         return false;
     }
-    let _ = write!(fout, "P5\n{} {}\n255\n", width.wrapping_mul(bytes_per_px), height);
+    let _ = write!(
+        fout,
+        "P5\n{} {}\n255\n",
+        width.wrapping_mul(bytes_per_px),
+        height
+    );
     for y in 0..height as usize {
-        let Some(row) = rgba_row(buffer, y, (width * bytes_per_px) as usize) else { return false };
+        let Some(row) = rgba_row(buffer, y, (width * bytes_per_px) as usize) else {
+            return false;
+        };
         if fout.write_all(row).is_err() && width > 0 {
             return false;
         }
@@ -139,7 +161,12 @@ const BMP_HEADER_ALPHA_EXTRA_SIZE: usize = 16; // for alpha info
 // C: image_enc.c:WebPWriteBMP
 pub fn webp_write_bmp(fout: &mut dyn Write, buffer: &WebPDecBuffer) -> bool {
     let has_alpha = webp_is_alpha_mode(buffer.colorspace);
-    let header_size = BMP_HEADER_SIZE + if has_alpha { BMP_HEADER_ALPHA_EXTRA_SIZE } else { 0 };
+    let header_size = BMP_HEADER_SIZE
+        + if has_alpha {
+            BMP_HEADER_ALPHA_EXTRA_SIZE
+        } else {
+            0
+        };
     let width = buffer.width as u32;
     let height = buffer.height as u32;
     let bytes_per_px: u32 = if has_alpha { 4 } else { 3 };
@@ -158,7 +185,7 @@ pub fn webp_write_bmp(fout: &mut dyn Write, buffer: &WebPDecBuffer) -> bool {
     put_le32(&mut bmp_header[2..], total_size); // size including header
     put_le32(&mut bmp_header[6..], 0); // reserved
     put_le32(&mut bmp_header[10..], header_size as u32); // offset to pixel array
-    // bitmap info header
+                                                         // bitmap info header
     put_le32(&mut bmp_header[14..], (header_size - 14) as u32); // DIB header size
     put_le32(&mut bmp_header[18..], width); // dimensions
     put_le32(&mut bmp_header[22..], height); // no vertical flip
@@ -194,7 +221,10 @@ pub fn webp_write_bmp(fout: &mut dyn Write, buffer: &WebPDecBuffer) -> bool {
         // write padding zeroes
         if bmp_stride != line_size {
             let zeroes = [0u8; 3];
-            if fout.write_all(&zeroes[..(bmp_stride - line_size) as usize]).is_err() {
+            if fout
+                .write_all(&zeroes[..(bmp_stride - line_size) as usize])
+                .is_err()
+            {
                 return false;
             }
         }
@@ -248,8 +278,16 @@ pub fn webp_write_tiff(fout: &mut dyn Write, buffer: &WebPDecBuffer) -> bool {
     let bytes_per_px: u8 = if has_alpha { 4 } else { 3 };
     tiff_header[38] = bytes_per_px;
     tiff_header[102] = bytes_per_px;
-    tiff_header[8] = if has_alpha { NUM_IFD_ENTRIES } else { NUM_IFD_ENTRIES - 1 };
-    tiff_header[186] = if webp_is_premultiplied_mode(buffer.colorspace) { 1 } else { 2 };
+    tiff_header[8] = if has_alpha {
+        NUM_IFD_ENTRIES
+    } else {
+        NUM_IFD_ENTRIES - 1
+    };
+    tiff_header[186] = if webp_is_premultiplied_mode(buffer.colorspace) {
+        1
+    } else {
+        2
+    };
 
     // Fill placeholders in IFD:
     put_le32(&mut tiff_header[10 + 8..], width);
@@ -314,7 +352,12 @@ pub fn webp_write_pgm(fout: &mut dyn Write, buffer: &WebPDecBuffer) -> bool {
         return false;
     }
 
-    let _ = write!(fout, "P5\n{} {}\n255\n", (width + 1) & !1, height as usize + uv_height + a_height);
+    let _ = write!(
+        fout,
+        "P5\n{} {}\n255\n",
+        (width + 1) & !1,
+        height as usize + uv_height + a_height
+    );
     for y in 0..height as usize {
         if !ok {
             break;
@@ -373,7 +416,13 @@ pub fn webp_write_yuv(fout: &mut dyn Write, buffer: &WebPDecBuffer) -> bool {
     }
 
     let planes: [(&[u8], usize, i32, usize, usize); 4] = [
-        (&yuv.y, yuv.y_off, yuv.y_stride, width as usize, height as usize),
+        (
+            &yuv.y,
+            yuv.y_off,
+            yuv.y_stride,
+            width as usize,
+            height as usize,
+        ),
         (&yuv.u, yuv.u_off, yuv.u_stride, uv_width, uv_height),
         (&yuv.v, yuv.v_off, yuv.v_stride, uv_width, uv_height),
         (&yuv.a, yuv.a_off, yuv.a_stride, width as usize, a_height),

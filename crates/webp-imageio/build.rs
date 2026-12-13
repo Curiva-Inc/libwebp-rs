@@ -22,7 +22,14 @@ fn main() {
         .define("HAVE_CONFIG_H", None)
         .warnings(false)
         .opt_level(2);
-    for f in ["imageio_util.c", "metadata.c", "pnmdec.c", "webpdec.c", "image_enc.c", "image_dec.c"] {
+    for f in [
+        "imageio_util.c",
+        "metadata.c",
+        "pnmdec.c",
+        "webpdec.c",
+        "image_enc.c",
+        "image_dec.c",
+    ] {
         b.file(root.join("imageio").join(f));
     }
     b.file(root.join("examples/example_util.c"));

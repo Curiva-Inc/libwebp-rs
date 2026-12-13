@@ -4,7 +4,12 @@ use crate::metadata::Metadata;
 use webp::enc::picture::WebPPicture;
 
 // C: pngdec.c:ReadPNG
-pub fn read_png(_data: &[u8], _pic: &mut WebPPicture, _keep_alpha: bool, _metadata: Option<&mut Metadata>) -> bool {
+pub fn read_png(
+    _data: &[u8],
+    _pic: &mut WebPPicture,
+    _keep_alpha: bool,
+    _metadata: Option<&mut Metadata>,
+) -> bool {
     false
 }
 
