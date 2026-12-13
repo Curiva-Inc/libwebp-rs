@@ -1,6 +1,7 @@
 //! Port of the C `dsp` module tree (see PORTING.md).
 pub mod alpha_processing;
 pub mod cost;
+pub mod cpu;
 pub mod dec;
 pub mod dec_clip_tables;
 pub mod enc;
