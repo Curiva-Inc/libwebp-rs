@@ -10,6 +10,7 @@ use crate::dec::frame::{vp8_init_dithering, VP8DitheringOptions};
 use crate::dec::io::{VP8InitIo, VP8Io, VP8IoHooks, WebPDecParams};
 use crate::dec::vp8::{vp8_decode, vp8_get_headers};
 use crate::dec::vp8i::VP8Decoder;
+use crate::dec::vp8l::{vp8l_decode_header, vp8l_decode_image, vp8l_new};
 use crate::types::*;
 use crate::utils::misc::{get_le24, get_le32};
 use crate::utils::rescaler::webp_rescaler_get_scaled_dimensions;
@@ -556,8 +557,17 @@ fn decode_lossy<'a>(
     status
 }
 
-fn decode_lossless(_io: &mut VP8Io, _params: &mut WebPDecParams) -> VP8StatusCode {
-    VP8StatusCode::UnsupportedFeature // TODO: wired once port/dec-vp8l lands (vp8l_decode_header / vp8l_decode_image)
+fn decode_lossless<'a>(io: &mut VP8Io<'a>, params: &mut WebPDecParams) -> VP8StatusCode {
+    let mut dec = vp8l_new();
+    if !vp8l_decode_header(&mut dec, io) {
+        return dec.status; // An error occurred. Grab error status.
+    }
+    // Allocate/check output buffers.
+    let status = webp_allocate_dec_buffer(io.width, io.height, params.options, params.output);
+    if status == VP8StatusCode::Ok && !vp8l_decode_image(&mut dec, io, params) {
+        return dec.status;
+    }
+    status
 }
 
 // C: src/dec/webp_dec.c:WebPInitDecoderConfigInternal
