@@ -27,6 +27,9 @@ fn frames_are_equal(rgba1: &[u8], rgba2: &[u8], width: u32, height: u32) -> bool
 }
 
 // C: anim_diff.c:PixelsAreSimilar
+// DEVIATION: `max_allowed_diff * 255` overflows `int` for `-max_diff` above 8421504 (undefined behaviour in C);
+// the original as built with gcc -O2 on aarch64 behaves as if it were evaluated without wrapping, so it is
+// computed in 64 bits here.
 fn pixels_are_similar(src: u32, dst: u32, max_allowed_diff: i32) -> bool {
     let src_a = ((src >> 24) & 0xff) as i32;
     let src_r = ((src >> 16) & 0xff) as i32;
@@ -36,10 +39,10 @@ fn pixels_are_similar(src: u32, dst: u32, max_allowed_diff: i32) -> bool {
     let dst_r = ((dst >> 16) & 0xff) as i32;
     let dst_g = ((dst >> 8) & 0xff) as i32;
     let dst_b = (dst & 0xff) as i32;
-    let lim = max_allowed_diff.wrapping_mul(255);
-    (src_r * src_a - dst_r * dst_a).abs() <= lim
-        && (src_g * src_a - dst_g * dst_a).abs() <= lim
-        && (src_b * src_a - dst_b * dst_a).abs() <= lim
+    let lim = max_allowed_diff as i64 * 255;
+    ((src_r * src_a - dst_r * dst_a).abs() as i64) <= lim
+        && ((src_g * src_a - dst_g * dst_a).abs() as i64) <= lim
+        && ((src_b * src_a - dst_b * dst_a).abs() as i64) <= lim
         && (src_a - dst_a).abs() <= max_allowed_diff
 }
 

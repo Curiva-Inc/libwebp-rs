@@ -36,7 +36,17 @@ pub fn img_io_util_read_file(file_name: Option<&str>) -> Option<Vec<u8>> {
             return None;
         }
     };
+    // C: for a directory ftell() after fseek(SEEK_END) is huge, so the buffer allocation fails.
+    if file.metadata().is_ok_and(|m| m.is_dir()) {
+        eprintln!("memory allocation failure when reading file {name}");
+        return None;
+    }
+    // C: `fread(data, size, 1, in) == 1` fails for an empty file.
     let mut data = Vec::new();
+    if size == 0 {
+        eprintln!("Could not read 0 bytes of data from file {name}");
+        return None;
+    }
     if data.try_reserve_exact(size + 1).is_err() {
         eprintln!("memory allocation failure when reading file {name}");
         return None;

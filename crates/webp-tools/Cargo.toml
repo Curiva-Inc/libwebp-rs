@@ -57,3 +57,4 @@ webp-imageio = { path = "../webp-imageio" }
 [dev-dependencies]
 webp-difftest = { path = "../webp-difftest" }
 webp-oracle = { path = "../webp-oracle" }
+png = "0.18"

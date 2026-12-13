@@ -112,7 +112,8 @@ pub fn bin_main(name: &str) -> ! {
         ..Default::default()
     };
     // stdin is only consumed when the command line names "-" (or a tool is argument-less and reads a file list).
-    if args.iter().any(|a| a == "-") {
+    // anim_dump/anim_diff read "-" through `webp_imageio` (which reads the process stdin itself).
+    if args.iter().any(|a| a == "-") && !matches!(name, "anim_dump" | "anim_diff") {
         let _ = std::io::stdin().read_to_end(&mut ctx.stdin);
     }
     let code = match name {

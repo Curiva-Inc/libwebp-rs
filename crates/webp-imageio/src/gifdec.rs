@@ -43,7 +43,7 @@ pub fn gif_get_background_color(
     if transparent_index != GIF_INDEX_INVALID && bgcolor_index == transparent_index {
         GIF_TRANSPARENT_COLOR
     } else if color_map.is_none_or(|m| m.colors.is_empty() || bgcolor_index >= m.color_count) {
-        eprint!("GIF decode warning: invalid background color index. Assuming white background.\n");
+        eprintln!("GIF decode warning: invalid background color index. Assuming white background.");
         GIF_WHITE_COLOR
     } else {
         let m = color_map.unwrap();
@@ -147,8 +147,8 @@ pub fn gif_read_frame(
         rect.width,
         rect.height,
     ) else {
-        eprint!(
-            "Sub-image {}x{} at position {},{} is invalid!\n",
+        eprintln!(
+            "Sub-image {}x{} at position {},{} is invalid!",
             rect.width, rect.height, rect.x_offset, rect.y_offset
         );
         return false;
@@ -335,5 +335,5 @@ pub fn gif_blend_frames(src: &WebPPicture, rect: &GifFrameRect, dst: &mut WebPPi
 pub fn gif_display_error(gif: Option<&GifFileType>, gif_error: i32) {
     let code = gif.map_or(gif_error, |g| g.error);
     let error_str = gif_error_string(code).unwrap_or("Unknown error");
-    eprint!("GIFLib Error {gif_error}: {error_str}\n");
+    eprintln!("GIFLib Error {gif_error}: {error_str}");
 }

@@ -188,10 +188,10 @@ fn copy_frame_rectangle(
 // Canonicalize all transparent pixels to transparent black to aid comparison.
 fn cleanup_transparent_pixels(rgba: &mut [u8], width: u32, height: u32) {
     let n = (width.wrapping_mul(height)) as usize;
-    for px in rgba.chunks_exact_mut(4).take(n) {
-        let v = u32::from_ne_bytes([px[0], px[1], px[2], px[3]]);
+    for px in rgba.as_chunks_mut::<4>().0.iter_mut().take(n) {
+        let v = u32::from_ne_bytes(*px);
         if (v >> 24) & 0xff == 0 {
-            px.copy_from_slice(&0u32.to_ne_bytes());
+            *px = 0u32.to_ne_bytes();
         }
     }
 }
@@ -213,7 +213,7 @@ fn dump_frame(
     };
     let file_name = format!("{dump_folder}/{base_name}_frame_{}.pam", frame_num as i32);
     let Ok(f) = std::fs::File::create(&file_name) else {
-        eprint!("Error opening file for writing: {file_name}\n");
+        eprintln!("Error opening file for writing: {file_name}");
         return false;
     };
     let mut f = std::io::BufWriter::new(f);
@@ -221,7 +221,7 @@ fn dump_frame(
         "P7\nWIDTH {canvas_width}\nHEIGHT {canvas_height}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"
     );
     if f.write_all(header.as_bytes()).is_err() {
-        eprint!("Write error for file {file_name}\n");
+        eprintln!("Write error for file {file_name}");
         return false;
     }
     let row_bytes = (canvas_width as u32 * NUM_CHANNELS) as usize;
@@ -229,7 +229,7 @@ fn dump_frame(
         if f.write_all(&rgba[y * row_bytes..(y + 1) * row_bytes])
             .is_err()
         {
-            eprint!("Error writing to file: {file_name}\n");
+            eprintln!("Error writing to file: {file_name}");
             return false;
         }
     }
@@ -258,7 +258,7 @@ fn read_animated_webp(
     *image = AnimatedImage::default();
 
     let Some(mut dec) = webp_anim_decoder_new(webp_data, None) else {
-        eprint!("Error parsing image: {filename}\n");
+        eprintln!("Error parsing image: {filename}");
         return false;
     };
     let anim_info: WebPAnimInfo = webp_anim_decoder_get_info(&dec);
@@ -273,7 +273,7 @@ fn read_animated_webp(
 
     while webp_anim_decoder_has_more_frames(&dec) {
         let Some((frame_rgba, timestamp)) = webp_anim_decoder_get_next(&mut dec) else {
-            eprint!("Error decoding frame #{frame_index}\n");
+            eprintln!("Error decoding frame #{frame_index}");
             return false;
         };
         let (cw, ch) = (image.canvas_width, image.canvas_height);
@@ -304,8 +304,8 @@ fn read_animated_webp(
             );
             if !dump_ok {
                 // Print error once, but continue decode loop.
-                eprint!(
-                    "Error dumping frames to {}\n",
+                eprintln!(
+                    "Error dumping frames to {}",
                     dump_folder.unwrap_or("(null)")
                 );
             }
@@ -438,7 +438,7 @@ fn remap_pixels_gif(
             // If a pixel in the current frame is transparent, we don't modify it, so that we can see-through
             // the corresponding pixel from an earlier frame.
             if src[i] as i32 >= cmap.color_count {
-                eprint!("Invalid color index: {}\n", src[i]);
+                eprintln!("Invalid color index: {}", src[i]);
                 return false;
             }
             let c = cmap.colors[src[i] as usize];
@@ -462,17 +462,17 @@ fn read_frame_gif(
     let image_desc = &gif_image.image_desc;
     let cmap = image_desc.color_map.as_ref().or(cmap);
     let Some(cmap) = cmap.filter(|c| c.color_count == (1 << c.bits_per_pixel)) else {
-        eprint!("Potentially corrupt color map.\n");
+        eprintln!("Potentially corrupt color map.");
         return false;
     };
     let Some(size) = check_multiplication_overflow(image_desc.top as u32, out_stride) else {
-        eprint!("Invalid image description.\n");
+        eprintln!("Invalid image description.");
         return false;
     };
     let Some(offset) =
         check_addition_overflow(size, (image_desc.left as u32).wrapping_mul(NUM_CHANNELS))
     else {
-        eprint!("Invalid image description.\n");
+        eprintln!("Invalid image description.");
         return false;
     };
     let width = image_desc.width as usize;
@@ -504,13 +504,13 @@ fn read_animated_gif(
 ) -> bool {
     let mut gif_error = 0;
     let Some(mut gif) = dgif_open(gif_data.to_vec(), &mut gif_error) else {
-        eprint!("Could not read GIF from memory: {filename}.\n");
+        eprintln!("Could not read GIF from memory: {filename}.");
         return false;
     };
 
     gif_error = gif.dgif_slurp();
     if gif_error != GIF_OK {
-        eprint!("Could not parse image: {filename}.\n");
+        eprintln!("Could not parse image: {filename}.");
         gif_display_error(Some(&gif), gif_error);
         return false;
     }
@@ -519,8 +519,8 @@ fn read_animated_gif(
     image.canvas_width = gif.swidth as u32;
     image.canvas_height = gif.sheight as u32;
     if image.canvas_width > MAX_CANVAS_SIZE || image.canvas_height > MAX_CANVAS_SIZE {
-        eprint!(
-            "Invalid canvas dimension: {} x {}\n",
+        eprintln!(
+            "Invalid canvas dimension: {} x {}",
             image.canvas_width as i32, image.canvas_height as i32
         );
         return false;
@@ -539,7 +539,7 @@ fn read_animated_gif(
         gif.saved_images[0].image_desc.left = 0;
         gif.saved_images[0].image_desc.top = 0;
         if image.canvas_width == 0 || image.canvas_height == 0 {
-            eprint!("Invalid canvas size in GIF.\n");
+            eprintln!("Invalid canvas size in GIF.");
             return false;
         }
     }
@@ -720,12 +720,12 @@ pub fn read_animated_image(
     dump_folder: Option<&str>,
 ) -> bool {
     let Some(data) = img_io_util_read_file(Some(filename)) else {
-        eprint!("Error reading file: {filename}\n");
+        eprintln!("Error reading file: {filename}");
         return false;
     };
     let ok = read_animated_image_from_memory(filename, &data, image, dump_frames, dump_folder);
     if !ok {
-        eprint!("Error parsing image: {filename}\n");
+        eprintln!("Error parsing image: {filename}");
     }
     ok
 }
@@ -744,7 +744,7 @@ pub fn read_animated_image_from_memory(
     } else if is_gif(data) {
         read_animated_gif(filename, data, image, dump_frames, dump_folder)
     } else {
-        eprint!("Unknown file type: {filename}. Supported file types are WebP and GIF\n");
+        eprintln!("Unknown file type: {filename}. Supported file types are WebP and GIF");
         false
     };
     if !ok {

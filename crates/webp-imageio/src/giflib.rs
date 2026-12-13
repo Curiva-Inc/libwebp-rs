@@ -956,3 +956,100 @@ fn dgif_get_prefix_char(prefix: &[i32], code: i32, clear_code: i32) -> i32 {
     }
     code
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The 10x10 example GIF from the GIF89a specification walk-through: global colour table of 4 entries
+    // (white, red, blue, black), one graphics control block and a 2-bit LZW stream.
+    const SPEC_GIF: &[u8] = &[
+        0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x0a, 0x00, 0x0a, 0x00, 0x91, 0x00, 0x00, 0xff, 0xff,
+        0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00, 0x21, 0xf9, 0x04, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x0a, 0x00, 0x00, 0x02, 0x16,
+        0x8c, 0x2d, 0x99, 0x87, 0x2a, 0x1c, 0xdc, 0x33, 0xa0, 0x02, 0x75, 0xec, 0x95, 0xfa, 0xa8,
+        0xde, 0x60, 0x8c, 0x04, 0x91, 0x4c, 0x01, 0x00, 0x3b,
+    ];
+
+    const SPEC_PIXELS: [&str; 10] = [
+        "1111122222",
+        "1111122222",
+        "1111122222",
+        "1110000222",
+        "1110000222",
+        "2220000111",
+        "2220000111",
+        "2222211111",
+        "2222211111",
+        "2222211111",
+    ];
+
+    #[test]
+    fn decodes_the_spec_example() {
+        let mut err = 0;
+        let mut gif = dgif_open(SPEC_GIF.to_vec(), &mut err).expect("open");
+        assert_eq!((gif.swidth, gif.sheight), (10, 10));
+        assert_eq!(gif.scolor_resolution, 2);
+        assert_eq!(gif.dgif_get_gif_version(), "GIF89a");
+        let cm = gif.scolor_map.clone().unwrap();
+        assert_eq!(cm.color_count, 4);
+        assert_eq!(
+            cm.colors[1],
+            GifColorType {
+                red: 255,
+                green: 0,
+                blue: 0
+            }
+        );
+        assert_eq!(gif.dgif_slurp(), GIF_OK);
+        assert_eq!(gif.image_count, 1);
+        let img = &gif.saved_images[0];
+        let got: Vec<String> = img
+            .raster_bits
+            .chunks(10)
+            .map(|r| r.iter().map(|&p| (b'0' + p) as char).collect())
+            .collect();
+        assert_eq!(got, SPEC_PIXELS);
+        let mut gcb = GraphicsControlBlock::default();
+        assert_eq!(gif.dgif_saved_extension_to_gcb(0, &mut gcb), GIF_OK);
+        assert_eq!(gcb.transparent_color, NO_TRANSPARENT_COLOR);
+        assert_eq!(gcb.delay_time, 0);
+    }
+
+    #[test]
+    fn rejects_like_giflib() {
+        let mut err = 0;
+        assert!(dgif_open(Vec::new(), &mut err).is_none());
+        assert_eq!(err, D_GIF_ERR_READ_FAILED);
+        assert!(dgif_open(b"PNG89a\0\0\0\0\0\0\0".to_vec(), &mut err).is_none());
+        assert_eq!(err, D_GIF_ERR_NOT_GIF_FILE);
+        // Only the "GIF" prefix is checked, whatever the version bytes are.
+        assert!(dgif_open(b"GIFxyz\x01\0\x01\0\0\0\0".to_vec(), &mut err).is_some());
+        // Truncated screen descriptor: DGifOpen reports NO_SCRN_DSCR, DGifOpenFileHandle leaves *Error alone.
+        err = 0;
+        assert!(dgif_open(b"GIF89a\x01\0".to_vec(), &mut err).is_none());
+        assert_eq!(err, D_GIF_ERR_NO_SCRN_DSCR);
+        err = 0;
+        assert!(dgif_open_file_handle(b"GIF89a\x01\0".to_vec(), &mut err).is_none());
+        assert_eq!(err, 0);
+        // Truncated pixel data.
+        let mut gif = dgif_open(SPEC_GIF[..60].to_vec(), &mut err).unwrap();
+        assert_eq!(gif.dgif_slurp(), GIF_ERROR);
+        assert_eq!(gif.error, D_GIF_ERR_READ_FAILED);
+        // A code size above 8 is "defective" (reported as a read failure).
+        let mut bad = SPEC_GIF.to_vec();
+        bad[43] = 9;
+        let mut gif = dgif_open(bad, &mut err).unwrap();
+        assert_eq!(gif.dgif_slurp(), GIF_ERROR);
+        assert_eq!(gif.error, D_GIF_ERR_READ_FAILED);
+        // No image at all.
+        let mut gif = dgif_open(b"GIF89a\x01\0\x01\0\0\0\0;".to_vec(), &mut err).unwrap();
+        assert_eq!(gif.dgif_slurp(), GIF_ERROR);
+        assert_eq!(gif.error, D_GIF_ERR_NO_IMAG_DSCR);
+        assert_eq!(
+            gif_error_string(D_GIF_ERR_NO_IMAG_DSCR),
+            Some("No Image Descriptor detected")
+        );
+        assert_eq!(gif_error_string(0), None);
+    }
+}
