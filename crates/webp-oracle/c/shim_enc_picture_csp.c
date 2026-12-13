@@ -115,3 +115,18 @@ int shim_plane_distortion(const uint8_t* src, size_t src_stride, const uint8_t* 
                           int w, int h, size_t x_step, int type, float* distortion, float* result) {
   return WebPPlaneDistortion(src, src_stride, ref, ref_stride, w, h, x_step, type, distortion, result);
 }
+
+// Distortion between two pictures given as flat buffers (same use_argb / w / h / has_alpha for both).
+int shim_pic_distortion(int use_argb, int w, int h, int has_alpha, const uint32_t* a_argb, const uint8_t* a_y,
+                        const uint8_t* a_u, const uint8_t* a_v, const uint8_t* a_a, const uint32_t* b_argb,
+                        const uint8_t* b_y, const uint8_t* b_u, const uint8_t* b_v, const uint8_t* b_a,
+                        int type, float* res) {
+  WebPPicture p, q;
+  int ok = 0;
+  if (!load(&p, use_argb, w, h, has_alpha, a_argb, a_y, a_u, a_v, a_a)) return 0;
+  if (!load(&q, use_argb, w, h, has_alpha, b_argb, b_y, b_u, b_v, b_a)) { WebPPictureFree(&p); return 0; }
+  ok = WebPPictureDistortion(&p, &q, type, res);
+  WebPPictureFree(&p);
+  WebPPictureFree(&q);
+  return ok;
+}
