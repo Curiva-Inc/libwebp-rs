@@ -189,9 +189,11 @@ impl Default for WebPPicture {
 }
 
 impl WebPPicture {
-    /// C: `WebPEncodingSetError`: records the error and returns 0 (false).
+    /// C: `WebPEncodingSetError`: the oldest error reported takes precedence; always returns false (0).
     pub fn set_error(&mut self, error: EncodingError) -> bool {
-        self.error_code = error;
+        if self.error_code == EncodingError::Ok {
+            self.error_code = error;
+        }
         false
     }
 
