@@ -68,8 +68,8 @@ pub struct PassStats {
     pub do_size_search: i32,
 }
 
-// C: frame_enc.c InitPassStats
-fn init_pass_stats(enc: &VP8Encoder, s: &mut PassStats) -> i32 {
+// C: frame_enc.c InitPassStats (`pub` for the differential tests)
+pub fn init_pass_stats(enc: &VP8Encoder, s: &mut PassStats) -> i32 {
     let target_size = enc.config.target_size as i64 as u64; // (uint64_t)int: sign-extends
     let do_size_search = (target_size != 0) as i32;
     let target_psnr = enc.config.target_psnr;
@@ -94,7 +94,7 @@ fn init_pass_stats(enc: &VP8Encoder, s: &mut PassStats) -> i32 {
 }
 
 // C: frame_enc.c ComputeNextQ
-fn compute_next_q(s: &mut PassStats) -> f32 {
+pub fn compute_next_q(s: &mut PassStats) -> f32 {
     let dq: f32;
     if s.is_first != 0 {
         dq = if s.value > s.target { -s.dq } else { s.dq };
@@ -150,7 +150,7 @@ fn calc_skip_proba(nb: u64, total: u64) -> i32 {
 }
 
 // C: frame_enc.c FinalizeSkipProba - returns the bit-cost for coding the skip probability.
-fn finalize_skip_proba(enc: &mut VP8Encoder) -> i32 {
+pub fn finalize_skip_proba(enc: &mut VP8Encoder) -> i32 {
     let nb_mbs = enc.mb_w * enc.mb_h;
     let nb_events = enc.proba.nb_skip;
     let proba = &mut enc.proba;
@@ -186,7 +186,7 @@ fn reset_token_stats(enc: &mut VP8Encoder) {
 }
 
 // C: frame_enc.c FinalizeTokenProbas - returns the total bit-cost for coding the probability updates.
-fn finalize_token_probas(proba: &mut VP8EncProba) -> i32 {
+pub fn finalize_token_probas(proba: &mut VP8EncProba) -> i32 {
     let mut has_changed = 0;
     let mut size = 0;
     for t in 0..NUM_TYPES {
@@ -243,7 +243,7 @@ fn reset_segments(enc: &mut VP8Encoder) {
 }
 
 // C: frame_enc.c SetSegmentProbas
-fn set_segment_probas(enc: &mut VP8Encoder) {
+pub fn set_segment_probas(enc: &mut VP8Encoder) {
     let mut p = [0i32; NUM_MB_SEGMENTS];
 
     for n in 0..(enc.mb_w * enc.mb_h) as usize {
@@ -362,7 +362,7 @@ fn put_coeffs(bw: &mut VP8BitWriter, ctx: usize, res: &VP8Residual, proba: &VP8E
 }
 
 // C: frame_enc.c CodeResiduals
-fn code_residuals(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeScore) {
+pub fn code_residuals(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeScore) {
     let mb = enc.mb_info[it.mb];
     let i16_ = mb.type_ == 1;
     let segment = mb.segment as usize;
@@ -421,7 +421,7 @@ fn code_residuals(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeSco
 
 // C: frame_enc.c RecordResiduals - same as CodeResiduals, but doesn't actually write anything. Instead, it
 // just records the event distribution.
-fn record_residuals(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeScore) {
+pub fn record_residuals(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeScore) {
     vp8_iterator_nz_to_bytes(enc, it);
 
     let mut res;
@@ -473,7 +473,7 @@ fn record_residuals(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeS
 // Token buffer
 
 // C: frame_enc.c RecordTokens
-fn record_tokens(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeScore) -> bool {
+pub fn record_tokens(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeScore) -> bool {
     vp8_iterator_nz_to_bytes(enc, it);
     let stats = &mut enc.proba.stats;
     let tokens = &mut enc.tokens;
@@ -594,7 +594,7 @@ fn reset_side_info(enc: &mut VP8Encoder) {
 }
 
 // C: frame_enc.c GetPSNR
-fn get_psnr(mse: u64, size: u64) -> f64 {
+pub fn get_psnr(mse: u64, size: u64) -> f64 {
     if mse > 0 && size > 0 {
         10.0 * (255.0 * 255.0 * size as f64 / mse as f64).log10()
     } else {
