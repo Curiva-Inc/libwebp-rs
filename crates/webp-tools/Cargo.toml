@@ -28,6 +28,7 @@ path = "src/bin/dwebp.rs"
 
 [dependencies]
 webp = { path = "../webp" }
+webp-imageio = { path = "../webp-imageio" }
 
 [dev-dependencies]
 webp-difftest = { path = "../webp-difftest" }

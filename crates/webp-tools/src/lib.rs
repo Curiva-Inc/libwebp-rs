@@ -19,11 +19,33 @@ pub struct Ctx {
     pub stdin_used: bool,
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
+    /// When set, [`Ctx::sync`] forwards the buffers to the real stdout/stderr as soon as they are written (the
+    /// binaries run live, so output interleaves with what `webp-imageio` prints directly).
+    pub live: bool,
 }
 
 impl Ctx {
     pub fn new(stdin: &[u8]) -> Self {
         Ctx { stdin: stdin.to_vec(), ..Default::default() }
+    }
+
+    /// Flushes the captured buffers to the process streams when running live.
+    pub fn sync(&mut self) {
+        if self.live {
+            use std::io::Write;
+            if !self.stdout.is_empty() {
+                let mut o = std::io::stdout().lock();
+                let _ = o.write_all(&self.stdout);
+                let _ = o.flush();
+                self.stdout.clear();
+            }
+            if !self.stderr.is_empty() {
+                let mut e = std::io::stderr().lock();
+                let _ = e.write_all(&self.stderr);
+                let _ = e.flush();
+                self.stderr.clear();
+            }
+        }
     }
 }
 
@@ -38,12 +60,12 @@ pub struct Output {
 /// `printf` into the captured stdout.
 #[macro_export]
 macro_rules! out {
-    ($c:expr, $($a:tt)*) => {{ use std::io::Write as _; let _ = write!($c.stdout, $($a)*); }};
+    ($c:expr, $($a:tt)*) => {{ use std::io::Write as _; let _ = write!($c.stdout, $($a)*); $c.sync(); }};
 }
 /// `fprintf(stderr, ...)` into the captured stderr.
 #[macro_export]
 macro_rules! err {
-    ($c:expr, $($a:tt)*) => {{ use std::io::Write as _; let _ = write!($c.stderr, $($a)*); }};
+    ($c:expr, $($a:tt)*) => {{ use std::io::Write as _; let _ = write!($c.stderr, $($a)*); $c.sync(); }};
 }
 
 /// Runs the tool `name` (e.g. "cwebp") with `args` (without argv[0]) and the given stdin.
@@ -64,12 +86,10 @@ pub fn run(name: &str, args: &[String], stdin: &[u8]) -> Output {
 
 /// Entry point shared by the binaries.
 pub fn bin_main(name: &str) -> ! {
-    use std::io::{Read, Write};
+    use std::io::Read;
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut ctx = Ctx::default();
-    // stdin is only read when a tool asks for it; read lazily by pre-reading only if not a terminal is not
-    // possible portably, so the tools call `util::read_stdin` which consults `ctx.stdin`; here we pre-load it
-    // when the command line names "-" or is argument-less.
+    let mut ctx = Ctx { live: true, ..Default::default() };
+    // stdin is only consumed when the command line names "-" (or a tool is argument-less and reads a file list).
     if args.iter().any(|a| a == "-") {
         let _ = std::io::stdin().read_to_end(&mut ctx.stdin);
     }
@@ -80,7 +100,6 @@ pub fn bin_main(name: &str) -> ! {
         "webpmux" => webpmux::main(&mut ctx, &args),
         _ => 1,
     };
-    let _ = std::io::stdout().write_all(&ctx.stdout);
-    let _ = std::io::stderr().write_all(&ctx.stderr);
+    ctx.sync();
     std::process::exit(code);
 }
