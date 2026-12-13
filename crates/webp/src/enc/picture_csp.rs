@@ -311,10 +311,8 @@ fn picture_argb_to_yuva(
     picture.use_argb = 1;
     let err = validate_allocated_picture_error(picture);
     picture.use_argb = orig_use_argb;
-    if err.is_some() {
-        // C records the error through WebPValidateAllocatedPicture.
-        picture.error_code = err.unwrap();
-        return false;
+    if let Some(e) = err {
+        return picture.set_error(e);
     }
     if (colorspace & WEBP_CSP_UV_MASK) != WEBP_YUV420 {
         return picture.set_error(EncodingError::InvalidConfiguration);
