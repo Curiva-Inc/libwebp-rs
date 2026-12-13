@@ -1,19 +1,21 @@
 // Port of libwebp src/enc/quant_enc.c
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 //! Quantization, trellis, and the rate-distortion mode decision (`VP8Decimate`).
+// Index loops mirror the C loops over fixed-size tables; keep them one-to-one with the C source.
+#![allow(clippy::needless_range_loop)]
 
+use crate::dsp::cost::{vp8_bit_cost, vp8_level_cost, VP8_ENC_BANDS};
+use crate::dsp::dec::vp8_transform_wht;
 use crate::dsp::enc::{
     is_flat, is_flat_source16, vp8_enc_pred_chroma8, vp8_enc_pred_luma16, vp8_enc_pred_luma4,
     vp8_enc_quantize2_blocks, vp8_enc_quantize_block, vp8_enc_quantize_block_wht, vp8_ftransform,
     vp8_ftransform2, vp8_ftransform_wht, vp8_itransform, vp8_sse16x16, vp8_sse16x8, vp8_sse4x4,
     vp8_tdisto16x16, vp8_tdisto4x4,
 };
-use crate::dsp::dec::vp8_transform_wht;
-use crate::dsp::cost::{vp8_bit_cost, vp8_level_cost, VP8_ENC_BANDS};
 
 use super::cost::{
-    vp8_get_cost_luma16, vp8_get_cost_luma4, vp8_get_cost_uv, VP8_FIXED_COSTS_I16, VP8_FIXED_COSTS_I4,
-    VP8_FIXED_COSTS_UV,
+    vp8_get_cost_luma16, vp8_get_cost_luma4, vp8_get_cost_uv, VP8_FIXED_COSTS_I16,
+    VP8_FIXED_COSTS_I4, VP8_FIXED_COSTS_UV,
 };
 use super::filter::vp8_filter_strength_from_delta;
 use super::iterator::{
@@ -64,12 +66,33 @@ fn clip(v: i32, m: i32, mx: i32) -> i32 {
 const K_ZIGZAG: [u8; 16] = [0, 1, 4, 8, 5, 2, 3, 6, 9, 12, 13, 10, 7, 11, 14, 15];
 
 /// C: `kDcTable`.
-pub static K_DC_TABLE: [u8; 128] = [4, 5, 6, 7, 8, 9, 10, 10, 11, 12, 13, 14, 15, 16, 17, 17, 18, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 25, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 93, 95, 96, 98, 100, 101, 102, 104, 106, 108, 110, 112, 114, 116, 118, 122, 124, 126, 128, 130, 132, 134, 136, 138, 140, 143, 145, 148, 151, 154, 157];
+pub static K_DC_TABLE: [u8; 128] = [
+    4, 5, 6, 7, 8, 9, 10, 10, 11, 12, 13, 14, 15, 16, 17, 17, 18, 19, 20, 20, 21, 21, 22, 22, 23,
+    23, 24, 25, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 37, 38, 39, 40, 41, 42, 43, 44,
+    45, 46, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67,
+    68, 69, 70, 71, 72, 73, 74, 75, 76, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91,
+    93, 95, 96, 98, 100, 101, 102, 104, 106, 108, 110, 112, 114, 116, 118, 122, 124, 126, 128, 130,
+    132, 134, 136, 138, 140, 143, 145, 148, 151, 154, 157,
+];
 /// C: `kAcTable`.
-pub static K_AC_TABLE: [u16; 128] = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 60, 62, 64, 66, 68, 70, 72, 74, 76, 78, 80, 82, 84, 86, 88, 90, 92, 94, 96, 98, 100, 102, 104, 106, 108, 110, 112, 114, 116, 119, 122, 125, 128, 131, 134, 137, 140, 143, 146, 149, 152, 155, 158, 161, 164, 167, 170, 173, 177, 181, 185, 189, 193, 197, 201, 205, 209, 213, 217, 221, 225, 229, 234, 239, 245, 249, 254, 259, 264, 269, 274, 279, 284];
+pub static K_AC_TABLE: [u16; 128] = [
+    4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
+    29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
+    53, 54, 55, 56, 57, 58, 60, 62, 64, 66, 68, 70, 72, 74, 76, 78, 80, 82, 84, 86, 88, 90, 92, 94,
+    96, 98, 100, 102, 104, 106, 108, 110, 112, 114, 116, 119, 122, 125, 128, 131, 134, 137, 140,
+    143, 146, 149, 152, 155, 158, 161, 164, 167, 170, 173, 177, 181, 185, 189, 193, 197, 201, 205,
+    209, 213, 217, 221, 225, 229, 234, 239, 245, 249, 254, 259, 264, 269, 274, 279, 284,
+];
 /// C: `kAcTable2`.
-pub static K_AC_TABLE2: [u16; 128] = [8, 8, 9, 10, 12, 13, 15, 17, 18, 20, 21, 23, 24, 26, 27, 29, 31, 32, 34, 35, 37, 38, 40, 41, 43, 44, 46, 48, 49, 51, 52, 54, 55, 57, 58, 60, 62, 63, 65, 66, 68, 69, 71, 72, 74, 75, 77, 79, 80, 82, 83, 85, 86, 88, 89, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120, 124, 127, 130, 133, 136, 139, 142, 145, 148, 151, 155, 158, 161, 164, 167, 170, 173, 176, 179, 184, 189, 193, 198, 203, 207, 212, 217, 221, 226, 230, 235, 240, 244, 249, 254, 258, 263, 268, 274, 280, 286, 292, 299, 305, 311, 317, 323, 330, 336, 342, 348, 354, 362, 370, 379, 385, 393, 401, 409, 416, 424, 432, 440];
-
+pub static K_AC_TABLE2: [u16; 128] = [
+    8, 8, 9, 10, 12, 13, 15, 17, 18, 20, 21, 23, 24, 26, 27, 29, 31, 32, 34, 35, 37, 38, 40, 41,
+    43, 44, 46, 48, 49, 51, 52, 54, 55, 57, 58, 60, 62, 63, 65, 66, 68, 69, 71, 72, 74, 75, 77, 79,
+    80, 82, 83, 85, 86, 88, 89, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120, 124, 127, 130, 133,
+    136, 139, 142, 145, 148, 151, 155, 158, 161, 164, 167, 170, 173, 176, 179, 184, 189, 193, 198,
+    203, 207, 212, 217, 221, 226, 230, 235, 240, 244, 249, 254, 258, 263, 268, 274, 280, 286, 292,
+    299, 305, 311, 317, 323, 330, 336, 342, 348, 354, 362, 370, 379, 385, 393, 401, 409, 416, 424,
+    432, 440,
+];
 
 /// C: `kBiasMatrices` - `[luma-ac,luma-dc,chroma][dc,ac]`.
 const K_BIAS_MATRICES: [[u8; 2]; 3] = [[96, 110], [96, 108], [110, 115]];
@@ -77,7 +100,9 @@ const K_BIAS_MATRICES: [[u8; 2]; 3] = [[96, 110], [96, 108], [110, 115]];
 // Sharpening by (slightly) raising the hi-frequency coeffs.
 // Hack-ish but helpful for mid-bitrate range. Use with care.
 const SHARPEN_BITS: u32 = 11; // number of descaling bits for sharpening bias
-const K_FREQ_SHARPENING: [u8; 16] = [0, 30, 60, 90, 30, 60, 90, 90, 60, 90, 90, 90, 90, 90, 90, 90];
+const K_FREQ_SHARPENING: [u8; 16] = [
+    0, 30, 60, 90, 30, 60, 90, 90, 60, 90, 90, 90, 90, 90, 90, 90,
+];
 
 //------------------------------------------------------------------------------
 // Initialize quantization parameters in VP8Matrix
@@ -123,10 +148,19 @@ fn check_lambda_value(v: &mut i32) {
 
 // C: src/enc/quant_enc.c:198 SetupMatrices
 fn setup_matrices(enc: &mut VP8Encoder) {
-    let tlambda_scale = if enc.method >= 4 { enc.config.sns_strength } else { 0 };
+    let tlambda_scale = if enc.method >= 4 {
+        enc.config.sns_strength
+    } else {
+        0
+    };
     let num_segments = enc.segment_hdr.num_segments as usize;
-    let (dq_y1_dc, dq_y2_dc, dq_y2_ac, dq_uv_dc, dq_uv_ac) =
-        (enc.dq_y1_dc, enc.dq_y2_dc, enc.dq_y2_ac, enc.dq_uv_dc, enc.dq_uv_ac);
+    let (dq_y1_dc, dq_y2_dc, dq_y2_ac, dq_uv_dc, dq_uv_ac) = (
+        enc.dq_y1_dc,
+        enc.dq_y2_dc,
+        enc.dq_y2_ac,
+        enc.dq_uv_dc,
+        enc.dq_uv_ac,
+    );
     for i in 0..num_segments {
         let m = &mut enc.dqm[i];
         let q = m.quant;
@@ -327,7 +361,8 @@ pub fn vp8_set_segment_params(enc: &mut VP8Encoder, quality: f32) {
     // uv_alpha is normally spread around ~60. The useful range is
     // typically ~30 (quite bad) to ~100 (ok to decimate UV more).
     // We map it to the safe maximal range of MAX/MIN_DQ_UV for dq_uv.
-    let mut dq_uv_ac = (enc.uv_alpha - MID_ALPHA) * (MAX_DQ_UV - MIN_DQ_UV) / (MAX_ALPHA - MIN_ALPHA);
+    let mut dq_uv_ac =
+        (enc.uv_alpha - MID_ALPHA) * (MAX_DQ_UV - MIN_DQ_UV) / (MAX_ALPHA - MIN_ALPHA);
     // we rescale by the user-defined strength of adaptation
     dq_uv_ac = dq_uv_ac * enc.config.sns_strength / 100;
     // and make it safe.
@@ -358,7 +393,12 @@ pub fn vp8_set_segment_params(enc: &mut VP8Encoder, quality: f32) {
 
 // Must be ordered using {DC_PRED, TM_PRED, V_PRED, H_PRED} as index
 /// C: `VP8I16ModeOffsets`.
-pub const VP8_I16_MODE_OFFSETS: [u16; 4] = [I16DC16 as u16, I16TM16 as u16, I16VE16 as u16, I16HE16 as u16];
+pub const VP8_I16_MODE_OFFSETS: [u16; 4] = [
+    I16DC16 as u16,
+    I16TM16 as u16,
+    I16VE16 as u16,
+    I16HE16 as u16,
+];
 /// C: `VP8UVModeOffsets`.
 pub const VP8_UV_MODE_OFFSETS: [u16; 4] = [C8DC8 as u16, C8TM8 as u16, C8VE8 as u16, C8HE8 as u16];
 
@@ -382,12 +422,20 @@ const VP8_I4_MODE_OFFSETS: [u16; NUM_BMODES] = [
 pub fn vp8_make_luma16_preds(enc: &VP8Encoder, it: &mut VP8EncIterator) {
     // top: `enc.y_top[it.y_top..]` (or the import scratch)
     let top: Option<&[u8]> = if it.y != 0 {
-        Some(if it.top_in_scratch { &it.top_scratch[it.y_top..] } else { &enc.y_top[it.y_top..] })
+        Some(if it.top_in_scratch {
+            &it.top_scratch[it.y_top..]
+        } else {
+            &enc.y_top[it.y_top..]
+        })
     } else {
         None
     };
     // `left` starts at y_left[-1]
-    let left = if it.x != 0 { Some(&it.yuv_left_mem[Y_LEFT_OFF - 1..]) } else { None };
+    let left = if it.x != 0 {
+        Some(&it.yuv_left_mem[Y_LEFT_OFF - 1..])
+    } else {
+        None
+    };
     vp8_enc_pred_luma16(&mut it.yuv_mem[YUV_P_OFF..], left, top);
 }
 
@@ -395,12 +443,20 @@ pub fn vp8_make_luma16_preds(enc: &VP8Encoder, it: &mut VP8EncIterator) {
 /// Form all the four Chroma8x8 predictions in the 'yuv_p' cache.
 pub fn vp8_make_chroma8_preds(enc: &VP8Encoder, it: &mut VP8EncIterator) {
     let top: Option<&[u8]> = if it.y != 0 {
-        Some(if it.top_in_scratch { &it.top_scratch[it.uv_top..] } else { &enc.uv_top[it.uv_top..] })
+        Some(if it.top_in_scratch {
+            &it.top_scratch[it.uv_top..]
+        } else {
+            &enc.uv_top[it.uv_top..]
+        })
     } else {
         None
     };
     // `left` starts at u_left[-1] and also holds v_left (at +16)
-    let left = if it.x != 0 { Some(&it.yuv_left_mem[U_LEFT_OFF - 1..]) } else { None };
+    let left = if it.x != 0 {
+        Some(&it.yuv_left_mem[U_LEFT_OFF - 1..])
+    } else {
+        None
+    };
     vp8_enc_pred_chroma8(&mut it.yuv_mem[YUV_P_OFF..], left, top);
 }
 
@@ -477,7 +533,14 @@ struct Score {
 impl Score {
     // C: InitScore
     fn init() -> Score {
-        Score { d: 0, sd: 0, h: 0, r: 0, score: MAX_COST, nz: 0 }
+        Score {
+            d: 0,
+            sd: 0,
+            h: 0,
+            r: 0,
+            score: MAX_COST,
+            nz: 0,
+        }
     }
     // C: SetRDScore
     fn set_rd_score(&mut self, lambda: i32) {
@@ -503,26 +566,6 @@ fn copy_score(dst: &mut VP8ModeScore, src: &VP8ModeScore) {
     dst.h = src.h;
     dst.nz = src.nz; // note that nz is not accumulated, but just copied.
     dst.score = src.score;
-}
-
-// C: CopyScore (ModeScore <- Score)
-fn copy_score_from(dst: &mut VP8ModeScore, src: &Score) {
-    dst.d = src.d;
-    dst.sd = src.sd;
-    dst.r = src.r;
-    dst.h = src.h;
-    dst.nz = src.nz;
-    dst.score = src.score;
-}
-
-// C: src/enc/quant_enc.c:538 AddScore (ModeScore += ModeScore)
-fn add_score(dst: &mut VP8ModeScore, src: &VP8ModeScore) {
-    dst.d += src.d;
-    dst.sd += src.sd;
-    dst.r += src.r;
-    dst.h += src.h;
-    dst.nz |= src.nz; // here, new nz bits are accumulated.
-    dst.score += src.score;
 }
 
 // C: AddScore (ModeScore += Score)
@@ -586,7 +629,12 @@ const TYPE_I4_AC: i32 = 3;
 const _: i32 = TYPE_I16_DC;
 
 /// C: `costs[n][ctx]` is `remapped_costs[type][n][ctx]` == `level_cost[type][VP8EncBands[n]][ctx]`.
-fn costs_of<'a>(enc: &'a VP8Encoder, ct: usize, n: usize, ctx: usize) -> &'a [u16; MAX_VARIABLE_LEVEL_P1] {
+fn costs_of<'a>(
+    enc: &'a VP8Encoder,
+    ct: usize,
+    n: usize,
+    ctx: usize,
+) -> &'a [u16; MAX_VARIABLE_LEVEL_P1] {
     &enc.proba.level_cost[ct][VP8_ENC_BANDS[n] as usize][ctx]
 }
 
@@ -605,7 +653,10 @@ fn trellis_quantize_block(
     // C: `costs[n][ctx]` is `remapped_costs[type][n][ctx]` == `level_cost[type][VP8EncBands[n]][ctx]`
     let first: i32 = if coeff_type == TYPE_I16_AC { 1 } else { 0 };
     let mut nodes = [[Node::default(); NUM_NODES]; 16];
-    let init_state = ScoreState { score: 0, costs: None };
+    let init_state = ScoreState {
+        score: 0,
+        costs: None,
+    };
     let mut score_states = [[init_state; NUM_NODES]; 2];
     let mut cur = 0usize;
     let mut prev = 1usize;
@@ -641,9 +692,14 @@ fn trellis_quantize_block(
 
         // initialize source node.
         for m in -MIN_DELTA..=MAX_DELTA {
-            let rate = if ctx0 == 0 { vp8_bit_cost(1, last_proba) as ScoreT } else { 0 };
+            let rate = if ctx0 == 0 {
+                vp8_bit_cost(1, last_proba) as ScoreT
+            } else {
+                0
+            };
             score_states[cur][m as usize].score = rd_score_trellis(lambda, rate, 0);
-            score_states[cur][m as usize].costs = Some(costs_of(enc, ct, first as usize, ctx0 as usize));
+            score_states[cur][m as usize].costs =
+                Some(costs_of(enc, ct, first as usize, ctx0 as usize));
         }
     }
 
@@ -654,10 +710,14 @@ fn trellis_quantize_block(
         let q_ = mtx.q[j] as u32;
         let iq = mtx.iq[j] as u32;
         let b = bias(0x00); // neutral bias
-        // note: it's important to take sign of the _original_ coeff,
-        // so we don't have to consider level < 0 afterward.
+                            // note: it's important to take sign of the _original_ coeff,
+                            // so we don't have to consider level < 0 afterward.
         let sign = inp[j] < 0;
-        let coeff0: i32 = (if sign { -(inp[j] as i32) } else { inp[j] as i32 }) + mtx.sharpen[j] as i32;
+        let coeff0: i32 = (if sign {
+            -(inp[j] as i32)
+        } else {
+            inp[j] as i32
+        }) + mtx.sharpen[j] as i32;
         let mut level0 = quantdiv(coeff0 as u32, iq, b);
         let mut thresh_level = quantdiv(coeff0 as u32, iq, bias(0x80));
         if thresh_level > MAX_LEVEL {
@@ -684,7 +744,11 @@ fn trellis_quantize_block(
             if n + 1 < 16 {
                 // `level` may be negative here (then the node is dead and `costs` is never read): keep C's
                 // out-of-range index from panicking.
-                score_states[cur][mi].costs = if ctx >= 0 { Some(costs_of(enc, ct, (n + 1) as usize, ctx as usize)) } else { None };
+                score_states[cur][mi].costs = if ctx >= 0 {
+                    Some(costs_of(enc, ct, (n + 1) as usize, ctx as usize))
+                } else {
+                    None
+                };
             } else {
                 score_states[cur][mi].costs = None;
             }
@@ -700,8 +764,11 @@ fn trellis_quantize_block(
                 // subtract to max_error as distortion.
                 // Here, distortion = sum of (|coeff_i| - level_i * Q_i)^2
                 let new_error = coeff0.wrapping_sub(level.wrapping_mul(q_ as i32));
-                let delta_error = (K_WEIGHT_TRELLIS[j] as i32)
-                    .wrapping_mul(new_error.wrapping_mul(new_error).wrapping_sub(coeff0.wrapping_mul(coeff0)));
+                let delta_error = (K_WEIGHT_TRELLIS[j] as i32).wrapping_mul(
+                    new_error
+                        .wrapping_mul(new_error)
+                        .wrapping_sub(coeff0.wrapping_mul(coeff0)),
+                );
                 base_score = rd_score_trellis(lambda, 0, delta_error as ScoreT);
             }
 
@@ -734,8 +801,11 @@ fn trellis_quantize_block(
 
             // Now, record best terminal node (and thus best entry in the graph).
             if level != 0 && best_cur_score < best_score {
-                let last_pos_cost =
-                    if n < 15 { vp8_bit_cost(0, probas[band][ctx as usize][0]) as ScoreT } else { 0 };
+                let last_pos_cost = if n < 15 {
+                    vp8_bit_cost(0, probas[band][ctx as usize][0]) as ScoreT
+                } else {
+                    0
+                };
                 let last_pos_score = rd_score_trellis(lambda, last_pos_cost, 0);
                 let score = best_cur_score + last_pos_score;
                 if score < best_score {
@@ -774,7 +844,11 @@ fn trellis_quantize_block(
         while n >= first {
             let node = nodes[n as usize][(best_node + MIN_DELTA) as usize];
             let j = K_ZIGZAG[n as usize] as usize;
-            let v = if node.sign != 0 { -(node.level as i32) } else { node.level as i32 };
+            let v = if node.sign != 0 {
+                -(node.level as i32)
+            } else {
+                node.level as i32
+            };
             out[n as usize] = v as i16;
             nz |= node.level as i32;
             inp[j] = (out[n as usize] as i32).wrapping_mul(mtx.q[j] as i32) as i16;
@@ -835,9 +909,19 @@ fn reconstruct_intra16(
         for y in 0..4 {
             for x in 0..4 {
                 let ctx = it.top_nz[x] + it.left_nz[y];
-                let (t, ac) = (&mut tmp[n * 16..n * 16 + 16], &mut rd.y_ac_levels[n * 16..n * 16 + 16]);
-                let non_zero =
-                    trellis_quantize_block(enc, t, ac, ctx, TYPE_I16_AC, &dqm.y1, dqm.lambda_trellis_i16);
+                let (t, ac) = (
+                    &mut tmp[n * 16..n * 16 + 16],
+                    &mut rd.y_ac_levels[n * 16..n * 16 + 16],
+                );
+                let non_zero = trellis_quantize_block(
+                    enc,
+                    t,
+                    ac,
+                    ctx,
+                    TYPE_I16_AC,
+                    &dqm.y1,
+                    dqm.lambda_trellis_i16,
+                );
                 it.top_nz[x] = non_zero;
                 it.left_nz[y] = non_zero;
                 rd.y_ac_levels[n * 16] = 0;
@@ -892,24 +976,32 @@ fn reconstruct_intra4(
     let ref_off = YUV_P_OFF + VP8_I4_MODE_OFFSETS[mode] as usize;
     let seg = enc.mb_info[it.mb].segment as usize;
     let dqm = &enc.dqm[seg];
-    let nz;
     let mut tmp = [0i16; 16];
 
     vp8_ftransform(&it.yuv_mem[src..], &it.yuv_mem[ref_off..], &mut tmp);
-    if DO_TRELLIS_I4 && it.do_trellis != 0 {
+    let nz = if DO_TRELLIS_I4 && it.do_trellis != 0 {
         let x = (it.i4 & 3) as usize;
         let y = (it.i4 >> 2) as usize;
         let ctx = it.top_nz[x] + it.left_nz[y];
-        nz = trellis_quantize_block(enc, &mut tmp, levels, ctx, TYPE_I4_AC, &dqm.y1, dqm.lambda_trellis_i4);
+        trellis_quantize_block(
+            enc,
+            &mut tmp,
+            levels,
+            ctx,
+            TYPE_I4_AC,
+            &dqm.y1,
+            dqm.lambda_trellis_i4,
+        )
     } else {
-        nz = vp8_enc_quantize_block(&mut tmp, levels, &dqm.y1);
-    }
+        vp8_enc_quantize_block(&mut tmp, levels, &dqm.y1)
+    };
     // ITransform into a scratch 4x4 block (C writes straight into yuv_out, which may alias the prediction
     // area), then store.
     let mut blk = [0u8; 3 * BPS + 4];
     vp8_itransform(&it.yuv_mem[ref_off..], &tmp, &mut blk, false);
     for y in 0..4 {
-        it.yuv_mem[yuv_out + y * BPS..yuv_out + y * BPS + 4].copy_from_slice(&blk[y * BPS..y * BPS + 4]);
+        it.yuv_mem[yuv_out + y * BPS..yuv_out + y * BPS + 4]
+            .copy_from_slice(&blk[y * BPS..y * BPS + 4]);
     }
     nz
 }
@@ -944,7 +1036,13 @@ fn quantize_single(v: &mut i16, mtx: &VP8Matrix) -> i32 {
 }
 
 // C: src/enc/quant_enc.c:840 CorrectDCValues
-fn correct_dc_values(enc: &VP8Encoder, it: &VP8EncIterator, mtx: &VP8Matrix, tmp: &mut [i16], rd: &mut VP8ModeScore) {
+fn correct_dc_values(
+    enc: &VP8Encoder,
+    it: &VP8EncIterator,
+    mtx: &VP8Matrix,
+    tmp: &mut [i16],
+    rd: &mut VP8ModeScore,
+) {
     //         | top[0] | top[1]
     // --------+--------+---------
     // left[0] | tmp[0]   tmp[1]  <->   err0 err1
@@ -1106,8 +1204,11 @@ fn pick_best_intra16(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &mut VP8
     rd.mode_i16 = -1;
     for mode in 0..NUM_PRED_MODES {
         let tmp_dst = it.yuv_out2 + Y_OFF_ENC; // scratch buffer
-        let (rd_cur, rd_best): (&mut VP8ModeScore, &mut VP8ModeScore) =
-            if swapped { (&mut *rd, &mut rd_tmp) } else { (&mut rd_tmp, &mut *rd) };
+        let (rd_cur, rd_best): (&mut VP8ModeScore, &mut VP8ModeScore) = if swapped {
+            (&mut *rd, &mut rd_tmp)
+        } else {
+            (&mut rd_tmp, &mut *rd)
+        };
         rd_cur.mode_i16 = mode as i32;
 
         // Reconstruct
@@ -1116,7 +1217,10 @@ fn pick_best_intra16(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &mut VP8
         // Measure RD-score
         rd_cur.d = vp8_sse16x16(&it.yuv_mem[src..], &it.yuv_mem[tmp_dst..]) as ScoreT;
         rd_cur.sd = if tlambda != 0 {
-            mult_8b(tlambda, vp8_tdisto16x16(&it.yuv_mem[src..], &it.yuv_mem[tmp_dst..], &K_WEIGHT_Y)) as ScoreT
+            mult_8b(
+                tlambda,
+                vp8_tdisto16x16(&it.yuv_mem[src..], &it.yuv_mem[tmp_dst..], &K_WEIGHT_Y),
+            ) as ScoreT
         } else {
             0
         };
@@ -1158,12 +1262,24 @@ fn pick_best_intra16(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &mut VP8
 
 // C: src/enc/quant_enc.c:1056 GetCostModeI4
 // return the cost array corresponding to the surrounding prediction modes.
-fn get_cost_mode_i4(enc: &VP8Encoder, it: &VP8EncIterator, modes: &[u8; 16]) -> &'static [u16; NUM_BMODES] {
+fn get_cost_mode_i4(
+    enc: &VP8Encoder,
+    it: &VP8EncIterator,
+    modes: &[u8; 16],
+) -> &'static [u16; NUM_BMODES] {
     let preds_w = enc.preds_w as usize;
     let x = (it.i4 & 3) as usize;
     let y = (it.i4 >> 2) as usize;
-    let left = if x == 0 { enc.preds[it.preds + y * preds_w - 1] } else { modes[it.i4 as usize - 1] };
-    let top = if y == 0 { enc.preds[it.preds - preds_w + x] } else { modes[it.i4 as usize - 4] };
+    let left = if x == 0 {
+        enc.preds[it.preds + y * preds_w - 1]
+    } else {
+        modes[it.i4 as usize - 1]
+    };
+    let top = if y == 0 {
+        enc.preds[it.preds - preds_w + x]
+    } else {
+        modes[it.i4 as usize - 4]
+    };
     &VP8_FIXED_COSTS_I4[top as usize][left as usize]
 }
 
@@ -1203,7 +1319,14 @@ fn pick_best_intra4(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &mut VP8M
 
         make_intra4_preds(it);
         for mode in 0..NUM_BMODES {
-            let mut rd_tmp = Score { d: 0, sd: 0, h: 0, r: 0, score: 0, nz: 0 };
+            let mut rd_tmp = Score {
+                d: 0,
+                sd: 0,
+                h: 0,
+                r: 0,
+                score: 0,
+                nz: 0,
+            };
             let mut tmp_levels = [0i16; 16];
 
             rd_tmp.h = mode_costs[mode] as ScoreT;
@@ -1212,12 +1335,16 @@ fn pick_best_intra4(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &mut VP8M
             }
 
             // Reconstruct
-            rd_tmp.nz = (reconstruct_intra4(enc, it, &mut tmp_levels, src, tmp_dst, mode) as u32) << it.i4;
+            rd_tmp.nz =
+                (reconstruct_intra4(enc, it, &mut tmp_levels, src, tmp_dst, mode) as u32) << it.i4;
 
             // Compute RD-score
             rd_tmp.d = vp8_sse4x4(&it.yuv_mem[src..], &it.yuv_mem[tmp_dst..]) as ScoreT;
             rd_tmp.sd = if tlambda != 0 {
-                mult_8b(tlambda, vp8_tdisto4x4(&it.yuv_mem[src..], &it.yuv_mem[tmp_dst..], &K_WEIGHT_Y)) as ScoreT
+                mult_8b(
+                    tlambda,
+                    vp8_tdisto4x4(&it.yuv_mem[src..], &it.yuv_mem[tmp_dst..], &K_WEIGHT_Y),
+                ) as ScoreT
             } else {
                 0
             };
@@ -1310,7 +1437,14 @@ fn pick_best_uv(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &mut VP8ModeS
 
         set_rd_score(lambda, &mut rd_uv);
         if mode == 0 || rd_uv.score < rd_best.score {
-            rd_best = Score { d: rd_uv.d, sd: rd_uv.sd, h: rd_uv.h, r: rd_uv.r, score: rd_uv.score, nz: rd_uv.nz };
+            rd_best = Score {
+                d: rd_uv.d,
+                sd: rd_uv.sd,
+                h: rd_uv.h,
+                r: rd_uv.r,
+                score: rd_uv.score,
+                nz: rd_uv.nz,
+            };
             rd.mode_uv = mode as i32;
             rd.uv_levels = rd_uv.uv_levels;
             if enc.top_derr.is_some() {
@@ -1347,12 +1481,15 @@ fn simple_quantize(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &mut VP8Mo
     } else {
         vp8_iterator_start_i4(enc, it);
         loop {
-            let mode = enc.preds[it.preds + (it.i4 & 3) as usize + (it.i4 >> 2) as usize * enc.preds_w as usize] as usize;
+            let mode = enc.preds
+                [it.preds + (it.i4 & 3) as usize + (it.i4 >> 2) as usize * enc.preds_w as usize]
+                as usize;
             let src = Y_OFF_ENC + VP8_SCAN[it.i4 as usize] as usize;
             let dst = it.yuv_out + Y_OFF_ENC + VP8_SCAN[it.i4 as usize] as usize;
             make_intra4_preds(it);
             let o = it.i4 as usize * 16;
-            nz |= reconstruct_intra4(enc, it, &mut rd.y_ac_levels[o..o + 16], src, dst, mode) << it.i4;
+            nz |= reconstruct_intra4(enc, it, &mut rd.y_ac_levels[o..o + 16], src, dst, mode)
+                << it.i4;
             let out = it.yuv_out + Y_OFF_ENC;
             if !vp8_iterator_rotate_i4(it, out) {
                 break;
@@ -1386,7 +1523,11 @@ fn refine_using_distortion(
     let lambda_d_uv: ScoreT = 120;
     let mut score_i4 = enc.dqm[seg].i4_penalty;
     let mut i4_bit_sum: ScoreT = 0;
-    let bit_limit: ScoreT = if try_both_modes { enc.mb_header_limit as ScoreT } else { MAX_COST }; // no early-out allowed
+    let bit_limit: ScoreT = if try_both_modes {
+        enc.mb_header_limit as ScoreT
+    } else {
+        MAX_COST
+    }; // no early-out allowed
 
     if is_i16 {
         // First, evaluate Intra16 distortion
@@ -1394,7 +1535,8 @@ fn refine_using_distortion(
         let src = Y_OFF_ENC;
         for mode in 0..NUM_PRED_MODES {
             let rf = YUV_P_OFF + VP8_I16_MODE_OFFSETS[mode] as usize;
-            let score = vp8_sse16x16(&it.yuv_mem[src..], &it.yuv_mem[rf..]) as ScoreT * RD_DISTO_MULT
+            let score = vp8_sse16x16(&it.yuv_mem[src..], &it.yuv_mem[rf..]) as ScoreT
+                * RD_DISTO_MULT
                 + VP8_FIXED_COSTS_I16[mode] as ScoreT * lambda_d_i16;
             if mode > 0 && VP8_FIXED_COSTS_I16[mode] as ScoreT > bit_limit {
                 continue;
@@ -1431,7 +1573,8 @@ fn refine_using_distortion(
             make_intra4_preds(it);
             for mode in 0..NUM_BMODES {
                 let rf = YUV_P_OFF + VP8_I4_MODE_OFFSETS[mode] as usize;
-                let score = vp8_sse4x4(&it.yuv_mem[src..], &it.yuv_mem[rf..]) as ScoreT * RD_DISTO_MULT
+                let score = vp8_sse4x4(&it.yuv_mem[src..], &it.yuv_mem[rf..]) as ScoreT
+                    * RD_DISTO_MULT
                     + mode_costs[mode] as ScoreT * lambda_d_i4;
                 if score < best_i4_score {
                     best_i4_mode = mode as i32;
@@ -1449,8 +1592,14 @@ fn refine_using_distortion(
                 // reconstruct partial block inside yuv_out2 buffer
                 let tmp_dst = it.yuv_out2 + Y_OFF_ENC + VP8_SCAN[it.i4 as usize] as usize;
                 let o = it.i4 as usize * 16;
-                nz |= reconstruct_intra4(enc, it, &mut rd.y_ac_levels[o..o + 16], src, tmp_dst, best_i4_mode as usize)
-                    << it.i4;
+                nz |= reconstruct_intra4(
+                    enc,
+                    it,
+                    &mut rd.y_ac_levels[o..o + 16],
+                    src,
+                    tmp_dst,
+                    best_i4_mode as usize,
+                ) << it.i4;
             }
             let out2 = it.yuv_out2 + Y_OFF_ENC;
             if !vp8_iterator_rotate_i4(it, out2) {
@@ -1478,7 +1627,8 @@ fn refine_using_distortion(
         let src = U_OFF_ENC;
         for mode in 0..NUM_PRED_MODES {
             let rf = YUV_P_OFF + VP8_UV_MODE_OFFSETS[mode] as usize;
-            let score = vp8_sse16x8(&it.yuv_mem[src..], &it.yuv_mem[rf..]) as ScoreT * RD_DISTO_MULT
+            let score = vp8_sse16x8(&it.yuv_mem[src..], &it.yuv_mem[rf..]) as ScoreT
+                * RD_DISTO_MULT
                 + VP8_FIXED_COSTS_UV[mode] as ScoreT * lambda_d_uv;
             if score < best_uv_score {
                 best_mode = mode as i32;
@@ -1499,8 +1649,13 @@ fn refine_using_distortion(
 // Entry point
 
 // C: src/enc/quant_enc.c:1355 VP8Decimate
-/// Pick best modes and fills the levels. Returns true if skipped.
-pub fn vp8_decimate(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &mut VP8ModeScore, rd_opt: VP8RDLevel) -> bool {
+/// Pick best modes and fills the levels. Returns 1 if skipped (C `int`).
+pub fn vp8_decimate(
+    enc: &mut VP8Encoder,
+    it: &mut VP8EncIterator,
+    rd: &mut VP8ModeScore,
+    rd_opt: VP8RDLevel,
+) -> i32 {
     let method = enc.method;
 
     init_score(rd);
@@ -1531,5 +1686,5 @@ pub fn vp8_decimate(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &mut VP8M
     }
     let is_skipped = rd.nz == 0;
     vp8_set_skip(enc, it, is_skipped as i32);
-    is_skipped
+    is_skipped as i32
 }
