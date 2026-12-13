@@ -640,7 +640,7 @@ fn one_stat_pass(
     loop {
         let mut info = VP8ModeScore::default();
         vp8_iterator_import(enc, &mut it, false);
-        if vp8_decimate(enc, &mut it, &mut info, rd_opt) != 0 {
+        if vp8_decimate(enc, &mut it, &mut info, rd_opt) {
             // Just record the number of skips and act like skip_proba is not used.
             enc.proba.nb_skip += 1;
         }
@@ -832,7 +832,7 @@ pub fn vp8_enc_loop(enc: &mut VP8Encoder) -> bool {
         vp8_iterator_import(enc, &mut it, false);
         // Warning! order is important: first call VP8Decimate() and *then* decide how to code the skip decision
         // if there's one.
-        if vp8_decimate(enc, &mut it, &mut info, rd_opt) == 0 || dont_use_skip {
+        if !vp8_decimate(enc, &mut it, &mut info, rd_opt) || dont_use_skip {
             code_residuals(enc, &mut it, &info);
             let part = (it.y & (enc.num_parts - 1)) as usize;
             if enc.parts[part].error {
