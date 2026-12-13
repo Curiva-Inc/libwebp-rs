@@ -35,6 +35,14 @@ claim below is "N cases matched", never "identical".
   PNG/JPEG/TIFF/GIF paths of the CLI tools were not differentially compared.
 - **Host coverage:** all differential testing ran on aarch64. Where GCC fuses multiply-add the port uses
   `f64::mul_add` under `cfg(target_arch = "aarch64")`; the x86-64 branch is **untested**.
+- **x86 SIMD (SSE2 / SSE4.1 / AVX2), runtime-dispatched** through `dsp::cpu` (`WEBP_RS_NO_SIMD=1` forces scalar):
+  every `*_sse2.c`, `*_sse41.c`, `*_avx2.c` of the pinned tree is ported to `crates/webp/src/dsp/*_{sse2,sse41,avx2}.rs`
+  (and `sharpyuv/avx2.rs`; there is no `sharpyuv_sse2.c`). The development host is aarch64, so these were checked by
+  cross-compiling to x86-64 and running `crates/webp/tests/simd_x86_*.rs` under `qemu-x86_64` with `-cpu max`:
+  per-function SIMD-vs-scalar-port cases plus encode/decode end-to-end. They were **not** compared against the C
+  SIMD build (no x86 C compiler on the host) and **not** run on real x86 hardware or 32-bit x86 (compile-checked
+  only for x86-64). One known emulator-related deviation: the sharpyuv AVX2 table gather uses element-wise loads
+  (`USE_HW_GATHER = false` in `sharpyuv/avx2.rs`) because `_mm256_i32gather_epi32` disagreed with scalar under qemu.
 - The test corpus is synthetic (Google's test-data tarball was unavailable), and several large corpora are
   sampled by stride rather than exhaustive.
 - Picture "views" are copies, not aliases of the source picture.
