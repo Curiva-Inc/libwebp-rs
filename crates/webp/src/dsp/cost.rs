@@ -216,6 +216,16 @@ pub struct VP8Residual<'a> {
 
 // C: src/dsp/cost.c:238 GetResidualCost_C (VP8GetResidualCost)
 pub fn get_residual_cost(ctx0: usize, res: &VP8Residual) -> i32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::cost_sse2::get_residual_cost(ctx0, res);
+        }
+    }
+    get_residual_cost_c(ctx0, res)
+}
+
+pub fn get_residual_cost_c(ctx0: usize, res: &VP8Residual) -> i32 {
     let mut n = res.first as usize;
     // should be prob[VP8EncBands[n]], but it's equivalent for n=0 or 1
     let p0 = res.prob[n][ctx0][0];
@@ -252,6 +262,16 @@ pub fn get_residual_cost(ctx0: usize, res: &VP8Residual) -> i32 {
 
 // C: src/dsp/cost.c:273 SetResidualCoeffs_C (VP8SetResidualCoeffs)
 pub fn set_residual_coeffs<'a>(coeffs: &'a [i16], res: &mut VP8Residual<'a>) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::cost_sse2::set_residual_coeffs(coeffs, res);
+        }
+    }
+    set_residual_coeffs_c(coeffs, res)
+}
+
+pub fn set_residual_coeffs_c<'a>(coeffs: &'a [i16], res: &mut VP8Residual<'a>) {
     res.last = -1;
     debug_assert!(res.first == 0 || coeffs[0] == 0);
     for n in (0..16).rev() {
