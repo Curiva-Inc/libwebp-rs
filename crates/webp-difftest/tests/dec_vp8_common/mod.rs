@@ -31,6 +31,25 @@ pub fn lossy_payload(d: &[u8]) -> Option<(&[u8], Option<&[u8]>)> {
     vp8.map(|v| (v, alph))
 }
 
+/// Lossy corpus files as complete RIFF files: (name, file, has ALPH chunk).
+pub fn lossy_files() -> &'static Vec<(String, Vec<u8>, bool)> {
+    static C: OnceLock<Vec<(String, Vec<u8>, bool)>> = OnceLock::new();
+    C.get_or_init(|| {
+        let stride: usize = std::env::var("DEC_VP8_STRIDE")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(9);
+        webp_difftest::corpus(stride)
+            .into_iter()
+            .filter(|(n, _)| n.starts_with("lossy"))
+            .filter_map(|(n, b)| {
+                let has_alph = lossy_payload(&b)?.1.is_some();
+                Some((n, b, has_alph))
+            })
+            .collect()
+    })
+}
+
 /// Lossy corpus files as (name, vp8 payload, alph payload).
 pub fn lossy_corpus() -> &'static Vec<(String, Vec<u8>, Option<Vec<u8>>)> {
     static C: OnceLock<Vec<(String, Vec<u8>, Option<Vec<u8>>)>> = OnceLock::new();
