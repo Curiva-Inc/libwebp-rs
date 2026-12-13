@@ -15,3 +15,6 @@ pub mod yuv;
 
 #[cfg(target_arch = "aarch64")]
 pub mod yuv_neon;
+
+#[cfg(target_arch = "aarch64")]
+pub mod alpha_processing_neon;
