@@ -6,7 +6,7 @@
 //! * Planes are owned (`Vec`) instead of raw pointers. An empty `Vec` is the C `NULL` pointer. `memory_` /
 //!   `memory_argb_` / `pad*` do not exist.
 //! * A *view* (`WebPPictureView`) cannot alias its source in safe Rust: it is a **copy** of the sub-rectangle
-//!   with `is_view == true`. Writes through a view do not propagate to the source picture.
+//!   (`webp_picture_is_view` is then true). Writes through a view do not propagate to the source picture.
 //! * Strides are always `>= width` (non-negative) because the planes are owned.
 //! * `writer` / `progress_hook` are shared closures; `custom_ptr` is replaced by closure capture (use
 //!   [`WebPPicture::set_memory_writer`] for the memory writer). The `picture` argument of the C callbacks is
@@ -135,8 +135,10 @@ pub struct WebPPicture {
     pub progress_hook: Option<WebPProgressHook>,
     /// Free for the caller (C: `void* user_data`).
     pub user_data: usize,
-    /// True for pictures made by `WebPPictureView` (C: `memory_ == NULL` with planes set).
-    pub is_view: bool,
+    /// C: `memory_argb_ != NULL` (the ARGB plane was allocated by `WebPPictureAlloc*`).
+    pub owns_argb: bool,
+    /// C: `memory_ != NULL` (the YUVA planes were allocated by `WebPPictureAlloc*`).
+    pub owns_yuva: bool,
 }
 
 impl std::fmt::Debug for WebPPicture {
@@ -180,7 +182,8 @@ impl Default for WebPPicture {
             error_code: EncodingError::Ok,
             progress_hook: None,
             user_data: 0,
-            is_view: false,
+            owns_argb: false,
+            owns_yuva: false,
         }
     }
 }
@@ -241,79 +244,76 @@ fn check_memory_bounds(len: usize, stride: i32, step: i32, width: i32, height: i
     need <= len as u64
 }
 
-/// C: picture_enc.c:WebPValidatePicture.
-pub fn webp_validate_picture(picture: &mut WebPPicture) -> bool {
-    if picture.width <= 0
-        || picture.width > i32::MAX / 4
-        || picture.height <= 0
-        || picture.height > i32::MAX / 4
-    {
-        return picture.set_error(EncodingError::BadDimension);
+/// C: picture_enc.c:WebPValidatePicture, without recording the error (C records it through a const cast).
+pub fn validate_picture_error(picture: &WebPPicture) -> Option<EncodingError> {
+    if picture.width <= 0 || picture.width > i32::MAX / 4 || picture.height <= 0 || picture.height > i32::MAX / 4 {
+        return Some(EncodingError::BadDimension);
     }
     if picture.colorspace != WEBP_YUV420 && picture.colorspace != WEBP_YUV420A {
-        return picture.set_error(EncodingError::InvalidConfiguration);
+        return Some(EncodingError::InvalidConfiguration);
     }
     if picture.use_argb != 0 {
-        if !check_memory_bounds(
-            picture.argb.len(),
-            picture.argb_stride,
-            4,
-            picture.width,
-            picture.height,
-        ) {
-            return picture.set_error(EncodingError::BadDimension);
+        if !check_memory_bounds(picture.argb.len(), picture.argb_stride, 4, picture.width, picture.height) {
+            return Some(EncodingError::BadDimension);
         }
     } else {
         let uv_width = (picture.width + 1) >> 1;
         let uv_height = (picture.height + 1) >> 1;
-        if !check_memory_bounds(
-            picture.y.len(),
-            picture.y_stride,
-            1,
-            picture.width,
-            picture.height,
-        ) || !check_memory_bounds(picture.u.len(), picture.uv_stride, 1, uv_width, uv_height)
+        if !check_memory_bounds(picture.y.len(), picture.y_stride, 1, picture.width, picture.height)
+            || !check_memory_bounds(picture.u.len(), picture.uv_stride, 1, uv_width, uv_height)
             || !check_memory_bounds(picture.v.len(), picture.uv_stride, 1, uv_width, uv_height)
-            || !check_memory_bounds(
-                picture.a.len(),
-                picture.a_stride,
-                1,
-                picture.width,
-                picture.height,
-            )
+            || !check_memory_bounds(picture.a.len(), picture.a_stride, 1, picture.width, picture.height)
         {
-            return picture.set_error(EncodingError::BadDimension);
+            return Some(EncodingError::BadDimension);
         }
     }
-    true
+    None
+}
+
+/// C: picture_enc.c:WebPValidateAllocatedPicture, without recording the error.
+pub fn validate_allocated_picture_error(picture: &WebPPicture) -> Option<EncodingError> {
+    if let Some(e) = validate_picture_error(picture) {
+        return Some(e);
+    }
+    if picture.use_argb != 0 {
+        if picture.argb.is_empty() {
+            return Some(EncodingError::NullParameter);
+        }
+    } else {
+        if picture.y.is_empty() || picture.u.is_empty() || picture.v.is_empty() {
+            return Some(EncodingError::NullParameter);
+        }
+        if (picture.colorspace & WEBP_CSP_ALPHA_BIT) != 0 && picture.a.is_empty() {
+            return Some(EncodingError::NullParameter);
+        }
+    }
+    None
+}
+
+/// C: picture_enc.c:WebPValidatePicture.
+pub fn webp_validate_picture(picture: &mut WebPPicture) -> bool {
+    match validate_picture_error(picture) {
+        Some(e) => picture.set_error(e),
+        None => true,
+    }
 }
 
 /// C: picture_enc.c:WebPValidateAllocatedPicture.
 pub fn webp_validate_allocated_picture(picture: &mut WebPPicture) -> bool {
-    if !webp_validate_picture(picture) {
-        return false;
+    match validate_allocated_picture_error(picture) {
+        Some(e) => picture.set_error(e),
+        None => true,
     }
-    if picture.use_argb != 0 {
-        if picture.argb.is_empty() {
-            return picture.set_error(EncodingError::NullParameter);
-        }
-    } else {
-        if picture.y.is_empty() || picture.u.is_empty() || picture.v.is_empty() {
-            return picture.set_error(EncodingError::NullParameter);
-        }
-        if (picture.colorspace & WEBP_CSP_ALPHA_BIT) != 0 && picture.a.is_empty() {
-            return picture.set_error(EncodingError::NullParameter);
-        }
-    }
-    true
 }
 
 fn reset_buffer_argb(picture: &mut WebPPicture) {
+    picture.owns_argb = false;
     picture.argb = Vec::new();
     picture.argb_stride = 0;
 }
 
 pub(crate) fn reset_buffer_yuva(picture: &mut WebPPicture) {
+    picture.owns_yuva = false;
     picture.y = Vec::new();
     picture.u = Vec::new();
     picture.v = Vec::new();
@@ -327,7 +327,6 @@ pub(crate) fn reset_buffer_yuva(picture: &mut WebPPicture) {
 pub fn webp_picture_reset_buffers(picture: &mut WebPPicture) {
     reset_buffer_argb(picture);
     reset_buffer_yuva(picture);
-    picture.is_view = false;
 }
 
 /// C: picture_enc.c:WebPPictureAllocARGB.
@@ -342,6 +341,7 @@ pub fn webp_picture_alloc_argb(picture: &mut WebPPicture) -> bool {
     match crate::utils::misc::safe_malloc::<u32>(argb_size) {
         Some(v) => {
             picture.argb = v;
+            picture.owns_argb = true;
             picture.argb_stride = width;
             true
         }
@@ -370,6 +370,7 @@ pub fn webp_picture_alloc_yuva(picture: &mut WebPPicture) -> bool {
     if !crate::utils::misc::check_size_arguments_overflow(total, 1) {
         return picture.set_error(EncodingError::OutOfMemory);
     }
+    picture.owns_yuva = true;
     picture.y_stride = y_stride;
     picture.uv_stride = uv_stride;
     picture.a_stride = a_stride;
