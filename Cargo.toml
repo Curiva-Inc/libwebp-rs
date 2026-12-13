@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["crates/webp", "crates/webp-oracle", "crates/webp-difftest"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+repository = "https://github.com/Curiva-Inc/libwebp-rs"
+
+[profile.release]
+opt-level = 3
+debug = false
+
+[profile.test]
+opt-level = 2

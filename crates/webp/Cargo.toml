@@ -1,0 +1,9 @@
+[package]
+name = "webp"
+description = "A Rust port of libwebp (WebP codec), checked bit-for-bit against the original C library."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]

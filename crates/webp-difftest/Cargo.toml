@@ -1,0 +1,11 @@
+[package]
+name = "webp-difftest"
+description = "Differential tests: the Rust port against the original C libwebp."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+webp = { path = "../webp" }
+webp-oracle = { path = "../webp-oracle" }

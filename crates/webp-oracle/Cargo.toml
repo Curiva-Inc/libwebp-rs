@@ -1,0 +1,15 @@
+[package]
+name = "webp-oracle"
+description = "The original C libwebp (pinned), compiled for differential testing. Never linked into the port."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[features]
+# default: scalar C only (WEBP_HAVE_NEON/SSE off) = the reference the port derives from.
+simd = []
+
+[build-dependencies]
+cc = "1"
