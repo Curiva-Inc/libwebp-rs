@@ -8,8 +8,10 @@
 
 pub mod cwebp;
 pub mod dwebp;
+pub mod img2webp;
 pub mod util;
 pub mod webpinfo;
+pub mod webp_quality;
 pub mod webpmux;
 
 /// I/O environment of one tool invocation.
@@ -76,6 +78,8 @@ pub fn run(name: &str, args: &[String], stdin: &[u8]) -> Output {
         "dwebp" => dwebp::main(&mut ctx, args),
         "webpinfo" => webpinfo::main(&mut ctx, args),
         "webpmux" => webpmux::main(&mut ctx, args),
+        "img2webp" => img2webp::main(&mut ctx, args),
+        "webp_quality" => webp_quality::main(&mut ctx, args),
         _ => {
             err!(ctx, "unknown tool {}\n", name);
             1
@@ -98,6 +102,8 @@ pub fn bin_main(name: &str) -> ! {
         "dwebp" => dwebp::main(&mut ctx, &args),
         "webpinfo" => webpinfo::main(&mut ctx, &args),
         "webpmux" => webpmux::main(&mut ctx, &args),
+        "img2webp" => img2webp::main(&mut ctx, &args),
+        "webp_quality" => webp_quality::main(&mut ctx, &args),
         _ => 1,
     };
     ctx.sync();

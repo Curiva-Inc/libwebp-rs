@@ -26,6 +26,14 @@ path = "src/bin/cwebp.rs"
 name = "dwebp"
 path = "src/bin/dwebp.rs"
 
+[[bin]]
+name = "img2webp"
+path = "src/bin/img2webp.rs"
+
+[[bin]]
+name = "webp_quality"
+path = "src/bin/webp_quality.rs"
+
 [dependencies]
 webp = { path = "../webp" }
 webp-imageio = { path = "../webp-imageio" }

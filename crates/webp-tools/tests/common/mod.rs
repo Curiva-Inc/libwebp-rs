@@ -28,7 +28,7 @@ pub fn oracle_dir() -> &'static Path {
         let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("oracle-tools-build");
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../oracle/libwebp");
         let build = tmp.join("build");
-        if !build.join("webpmux").exists() || !build.join("cwebp").exists() {
+        if !build.join("webpmux").exists() || !build.join("get_disto").exists() || !build.join("img2webp").exists() {
             std::fs::create_dir_all(&build).unwrap();
             let st = Command::new("cmake")
                 .arg("-S")
@@ -43,9 +43,9 @@ pub fn oracle_dir() -> &'static Path {
                     "-DWEBP_BUILD_WEBPMUX=ON",
                     "-DWEBP_BUILD_ANIM_UTILS=OFF",
                     "-DWEBP_BUILD_GIF2WEBP=OFF",
-                    "-DWEBP_BUILD_IMG2WEBP=OFF",
+                    "-DWEBP_BUILD_IMG2WEBP=ON",
                     "-DWEBP_BUILD_VWEBP=OFF",
-                    "-DWEBP_BUILD_EXTRAS=OFF",
+                    "-DWEBP_BUILD_EXTRAS=ON",
                     "-DBUILD_SHARED_LIBS=OFF",
                 ])
                 .stdout(Stdio::null())
@@ -55,7 +55,7 @@ pub fn oracle_dir() -> &'static Path {
             let st = Command::new("cmake")
                 .arg("--build")
                 .arg(&build)
-                .args(["-j8", "--target", "cwebp", "dwebp", "webpinfo", "webpmux"])
+                .args(["-j8", "--target", "cwebp", "dwebp", "webpinfo", "webpmux", "img2webp", "webp_quality", "get_disto"])
                 .stdout(Stdio::null())
                 .status()
                 .unwrap();
@@ -75,6 +75,8 @@ pub fn rust_bin(tool: &str) -> PathBuf {
         "dwebp" => env!("CARGO_BIN_EXE_dwebp"),
         "webpinfo" => env!("CARGO_BIN_EXE_webpinfo"),
         "webpmux" => env!("CARGO_BIN_EXE_webpmux"),
+        "img2webp" => env!("CARGO_BIN_EXE_img2webp"),
+        "webp_quality" => env!("CARGO_BIN_EXE_webp_quality"),
         _ => panic!("unknown tool {tool}"),
     })
 }
