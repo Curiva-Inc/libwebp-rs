@@ -54,7 +54,9 @@ fn gen_block(rng: &mut Rng, mode: u32, base: &mut [u8]) {
         _ => {
             let b = rng.byte();
             for v in base.iter_mut() {
-                *v = b.saturating_add(rng.range(24) as u8).saturating_sub(rng.range(12) as u8);
+                *v = b
+                    .saturating_add(rng.range(24) as u8)
+                    .saturating_sub(rng.range(12) as u8);
             }
         }
     }
@@ -81,16 +83,28 @@ fn enc_vp8frame_filter_stats_and_adjust() {
         let mut mbs = Vec::new();
         let mut yuvs = vec![0u8; n_mbs * 2 * 512];
         for i in 0..n_mbs {
-            mbs.extend_from_slice(&[rng.range(4) as i32, rng.range(2) as i32, rng.range(2) as i32]);
+            mbs.extend_from_slice(&[
+                rng.range(4) as i32,
+                rng.range(2) as i32,
+                rng.range(2) as i32,
+            ]);
             let mode_in = rng.range(3);
             let (a, b) = yuvs[i * 1024..(i + 1) * 1024].split_at_mut(512);
             gen_block(&mut rng, mode_in, a);
             // output = input perturbed
             for (o, v) in b.iter_mut().zip(a.iter()) {
-                *o = v.saturating_add(rng.range(10) as u8).saturating_sub(rng.range(5) as u8);
+                *o = v
+                    .saturating_add(rng.range(10) as u8)
+                    .saturating_sub(rng.range(5) as u8);
             }
         }
-        let p = [simple, sharpness, filter_strength, autofilter as i32, n_mbs as i32];
+        let p = [
+            simple,
+            sharpness,
+            filter_strength,
+            autofilter as i32,
+            n_mbs as i32,
+        ];
 
         // C
         let mut lf_c = vec![0f64; 4 * 64];

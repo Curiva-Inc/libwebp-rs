@@ -1,6 +1,12 @@
 // Port of libwebp src/enc/filter_enc.c
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 //! Selecting the loop-filter level.
+#![allow(
+    clippy::needless_range_loop,
+    clippy::identity_op,
+    clippy::manual_memcpy,
+    clippy::manual_checked_ops
+)]
 
 use crate::dsp::dec::{
     vp8_hfilter16i, vp8_hfilter8i, vp8_simple_hfilter16i, vp8_simple_vfilter16i, vp8_vfilter16i,
