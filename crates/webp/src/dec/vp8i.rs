@@ -335,6 +335,8 @@ pub struct VP8Decoder<'a> {
     pub alpha_plane: Vec<u8>,
     /// derived from decoding options (0=off, 100=full)
     pub alpha_dithering: i32,
+    /// alpha-plane decoder object (C: `alph_dec`; see dec/alpha.rs)
+    pub alph_dec: Option<Box<crate::dec::alpha::ALPHDecoder>>,
 }
 
 /// Placeholder bit reader (C: zero-initialised `VP8BitReader`).
@@ -396,6 +398,7 @@ impl<'a> VP8Decoder<'a> {
             is_alpha_decoded: false,
             alpha_plane: Vec::new(),
             alpha_dithering: 0,
+            alph_dec: None,
         }
     }
 }

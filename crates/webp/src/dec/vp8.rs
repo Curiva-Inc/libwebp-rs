@@ -703,7 +703,7 @@ pub fn vp8_decode<'a>(
 // C: src/dec/vp8_dec.c:VP8Clear
 pub fn vp8_clear(dec: &mut VP8Decoder) {
     // WebPDeallocateAlphaMemory(dec): the alpha decoder object and plane are released.
-    dec.alpha_plane = Vec::new();
+    crate::dec::alpha::webp_deallocate_alpha_memory(dec);
     // WebPSafeFree(dec->mem)
     dec.intra_t = Vec::new();
     dec.yuv_t = Vec::new();
