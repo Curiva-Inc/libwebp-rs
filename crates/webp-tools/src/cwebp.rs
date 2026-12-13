@@ -53,7 +53,14 @@ fn read_yuv(ctx: &mut Ctx, data: &[u8], pic: &mut WebPPicture) -> bool {
     }
     let (w, h) = (pic.width, pic.height);
     img_io_util_copy_plane(data, w, &mut pic.y, pic.y_stride, w, h);
-    img_io_util_copy_plane(&data[y_plane_size..], uv_width as i32, &mut pic.u, pic.uv_stride, uv_width as i32, uv_height as i32);
+    img_io_util_copy_plane(
+        &data[y_plane_size..],
+        uv_width as i32,
+        &mut pic.u,
+        pic.uv_stride,
+        uv_width as i32,
+        uv_height as i32,
+    );
     img_io_util_copy_plane(
         &data[y_plane_size + uv_plane_size..],
         uv_width as i32,
@@ -93,7 +100,12 @@ fn read_picture(
     ok
 }
 
-fn print_byte_count(ctx: &mut Ctx, bytes: &[i32; 4], total_size: i32, totals: Option<&mut [i32; 4]>) {
+fn print_byte_count(
+    ctx: &mut Ctx,
+    bytes: &[i32; 4],
+    total_size: i32,
+    totals: Option<&mut [i32; 4]>,
+) {
     let mut total = 0;
     let mut totals = totals;
     for s in 0..4 {
@@ -103,13 +115,22 @@ fn print_byte_count(ctx: &mut Ctx, bytes: &[i32; 4], total_size: i32, totals: Op
             t[s] += bytes[s];
         }
     }
-    err!(ctx, "| {:7}  ({:.1}%)\n", total, (100f32 * total as f32 / total_size as f32) as f64);
+    err!(
+        ctx,
+        "| {:7}  ({:.1}%)\n",
+        total,
+        (100f32 * total as f32 / total_size as f32) as f64
+    );
 }
 
 fn print_percents(ctx: &mut Ctx, counts: &[i32; 4]) {
     let total = counts[0] + counts[1] + counts[2] + counts[3];
     for c in counts {
-        err!(ctx, "|     {:3}%", (100. * *c as f64 / total as f64 + 0.5) as i32);
+        err!(
+            ctx,
+            "|     {:3}%",
+            (100. * *c as f64 / total as f64 + 0.5) as i32
+        );
     }
     err!(ctx, "| {:7}\n", total);
 }
@@ -122,8 +143,18 @@ fn print_values(ctx: &mut Ctx, values: &[i32; 4]) {
 }
 
 fn print_full_lossless_info(ctx: &mut Ctx, stats: &WebPAuxStats, description: &str) {
-    err!(ctx, "Lossless-{} compressed size: {} bytes\n", description, stats.lossless_size);
-    err!(ctx, "  * Header size: {} bytes, image data size: {}\n", stats.lossless_hdr_size, stats.lossless_data_size);
+    err!(
+        ctx,
+        "Lossless-{} compressed size: {} bytes\n",
+        description,
+        stats.lossless_size
+    );
+    err!(
+        ctx,
+        "  * Header size: {} bytes, image data size: {}\n",
+        stats.lossless_hdr_size,
+        stats.lossless_data_size
+    );
     if stats.lossless_features != 0 {
         err!(ctx, "  * Lossless features used:");
         if stats.lossless_features & 1 != 0 {
@@ -140,7 +171,11 @@ fn print_full_lossless_info(ctx: &mut Ctx, stats: &WebPAuxStats, description: &s
         }
         err!(ctx, "\n");
     }
-    err!(ctx, "  * Precision Bits: histogram={}", stats.histogram_bits);
+    err!(
+        ctx,
+        "  * Precision Bits: histogram={}",
+        stats.histogram_bits
+    );
     if stats.lossless_features & 1 != 0 {
         err!(ctx, " prediction={}", stats.transform_bits);
     }
@@ -170,7 +205,13 @@ fn print_extra_info_lossless(ctx: &mut Ctx, pic: &WebPPicture, short_output: i32
     }
 }
 
-fn print_extra_info_lossy(ctx: &mut Ctx, pic: &WebPPicture, short_output: i32, full_details: i32, file_name: &str) {
+fn print_extra_info_lossy(
+    ctx: &mut Ctx,
+    pic: &WebPPicture,
+    short_output: i32,
+    full_details: i32,
+    file_name: &str,
+) {
     let stats = pic.stats.unwrap_or_default();
     if short_output != 0 {
         err!(ctx, "{:7} {:2.2}\n", stats.coded_size, stats.psnr[3] as f64);
@@ -186,7 +227,11 @@ fn print_extra_info_lossy(ctx: &mut Ctx, pic: &WebPPicture, short_output: i32, f
         "Dimension: {} x {}{}\n",
         pic.width,
         pic.height,
-        if stats.alpha_data_size != 0 { " (with alpha)" } else { "" }
+        if stats.alpha_data_size != 0 {
+            " (with alpha)"
+        } else {
+            ""
+        }
     );
     err!(
         ctx,
@@ -221,16 +266,39 @@ fn print_extra_info_lossy(ctx: &mut Ctx, pic: &WebPPicture, short_output: i32, f
             hp(stats.header_bytes[1])
         );
         if stats.alpha_data_size > 0 {
-            err!(ctx, "             transparency:   {:6} ({:.1} dB)\n", stats.alpha_data_size, stats.psnr[4] as f64);
+            err!(
+                ctx,
+                "             transparency:   {:6} ({:.1} dB)\n",
+                stats.alpha_data_size,
+                stats.psnr[4] as f64
+            );
         }
-        err!(ctx, " Residuals bytes  |segment 1|segment 2|segment 3|segment 4|  total\n");
+        err!(
+            ctx,
+            " Residuals bytes  |segment 1|segment 2|segment 3|segment 4|  total\n"
+        );
         if full_details != 0 {
             err!(ctx, "  intra4-coeffs:  ");
-            print_byte_count(ctx, &stats.residual_bytes[0], stats.coded_size, Some(&mut totals));
+            print_byte_count(
+                ctx,
+                &stats.residual_bytes[0],
+                stats.coded_size,
+                Some(&mut totals),
+            );
             err!(ctx, " intra16-coeffs:  ");
-            print_byte_count(ctx, &stats.residual_bytes[1], stats.coded_size, Some(&mut totals));
+            print_byte_count(
+                ctx,
+                &stats.residual_bytes[1],
+                stats.coded_size,
+                Some(&mut totals),
+            );
             err!(ctx, "  chroma coeffs:  ");
-            print_byte_count(ctx, &stats.residual_bytes[2], stats.coded_size, Some(&mut totals));
+            print_byte_count(
+                ctx,
+                &stats.residual_bytes[2],
+                stats.coded_size,
+                Some(&mut totals),
+            );
         }
         err!(ctx, "    macroblocks:  ");
         print_percents(ctx, &stats.segment_size);
@@ -280,27 +348,41 @@ fn dump_picture(picture: &WebPPicture, pgm_name: &str) -> bool {
     let uv_width = ((picture.width + 1) / 2) as usize;
     let uv_height = ((picture.height + 1) / 2) as usize;
     let stride = ((picture.width + 1) & !1) as usize;
-    let alpha_height = if webp_picture_has_transparency(picture) { picture.height as usize } else { 0 };
+    let alpha_height = if webp_picture_has_transparency(picture) {
+        picture.height as usize
+    } else {
+        0
+    };
     let height = picture.height as usize + uv_height + alpha_height;
     let mut f = Vec::new();
     let _ = write!(f, "P5\n{} {}\n255\n", stride, height);
     let w = picture.width as usize;
-    let get = |v: &[u8], off: usize, n: usize| -> Option<Vec<u8>> { v.get(off..off + n).map(|s| s.to_vec()) };
+    let get = |v: &[u8], off: usize, n: usize| -> Option<Vec<u8>> {
+        v.get(off..off + n).map(|s| s.to_vec())
+    };
     for y in 0..picture.height as usize {
-        let Some(r) = get(&picture.y, y * picture.y_stride as usize, w) else { return false };
+        let Some(r) = get(&picture.y, y * picture.y_stride as usize, w) else {
+            return false;
+        };
         f.extend_from_slice(&r);
         if w & 1 != 0 {
             f.push(0);
         }
     }
     for y in 0..uv_height {
-        let Some(u) = get(&picture.u, y * picture.uv_stride as usize, uv_width) else { return false };
-        let Some(v) = get(&picture.v, y * picture.uv_stride as usize, uv_width) else { return false };
+        let Some(u) = get(&picture.u, y * picture.uv_stride as usize, uv_width) else {
+            return false;
+        };
+        let Some(v) = get(&picture.v, y * picture.uv_stride as usize, uv_width) else {
+            return false;
+        };
         f.extend_from_slice(&u);
         f.extend_from_slice(&v);
     }
     for y in 0..alpha_height {
-        let Some(a) = get(&picture.a, y * picture.a_stride as usize, w) else { return false };
+        let Some(a) = get(&picture.a, y * picture.a_stride as usize, w) else {
+            return false;
+        };
         f.extend_from_slice(&a);
         if w & 1 != 0 {
             f.push(0);
@@ -315,13 +397,25 @@ fn print_metadata_info(ctx: &mut Ctx, metadata: &Metadata, metadata_written: i32
     }
     err!(ctx, "Metadata:\n");
     if metadata_written & METADATA_ICC != 0 {
-        err!(ctx, "  * ICC profile:  {:6} bytes\n", metadata.iccp.size() as i32);
+        err!(
+            ctx,
+            "  * ICC profile:  {:6} bytes\n",
+            metadata.iccp.size() as i32
+        );
     }
     if metadata_written & METADATA_EXIF != 0 {
-        err!(ctx, "  * EXIF data:    {:6} bytes\n", metadata.exif.size() as i32);
+        err!(
+            ctx,
+            "  * EXIF data:    {:6} bytes\n",
+            metadata.exif.size() as i32
+        );
     }
     if metadata_written & METADATA_XMP != 0 {
-        err!(ctx, "  * XMP data:     {:6} bytes\n", metadata.xmp.size() as i32);
+        err!(
+            ctx,
+            "  * XMP data:     {:6} bytes\n",
+            metadata.xmp.size() as i32
+        );
     }
 }
 
@@ -334,7 +428,13 @@ fn write_metadata_chunk(out: &mut Vec<u8>, fourcc: &[u8; 4], payload: &MetadataP
     }
 }
 
-fn update_flags_and_size(payload: &MetadataPayload, keep: bool, flag: i32, flags: &mut u32, metadata_size: &mut u64) -> bool {
+fn update_flags_and_size(
+    payload: &MetadataPayload,
+    keep: bool,
+    flag: i32,
+    flags: &mut u32,
+    metadata_size: &mut u64,
+) -> bool {
     if keep && payload.is_set() && payload.size() > 0 {
         *flags |= flag as u32;
         *metadata_size += (CHUNK_HEADER_SIZE + payload.size() + (payload.size() & 1)) as u64;
@@ -362,9 +462,27 @@ fn write_webp_with_metadata(
     let k_min_size = RIFF_HEADER_SIZE + CHUNK_HEADER_SIZE;
     let mut flags = 0u32;
     let mut metadata_size = 0u64;
-    let write_exif = update_flags_and_size(&metadata.exif, keep_metadata & METADATA_EXIF != 0, K_EXIF_FLAG, &mut flags, &mut metadata_size);
-    let write_iccp = update_flags_and_size(&metadata.iccp, keep_metadata & METADATA_ICC != 0, K_ICCP_FLAG, &mut flags, &mut metadata_size);
-    let write_xmp = update_flags_and_size(&metadata.xmp, keep_metadata & METADATA_XMP != 0, K_XMP_FLAG, &mut flags, &mut metadata_size);
+    let write_exif = update_flags_and_size(
+        &metadata.exif,
+        keep_metadata & METADATA_EXIF != 0,
+        K_EXIF_FLAG,
+        &mut flags,
+        &mut metadata_size,
+    );
+    let write_iccp = update_flags_and_size(
+        &metadata.iccp,
+        keep_metadata & METADATA_ICC != 0,
+        K_ICCP_FLAG,
+        &mut flags,
+        &mut metadata_size,
+    );
+    let write_xmp = update_flags_and_size(
+        &metadata.xmp,
+        keep_metadata & METADATA_XMP != 0,
+        K_XMP_FLAG,
+        &mut flags,
+        &mut metadata_size,
+    );
     let mut webp: &[u8] = memory;
     let mut webp_size = memory.len();
     *metadata_written = 0;
@@ -372,13 +490,22 @@ fn write_webp_with_metadata(
         return false;
     }
     if (webp_size - CHUNK_HEADER_SIZE) as u64 + metadata_size > k_max_chunk_payload {
-        err!(ctx, "Error! Addition of metadata would exceed container size limit.\n");
+        err!(
+            ctx,
+            "Error! Addition of metadata would exceed container size limit.\n"
+        );
         return false;
     }
     if metadata_size > 0 {
         const K_VP8X_CHUNK_SIZE: usize = 18;
         let has_vp8x = &webp[RIFF_HEADER_SIZE..RIFF_HEADER_SIZE + TAG_SIZE] == b"VP8X";
-        let riff_size = ((webp_size - CHUNK_HEADER_SIZE) as u64 + if has_vp8x { 0 } else { K_VP8X_CHUNK_SIZE as u64 } + metadata_size) as u32;
+        let riff_size = ((webp_size - CHUNK_HEADER_SIZE) as u64
+            + if has_vp8x {
+                0
+            } else {
+                K_VP8X_CHUNK_SIZE as u64
+            }
+            + metadata_size) as u32;
         out.extend_from_slice(&webp[..TAG_SIZE]);
         out.extend_from_slice(&riff_size.to_le_bytes());
         webp = &webp[CHUNK_HEADER_SIZE..];
@@ -426,7 +553,10 @@ fn apply_resize_mode(resize_mode: i32, pic: &WebPPicture, resize_w: &mut i32, re
     let (src_w, src_h) = (pic.width, pic.height);
     let (dst_w, dst_h) = (*resize_w, *resize_h);
     if resize_mode == RESIZE_MODE_DOWN_ONLY {
-        if (dst_w == 0 && src_h <= dst_h) || (dst_h == 0 && src_w <= dst_w) || (src_w <= dst_w && src_h <= dst_h) {
+        if (dst_w == 0 && src_h <= dst_h)
+            || (dst_h == 0 && src_w <= dst_w)
+            || (src_w <= dst_w && src_h <= dst_h)
+        {
             *resize_w = 0;
             *resize_h = 0;
         }
@@ -442,7 +572,11 @@ fn help_short(ctx: &mut Ctx) {
 
 fn help_long(ctx: &mut Ctx) {
     out!(ctx, "{}", include_str!("help/cwebp_long.txt"));
-    out!(ctx, "Supported input formats:\n  {}\n", webp_get_enabled_input_file_formats());
+    out!(
+        ctx,
+        "Supported input formats:\n  {}\n",
+        webp_get_enabled_input_file_formats()
+    );
 }
 
 const K_ERROR_MESSAGES: [&str; 11] = [
@@ -564,8 +698,17 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
             picture.width = int!(c + 1);
             picture.height = int!(c + 2);
             c += 2;
-            if picture.width > WEBP_MAX_DIMENSION || picture.width < 0 || picture.height > WEBP_MAX_DIMENSION || picture.height < 0 {
-                err!(ctx, "Specified dimension ({} x {}) is out of range.\n", picture.width, picture.height);
+            if picture.width > WEBP_MAX_DIMENSION
+                || picture.width < 0
+                || picture.height > WEBP_MAX_DIMENSION
+                || picture.height < 0
+            {
+                err!(
+                    ctx,
+                    "Specified dimension ({} x {}) is out of range.\n",
+                    picture.width,
+                    picture.height
+                );
                 fail!();
             }
         } else if s == "-m" && c + 1 < argc {
@@ -708,7 +851,13 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
         } else if s == "-version" {
             let version = webp_get_encoder_version();
             let sharpyuv_version = sharp_yuv_get_version();
-            out!(ctx, "{}.{}.{}\n", (version >> 16) & 0xff, (version >> 8) & 0xff, version & 0xff);
+            out!(
+                ctx,
+                "{}.{}.{}\n",
+                (version >> 16) & 0xff,
+                (version >> 8) & 0xff,
+                version & 0xff
+            );
             out!(
                 ctx,
                 "libsharpyuv: {}.{}.{}\n",
@@ -741,8 +890,13 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
                 fail!();
             }
         } else if s == "-metadata" && c + 1 < argc {
-            const K_TOKENS: [(&str, i32); 5] =
-                [("all", METADATA_ALL), ("none", 0), ("exif", METADATA_EXIF), ("icc", METADATA_ICC), ("xmp", METADATA_XMP)];
+            const K_TOKENS: [(&str, i32); 5] = [
+                ("all", METADATA_ALL),
+                ("none", 0),
+                ("exif", METADATA_EXIF),
+                ("icc", METADATA_ICC),
+                ("xmp", METADATA_XMP),
+            ];
             c += 1;
             let list = a(c);
             let mut start = 0usize;
@@ -830,7 +984,11 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
         d
     };
     {
-        let md = if keep_metadata == 0 { None } else { Some(&mut metadata) };
+        let md = if keep_metadata == 0 {
+            None
+        } else {
+            Some(&mut metadata)
+        };
         if !read_picture(ctx, &in_file, &mut picture, keep_alpha, md) {
             err!(ctx, "Error! Cannot read input picture file '{}'\n", in_file);
             fail!();
@@ -857,8 +1015,8 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
         let read_time = lap(&mut t_last);
         err!(ctx, "Time to read input: {:.3}s\n", read_time);
     }
-    let use_memory_writer =
-        (out_file.is_some() && keep_metadata != 0) || (!quiet && print_distortion >= 0 && config.lossless != 0 && config.near_lossless < 100);
+    let use_memory_writer = (out_file.is_some() && keep_metadata != 0)
+        || (!quiet && print_distortion >= 0 && config.lossless != 0 && config.near_lossless < 100);
 
     // Open the output.
     let sink: Rc<RefCell<Sink>>;
@@ -887,7 +1045,9 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
         }
         if use_memory_writer {
             let m = Rc::clone(&memory_writer);
-            picture.writer = Some(Rc::new(RefCell::new(move |d: &[u8]| m.borrow_mut().write(d))));
+            picture.writer = Some(Rc::new(RefCell::new(move |d: &[u8]| {
+                m.borrow_mut().write(d)
+            })));
         } else {
             picture.writer = Some(sink_writer(&sink));
         }
@@ -895,10 +1055,15 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
         sink = Rc::new(RefCell::new(Sink::Mem(Vec::new())));
         if use_memory_writer {
             let m = Rc::clone(&memory_writer);
-            picture.writer = Some(Rc::new(RefCell::new(move |d: &[u8]| m.borrow_mut().write(d))));
+            picture.writer = Some(Rc::new(RefCell::new(move |d: &[u8]| {
+                m.borrow_mut().write(d)
+            })));
         }
         if !quiet && short_output == 0 {
-            err!(ctx, "No output file specified (no -o flag). Encoding will\n");
+            err!(
+                ctx,
+                "No output file specified (no -o flag). Encoding will\n"
+            );
             err!(ctx, "be performed, but its results discarded.\n\n");
         }
     }
@@ -987,7 +1152,12 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
     }
     if !encoded {
         err!(ctx, "Error! Cannot encode picture as WebP\n");
-        err!(ctx, "Error code: {} ({})\n", picture.error_code as i32, K_ERROR_MESSAGES[picture.error_code as usize]);
+        err!(
+            ctx,
+            "Error code: {} ({})\n",
+            picture.error_code as i32,
+            K_ERROR_MESSAGES[picture.error_code as usize]
+        );
         flush_sink(ctx, &sink, out_is_stdout);
         fail!();
     }
@@ -1007,11 +1177,21 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
             picture.use_argb = 1;
             ctx.sync();
             let mem = memory_writer.borrow();
-            let ok = read_webp(mem.bytes(), &mut picture, webp_picture_has_transparency(&original_picture), None);
+            let ok = read_webp(
+                mem.bytes(),
+                &mut picture,
+                webp_picture_has_transparency(&original_picture),
+                None,
+            );
             drop(mem);
             if !ok {
                 err!(ctx, "Error! Cannot decode encoded WebP bitstream\n");
-                err!(ctx, "Error code: {} ({})\n", picture.error_code as i32, K_ERROR_MESSAGES[picture.error_code as usize]);
+                err!(
+                    ctx,
+                    "Error code: {} ({})\n",
+                    picture.error_code as i32,
+                    K_ERROR_MESSAGES[picture.error_code as usize]
+                );
                 fail!();
             }
             picture.stats = enc_stats;
@@ -1022,7 +1202,10 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
     // Write the YUV planes to a PGM file. Only available for lossy.
     if let Some(df) = &dump_file {
         if picture.use_argb != 0 {
-            err!(ctx, "Warning: can't dump file (-d option) in lossless mode.\n");
+            err!(
+                ctx,
+                "Warning: can't dump file (-d option) in lossless mode.\n"
+            );
         } else if !dump_picture(&picture, df) {
             err!(ctx, "Warning, couldn't dump picture {}\n", df);
         }
@@ -1031,7 +1214,15 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
     if use_memory_writer && has_out {
         let mut bytes = Vec::new();
         let mem = memory_writer.borrow();
-        let ok = write_webp_with_metadata(ctx, &mut bytes, &picture, mem.bytes(), &metadata, keep_metadata, &mut metadata_written);
+        let ok = write_webp_with_metadata(
+            ctx,
+            &mut bytes,
+            &picture,
+            mem.bytes(),
+            &metadata,
+            keep_metadata,
+            &mut metadata_written,
+        );
         drop(mem);
         let ok = ok && {
             let mut s = sink.borrow_mut();
@@ -1056,7 +1247,11 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
     if !has_out && keep_metadata != 0 {
         let mut u1 = 0u32;
         let mut u2 = 0u64;
-        for (payload, flag) in [(&metadata.exif, METADATA_EXIF), (&metadata.iccp, METADATA_ICC), (&metadata.xmp, METADATA_XMP)] {
+        for (payload, flag) in [
+            (&metadata.exif, METADATA_EXIF),
+            (&metadata.iccp, METADATA_ICC),
+            (&metadata.xmp, METADATA_XMP),
+        ] {
             if update_flags_and_size(payload, keep_metadata & flag != 0, 0, &mut u1, &mut u2) {
                 metadata_written |= flag;
             }
@@ -1076,7 +1271,9 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
         }
         if print_distortion >= 0 {
             const NAMES: [&str; 3] = ["PSNR", "SSIM", "LSIM"];
-            let Some(values) = webp_picture_distortion(&picture, &original_picture, print_distortion) else {
+            let Some(values) =
+                webp_picture_distortion(&picture, &original_picture, print_distortion)
+            else {
                 err!(ctx, "Error while computing the distortion.\n");
                 fail!();
             };
@@ -1092,7 +1289,12 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
                     values[4] as f64
                 );
             } else {
-                err!(ctx, "{:7} {:.4}\n", picture.stats.unwrap_or_default().coded_size, values[4] as f64);
+                err!(
+                    ctx,
+                    "{:7} {:.4}\n",
+                    picture.stats.unwrap_or_default().coded_size,
+                    values[4] as f64
+                );
             }
         }
         if short_output == 0 {

@@ -54,10 +54,37 @@ fn dwebp_matches_c() {
         &["-pam", "-pixel_format", "rgbA_4444"],
         &["-pam", "-pixel_format", "YUV"],
         &["-pam", "-pixel_format", "YUVA"],
-        &["-pam", "-pixel_format", "BGR", "-external_memory", "2", "-flip"],
+        &[
+            "-pam",
+            "-pixel_format",
+            "BGR",
+            "-external_memory",
+            "2",
+            "-flip",
+        ],
         &["-pam", "-pixel_format", "YUVA", "-external_memory", "1"],
-        &["-pam", "-pixel_format", "YUV", "-external_memory", "2", "-crop", "2", "2", "8", "8"],
-        &["-pam", "-pixel_format", "RGB_565", "-external_memory", "1", "-resize", "9", "9"],
+        &[
+            "-pam",
+            "-pixel_format",
+            "YUV",
+            "-external_memory",
+            "2",
+            "-crop",
+            "2",
+            "2",
+            "8",
+            "8",
+        ],
+        &[
+            "-pam",
+            "-pixel_format",
+            "RGB_565",
+            "-external_memory",
+            "1",
+            "-resize",
+            "9",
+            "9",
+        ],
         &["-pam", "-pixel_format", "bogus"],
         &["-pam", "-external_memory", "3"],
         &["-pam", "-external_memory", "x"],
@@ -74,9 +101,19 @@ fn dwebp_matches_c() {
         // No -o: informational output only.
         b.case("dwebp", &["in.webp"], &[("in.webp", data)], b"");
         b.case("dwebp", &["in.webp", "-quiet"], &[("in.webp", data)], b"");
-        b.case("dwebp", &["-nofancy", "in.webp", "-pam", "-o", "-"], &[("in.webp", data)], b"");
+        b.case(
+            "dwebp",
+            &["-nofancy", "in.webp", "-pam", "-o", "-"],
+            &[("in.webp", data)],
+            b"",
+        );
         b.case("dwebp", &["-", "-ppm", "-o", "out.ppm"], &[], data);
-        b.case("dwebp", &["--", "in.webp", "-o", "out.pam"], &[("in.webp", data)], b"");
+        b.case(
+            "dwebp",
+            &["--", "in.webp", "-o", "out.pam"],
+            &[("in.webp", data)],
+            b"",
+        );
         b.case("dwebp", &["--", "-o", "out.pam"], &[("-o", data)], b"");
     }
     // Error behaviours.
@@ -114,16 +151,33 @@ fn dwebp_matches_c() {
         b.case("dwebp", c, &ins, b"");
     }
     // Animated input (built with the C webpmux).
-    let imgs: Vec<&Vec<u8>> = files.iter().map(|(_, d)| d).filter(|d| d.len() > 30).take(2).collect();
+    let imgs: Vec<&Vec<u8>> = files
+        .iter()
+        .map(|(_, d)| d)
+        .filter(|d| d.len() > 30)
+        .take(2)
+        .collect();
     let r = run_bin(
         &oracle_bin("webpmux"),
-        &["-frame", "a.webp", "+100", "-frame", "b.webp", "+100", "-o", "o.webp"],
+        &[
+            "-frame", "a.webp", "+100", "-frame", "b.webp", "+100", "-o", "o.webp",
+        ],
         &[("a.webp", imgs[0]), ("b.webp", imgs[1])],
         b"",
     );
     let anim = &r.files["o.webp"];
-    b.case("dwebp", &["anim.webp", "-pam", "-o", "x.pam"], &[("anim.webp", anim)], b"");
-    b.case("dwebp", &["anim.webp", "-pam", "-incremental", "-o", "x.pam"], &[("anim.webp", anim)], b"");
+    b.case(
+        "dwebp",
+        &["anim.webp", "-pam", "-o", "x.pam"],
+        &[("anim.webp", anim)],
+        b"",
+    );
+    b.case(
+        "dwebp",
+        &["anim.webp", "-pam", "-incremental", "-o", "x.pam"],
+        &[("anim.webp", anim)],
+        b"",
+    );
     eprintln!("dwebp corpus: {} files", files.len());
     b.finish();
 }

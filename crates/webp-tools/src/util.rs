@@ -58,7 +58,11 @@ pub fn get_uint(ctx: &mut Ctx, v: Option<&str>, base: u32, error: &mut bool) -> 
     };
     if !ok && !*error {
         *error = true;
-        err!(ctx, "Error! '{}' is not an integer.\n", v.unwrap_or("(null)"));
+        err!(
+            ctx,
+            "Error! '{}' is not an integer.\n",
+            v.unwrap_or("(null)")
+        );
     }
     n as u32
 }
@@ -102,7 +106,11 @@ fn strtod(s: &str) -> Option<f64> {
     let rest = s[i..].to_ascii_lowercase();
     let neg = b.get(start) == Some(&b'-');
     if rest.starts_with("infinity") || rest.starts_with("inf") {
-        return Some(if neg { f64::NEG_INFINITY } else { f64::INFINITY });
+        return Some(if neg {
+            f64::NEG_INFINITY
+        } else {
+            f64::INFINITY
+        });
     }
     if rest.starts_with("nan") {
         return Some(f64::NAN);
@@ -172,7 +180,10 @@ pub fn read_file(ctx: &mut Ctx, name: &str) -> Option<Vec<u8>> {
             None
         }
         Ok(d) => Some(d),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound || e.kind() == std::io::ErrorKind::PermissionDenied => {
+        Err(e)
+            if e.kind() == std::io::ErrorKind::NotFound
+                || e.kind() == std::io::ErrorKind::PermissionDenied =>
+        {
             err!(ctx, "cannot open input file '{}'\n", name);
             None
         }

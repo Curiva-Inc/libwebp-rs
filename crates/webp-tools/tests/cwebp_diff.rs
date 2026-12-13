@@ -18,7 +18,16 @@ fn cwebp_matches_c() {
     let mut b = Batch::new("cwebp");
     // 1. Every image kind x alpha x size under the default settings and under lossless.
     let sizes = [(1usize, 1usize), (2, 3), (17, 19), (48, 40), (65, 33)];
-    let kinds = [Kind::Gradient, Kind::Noise, Kind::Checker, Kind::Blocks, Kind::Photo, Kind::Palette4, Kind::Flat, Kind::Text];
+    let kinds = [
+        Kind::Gradient,
+        Kind::Noise,
+        Kind::Checker,
+        Kind::Blocks,
+        Kind::Photo,
+        Kind::Palette4,
+        Kind::Flat,
+        Kind::Text,
+    ];
     let alphas = [Alpha::Opaque, Alpha::Binary, Alpha::Smooth, Alpha::Noisy];
     let mut n = 0u64;
     for &k in &kinds {
@@ -43,9 +52,24 @@ fn cwebp_matches_c() {
 
     // 2. Option sweeps on a few representative images.
     let reps: Vec<(String, Vec<u8>, usize, usize)> = vec![
-        ("photo".into(), image(Kind::Photo, Alpha::Opaque, 64, 48, 5), 64, 48),
-        ("alpha".into(), image(Kind::Blocks, Alpha::Smooth, 50, 37, 6), 50, 37),
-        ("bin".into(), image(Kind::Text, Alpha::Binary, 40, 40, 7), 40, 40),
+        (
+            "photo".into(),
+            image(Kind::Photo, Alpha::Opaque, 64, 48, 5),
+            64,
+            48,
+        ),
+        (
+            "alpha".into(),
+            image(Kind::Blocks, Alpha::Smooth, 50, 37, 6),
+            50,
+            37,
+        ),
+        (
+            "bin".into(),
+            image(Kind::Text, Alpha::Binary, 40, 40, 7),
+            40,
+            40,
+        ),
     ];
     let sweeps: Vec<Vec<&str>> = vec![
         vec!["-q", "0"],
@@ -185,8 +209,18 @@ fn cwebp_matches_c() {
         args2.push("-short");
         b.case("cwebp", &args2, &[(fname.as_str(), &data)], b"");
         b.case("cwebp", &["-q", "40", "-", "-o", "-"], &[], &data);
-        b.case("cwebp", &["-lossless", "--", fname.as_str(), "-o", "out.webp"], &[(fname.as_str(), &data)], b"");
-        b.case("cwebp", &["-lossless", "-q", "50", fname.as_str(), "-o", "-", "-quiet"], &[(fname.as_str(), &data)], b"");
+        b.case(
+            "cwebp",
+            &["-lossless", "--", fname.as_str(), "-o", "out.webp"],
+            &[(fname.as_str(), &data)],
+            b"",
+        );
+        b.case(
+            "cwebp",
+            &["-lossless", "-q", "50", fname.as_str(), "-o", "-", "-quiet"],
+            &[(fname.as_str(), &data)],
+            b"",
+        );
     }
 
     // 3. Raw YUV input with -s.
@@ -197,19 +231,34 @@ fn cwebp_matches_c() {
         let yuv: Vec<u8> = (0..w * h + 2 * uvw * uvh).map(|_| rng.byte()).collect();
         let ws = w.to_string();
         let hs = h.to_string();
-        for extra in [&[][..], &["-lossless"], &["-q", "20", "-m", "1"], &["-sharp_yuv"]] {
+        for extra in [
+            &[][..],
+            &["-lossless"],
+            &["-q", "20", "-m", "1"],
+            &["-sharp_yuv"],
+        ] {
             let mut args: Vec<&str> = vec!["-s", ws.as_str(), hs.as_str()];
             args.extend_from_slice(extra);
             args.extend_from_slice(&["in.yuv", "-o", "out.webp"]);
             b.case("cwebp", &args, &[("in.yuv", &yuv)], b"");
         }
         // wrong size
-        b.case("cwebp", &["-s", ws.as_str(), hs.as_str(), "in.yuv", "-o", "out.webp"], &[("in.yuv", &yuv[1..])], b"");
+        b.case(
+            "cwebp",
+            &["-s", ws.as_str(), hs.as_str(), "in.yuv", "-o", "out.webp"],
+            &[("in.yuv", &yuv[1..])],
+            b"",
+        );
     }
 
     // 4. WebP input (with metadata through the C webpmux), including every -metadata spelling.
     let corp = corpus(211);
-    let base: Vec<&Vec<u8>> = corp.iter().map(|(_, d)| d).filter(|d| d.len() > 30).take(4).collect();
+    let base: Vec<&Vec<u8>> = corp
+        .iter()
+        .map(|(_, d)| d)
+        .filter(|d| d.len() > 30)
+        .take(4)
+        .collect();
     let meta_icc = b"ICCPROFILEDATA-123".to_vec();
     let meta_exif = b"Exif\0\0EXIFDATAxyz".to_vec();
     let meta_xmp = b"<x:xmpmeta>hello</x:xmpmeta>1".to_vec();
@@ -218,31 +267,90 @@ fn cwebp_matches_c() {
         let steps = [("icc", &meta_icc), ("exif", &meta_exif), ("xmp", &meta_xmp)];
         let mut cur = (*img).clone();
         for (kind, m) in steps {
-            let r = run_bin(&oracle_bin("webpmux"), &["-set", kind, "m.bin", "i.webp", "-o", "o.webp"], &[("i.webp", &cur), ("m.bin", m)], b"");
+            let r = run_bin(
+                &oracle_bin("webpmux"),
+                &["-set", kind, "m.bin", "i.webp", "-o", "o.webp"],
+                &[("i.webp", &cur), ("m.bin", m)],
+                b"",
+            );
             cur = r.files["o.webp"].clone();
         }
         with_meta.push(cur);
     }
     for (i, wm) in with_meta.iter().enumerate() {
-        for md in ["all", "none", "exif", "icc", "xmp", "icc,xmp", "exif,exif", "all,none", "none,exif", "bogus", "exif,", ",exif", "exif,bogus"] {
+        for md in [
+            "all",
+            "none",
+            "exif",
+            "icc",
+            "xmp",
+            "icc,xmp",
+            "exif,exif",
+            "all,none",
+            "none,exif",
+            "bogus",
+            "exif,",
+            ",exif",
+            "exif,bogus",
+        ] {
             for extra in [&[][..], &["-lossless"], &["-quiet"], &["-short"]] {
                 let mut args: Vec<&str> = vec!["-metadata", md];
                 args.extend_from_slice(extra);
                 args.extend_from_slice(&["in.webp", "-o", "out.webp"]);
                 b.case("cwebp", &args, &[("in.webp", wm)], b"");
             }
-            b.case("cwebp", &["-metadata", md, "in.webp"], &[("in.webp", wm)], b"");
+            b.case(
+                "cwebp",
+                &["-metadata", md, "in.webp"],
+                &[("in.webp", wm)],
+                b"",
+            );
         }
-        b.case("cwebp", &["in.webp", "-o", "out.webp", "-q", "50"], &[("in.webp", &base[i].clone())], b"");
-        b.case("cwebp", &["in.webp", "-o", "out.webp", "-lossless", "-noalpha"], &[("in.webp", &base[i].clone())], b"");
-        b.case("cwebp", &["-metadata", "all", "-lossless", "-print_psnr", "-near_lossless", "50", "in.webp", "-o", "out.webp"], &[("in.webp", wm)], b"");
+        b.case(
+            "cwebp",
+            &["in.webp", "-o", "out.webp", "-q", "50"],
+            &[("in.webp", &base[i].clone())],
+            b"",
+        );
+        b.case(
+            "cwebp",
+            &["in.webp", "-o", "out.webp", "-lossless", "-noalpha"],
+            &[("in.webp", &base[i].clone())],
+            b"",
+        );
+        b.case(
+            "cwebp",
+            &[
+                "-metadata",
+                "all",
+                "-lossless",
+                "-print_psnr",
+                "-near_lossless",
+                "50",
+                "in.webp",
+                "-o",
+                "out.webp",
+            ],
+            &[("in.webp", wm)],
+            b"",
+        );
     }
     // Metadata on a lossless-with-alpha result and on an input with alpha.
     let ai = image(Kind::Blocks, Alpha::Smooth, 33, 21, 4);
     let anim_src = ("a.pam", pam(&ai, 33, 21));
-    let r = run_bin(&oracle_bin("cwebp"), &["-lossless", "a.pam", "-o", "a.webp", "-quiet"], &[(anim_src.0, &anim_src.1)], b"");
+    let r = run_bin(
+        &oracle_bin("cwebp"),
+        &["-lossless", "a.pam", "-o", "a.webp", "-quiet"],
+        &[(anim_src.0, &anim_src.1)],
+        b"",
+    );
     let a_webp = r.files["a.webp"].clone();
-    let r = run_bin(&oracle_bin("webpmux"), &["-set", "exif", "m.bin", "a.webp", "-o", "o.webp"], &[("a.webp", &a_webp), ("m.bin", &meta_exif)], b"");
+    let r = run_bin(
+        &oracle_bin("webpmux"),
+        &["-set", "exif", "m.bin", "a.webp", "-o", "o.webp"],
+        &[("a.webp", &a_webp), ("m.bin", &meta_exif)],
+        b"",
+    );
     let a_meta = r.files["o.webp"].clone();
     for md in ["all", "exif", "xmp"] {
         for extra in [&[][..], &["-lossless"], &["-q", "40"]] {
@@ -257,7 +365,6 @@ fn cwebp_matches_c() {
     let img = ppm(&image(Kind::Photo, Alpha::Opaque, 20, 20, 3), 20, 20);
     let ins: Vec<(&str, &[u8])> = vec![
         ("in.ppm", &img),
-        
         ("junk.bin", b"hello world, this is not an image"),
         ("tiny.bin", b"abc"),
         ("empty.ppm", b""),

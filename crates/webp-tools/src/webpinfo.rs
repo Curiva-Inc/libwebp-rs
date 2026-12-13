@@ -11,7 +11,12 @@ use webp::mux::muxinternal::{ALPHA_FLAG, ANIMATION_FLAG, EXIF_FLAG, ICCP_FLAG, X
 use webp::types::*;
 
 const K_FORMATS: [&str; 3] = ["Unknown", "Lossy", "Lossless"];
-const K_LOSSLESS_TRANSFORMS: [&str; 4] = ["Predictor", "Cross Color", "Subtract Green", "Color Indexing"];
+const K_LOSSLESS_TRANSFORMS: [&str; 4] = [
+    "Predictor",
+    "Cross Color",
+    "Subtract Green",
+    "Color Indexing",
+];
 const K_ALPHA_FILTER_METHODS: [&str; 4] = ["None", "Horizontal", "Vertical", "Gradient"];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -37,7 +42,9 @@ const CHUNK_XMP: usize = 8;
 const CHUNK_UNKNOWN: usize = 9;
 const CHUNK_TYPES: usize = CHUNK_UNKNOWN;
 
-const K_TAGS: [&[u8; 4]; CHUNK_TYPES] = [b"VP8 ", b"VP8L", b"VP8X", b"ALPH", b"ANIM", b"ANMF", b"ICCP", b"EXIF", b"XMP "];
+const K_TAGS: [&[u8; 4]; CHUNK_TYPES] = [
+    b"VP8 ", b"VP8L", b"VP8X", b"ALPH", b"ANIM", b"ANMF", b"ICCP", b"EXIF", b"XMP ",
+];
 
 struct ChunkData {
     offset: usize,
@@ -153,7 +160,12 @@ fn parse_lossy_segment_header(ctx: &mut Ctx, w: &Info, data: &[u8], bp: &mut u64
         let (mut update_map, mut update_data) = (0, 0);
         get_bits!(ctx, w, data, bp, update_map, 1);
         get_bits!(ctx, w, data, bp, update_data, 1);
-        out!(ctx, "  Update map:       {}\n  Update data:      {}\n", update_map, update_data);
+        out!(
+            ctx,
+            "  Update map:       {}\n  Update data:      {}\n",
+            update_map,
+            update_data
+        );
         if update_data != 0 {
             let mut a_delta = 0;
             let mut quantizer = [0i32; 4];
@@ -174,7 +186,14 @@ fn parse_lossy_segment_header(ctx: &mut Ctx, w: &Info, data: &[u8], bp: &mut u64
                     get_signed_bits!(ctx, w, data, bp, *f, 6);
                 }
             }
-            out!(ctx, "  Quantizer:        {} {} {} {}\n", quantizer[0], quantizer[1], quantizer[2], quantizer[3]);
+            out!(
+                ctx,
+                "  Quantizer:        {} {} {} {}\n",
+                quantizer[0],
+                quantizer[1],
+                quantizer[2],
+                quantizer[3]
+            );
             out!(
                 ctx,
                 "  Filter strength:  {} {} {} {}\n",
@@ -193,7 +212,13 @@ fn parse_lossy_segment_header(ctx: &mut Ctx, w: &Info, data: &[u8], bp: &mut u64
                     get_bits!(ctx, w, data, bp, *p, 8);
                 }
             }
-            out!(ctx, "  Prob segment:     {} {} {}\n", prob_segment[0], prob_segment[1], prob_segment[2]);
+            out!(
+                ctx,
+                "  Prob segment:     {} {} {}\n",
+                prob_segment[0],
+                prob_segment[1],
+                prob_segment[2]
+            );
         }
     }
     Status::Ok
@@ -300,7 +325,9 @@ fn parse_lossy_header(ctx: &mut Ctx, w: &Info, payload: &[u8]) -> Status {
         let mut part_data_size = data_size - partition0_length - ((num_parts - 1) * 3) as usize;
         out!(ctx, "  Total partitions: {}\n", num_parts);
         for i in 1..num_parts {
-            let psize = data[part_size] as usize | ((data[part_size + 1] as usize) << 8) | ((data[part_size + 2] as usize) << 16);
+            let psize = data[part_size] as usize
+                | ((data[part_size + 1] as usize) << 8)
+                | ((data[part_size + 2] as usize) << 16);
             if psize > part_data_size {
                 log_error(ctx, w, "Truncated partition.");
                 return Status::TruncatedData;
@@ -312,7 +339,8 @@ fn parse_lossy_header(ctx: &mut Ctx, w: &Info, payload: &[u8]) -> Status {
     }
     {
         let (mut base_q, mut bit) = (0, 0);
-        let (mut dq_y1_dc, mut dq_y2_dc, mut dq_y2_ac, mut dq_uv_dc, mut dq_uv_ac) = (0, 0, 0, 0, 0);
+        let (mut dq_y1_dc, mut dq_y2_dc, mut dq_y2_ac, mut dq_uv_dc, mut dq_uv_ac) =
+            (0, 0, 0, 0, 0);
         get_bits!(ctx, w, data, bp, base_q, 7);
         get_bits!(ctx, w, data, bp, bit, 1);
         if bit != 0 {
@@ -379,11 +407,20 @@ macro_rules! ll_get_bits {
 fn parse_lossless_transform(ctx: &mut Ctx, w: &Info, data: &[u8], bp: &mut u64) -> Status {
     let mut use_transform = 0;
     ll_get_bits!(ctx, w, data, bp, use_transform, 1);
-    out!(ctx, "  Use transform:    {}\n", if use_transform != 0 { "Yes" } else { "No" });
+    out!(
+        ctx,
+        "  Use transform:    {}\n",
+        if use_transform != 0 { "Yes" } else { "No" }
+    );
     if use_transform != 0 {
         let mut type_ = 0;
         ll_get_bits!(ctx, w, data, bp, type_, 2);
-        out!(ctx, "  1st transform:    {} ({})\n", K_LOSSLESS_TRANSFORMS[type_ as usize], type_);
+        out!(
+            ctx,
+            "  1st transform:    {} ({})\n",
+            K_LOSSLESS_TRANSFORMS[type_ as usize],
+            type_
+        );
         match type_ {
             PREDICTOR_TRANSFORM | CROSS_COLOR_TRANSFORM => {
                 let mut block_size = 0;
@@ -445,7 +482,12 @@ fn parse_alpha_header(ctx: &mut Ctx, w: &mut Info, payload: &[u8]) -> Status {
     let pre_processing = ((data[0] >> 4) & 0x03) as i32;
     let reserved_bits = (data[0] >> 6) & 0x03;
     out!(ctx, "  Compression:      {}\n", compression_method);
-    out!(ctx, "  Filter:           {} ({})\n", K_ALPHA_FILTER_METHODS[filter], filter);
+    out!(
+        ctx,
+        "  Filter:           {} ({})\n",
+        K_ALPHA_FILTER_METHODS[filter],
+        filter
+    );
     out!(ctx, "  Pre-processing:   {}\n", pre_processing);
     if compression_method > ALPHA_LOSSLESS_COMPRESSION {
         log_error(ctx, w, "Invalid Alpha compression method.");
@@ -508,7 +550,11 @@ fn parse_riff_header(ctx: &mut Ctx, w: &mut Info, mem: &mut Mem) -> Status {
 }
 
 fn parse_chunk(ctx: &mut Ctx, w: &Info, mem: &mut Mem, cd: &mut ChunkData) -> Status {
-    *cd = ChunkData { offset: 0, size: 0, id: 0 };
+    *cd = ChunkData {
+        offset: 0,
+        size: 0,
+        id: 0,
+    };
     if mem.end - mem.start < CHUNK_HEADER_SIZE {
         log_error(ctx, w, "Truncated data detected when parsing chunk header.");
         return Status::TruncatedData;
@@ -524,7 +570,11 @@ fn parse_chunk(ctx: &mut Ctx, w: &Info, mem: &mut Mem, cd: &mut ChunkData) -> St
         return Status::InvalidParam;
     }
     if payload_size_padded as usize > mem.end - mem.start {
-        log_error(ctx, w, "Truncated data detected when parsing chunk payload.");
+        log_error(
+            ctx,
+            w,
+            "Truncated data detected when parsing chunk payload.",
+        );
         return Status::TruncatedData;
     }
     let mut i = 0;
@@ -542,7 +592,11 @@ fn parse_chunk(ctx: &mut Ctx, w: &Info, mem: &mut Mem, cd: &mut ChunkData) -> St
             log_error(ctx, w, "ANMF chunk size should always be even.");
             return Status::ParseError;
         }
-        mem.start += if payload_size as usize >= ANMF_CHUNK_SIZE { ANMF_CHUNK_SIZE } else { payload_size_padded as usize };
+        mem.start += if payload_size as usize >= ANMF_CHUNK_SIZE {
+            ANMF_CHUNK_SIZE
+        } else {
+            payload_size_padded as usize
+        };
     } else {
         mem.start += payload_size_padded as usize;
     }
@@ -553,8 +607,15 @@ fn parse_chunk(ctx: &mut Ctx, w: &Info, mem: &mut Mem, cd: &mut ChunkData) -> St
 
 fn process_vp8x_chunk(ctx: &mut Ctx, cd: &ChunkData, buf: &[u8], w: &mut Info) -> Status {
     let data = &buf[cd.offset + CHUNK_HEADER_SIZE..];
-    if w.chunk_counts[CHUNK_VP8] != 0 || w.chunk_counts[CHUNK_VP8L] != 0 || w.chunk_counts[CHUNK_VP8X] != 0 {
-        log_error(ctx, w, "Already seen a VP8/VP8L/VP8X chunk when parsing VP8X chunk.");
+    if w.chunk_counts[CHUNK_VP8] != 0
+        || w.chunk_counts[CHUNK_VP8L] != 0
+        || w.chunk_counts[CHUNK_VP8X] != 0
+    {
+        log_error(
+            ctx,
+            w,
+            "Already seen a VP8/VP8L/VP8X chunk when parsing VP8X chunk.",
+        );
         return Status::ParseError;
     }
     if cd.size != VP8X_CHUNK_SIZE + CHUNK_HEADER_SIZE {
@@ -575,7 +636,12 @@ fn process_vp8x_chunk(ctx: &mut Ctx, cd: &ChunkData, buf: &[u8], w: &mut Info) -
             (w.feature_flags as u32 & XMP_FLAG != 0) as i32,
             (w.feature_flags as u32 & ANIMATION_FLAG != 0) as i32
         );
-        out!(ctx, "  Canvas size {} x {}\n", w.canvas_width, w.canvas_height);
+        out!(
+            ctx,
+            "  Canvas size {} x {}\n",
+            w.canvas_width,
+            w.canvas_height
+        );
     }
     if w.canvas_width as i64 > MAX_CANVAS_SIZE as i64 {
         log_warn(ctx, w, "Canvas width is out of range in VP8X chunk.");
@@ -663,7 +729,9 @@ fn process_anmf_chunk(ctx: &mut Ctx, cd: &ChunkData, buf: &[u8], w: &mut Info) -
         log_error(ctx, w, "Invalid offset parameters in ANMF chunk.");
         return Status::InvalidParam;
     }
-    if offset_x as u64 + width as u64 > w.canvas_width as u64 || offset_y as u64 + height as u64 > w.canvas_height as u64 {
+    if offset_x as u64 + width as u64 > w.canvas_width as u64
+        || offset_y as u64 + height as u64 > w.canvas_height as u64
+    {
         log_error(ctx, w, "Frame exceeds canvas in ANMF chunk.");
         return Status::InvalidParam;
     }
@@ -699,11 +767,19 @@ fn process_image_chunk(ctx: &mut Ctx, cd: &ChunkData, buf: &[u8], w: &mut Info) 
     if w.is_processing_anim_frame {
         w.anmf_subchunk_counts[if cd.id == CHUNK_VP8 { 0 } else { 1 }] += 1;
         if cd.id == CHUNK_VP8L && w.seen_alpha_subchunk {
-            log_error(ctx, w, "Both VP8L and ALPH sub-chunks are present in an ANMF chunk.");
+            log_error(
+                ctx,
+                w,
+                "Both VP8L and ALPH sub-chunks are present in an ANMF chunk.",
+            );
             return Status::ParseError;
         }
         if w.frame_width != features.width || w.frame_height != features.height {
-            log_error(ctx, w, "Frame size in VP8/VP8L sub-chunk differs from ANMF header.");
+            log_error(
+                ctx,
+                w,
+                "Frame size in VP8/VP8L sub-chunk differs from ANMF header.",
+            );
             return Status::ParseError;
         }
         if w.seen_image_subchunk {
@@ -720,12 +796,20 @@ fn process_image_chunk(ctx: &mut Ctx, cd: &ChunkData, buf: &[u8], w: &mut Info) 
             log_warn(ctx, w, "Both VP8L and ALPH chunks are detected.");
         }
         if w.chunk_counts[CHUNK_ANIM] != 0 || w.chunk_counts[CHUNK_ANMF] != 0 {
-            log_error(ctx, w, "VP8/VP8L chunk and ANIM/ANMF chunk are both detected.");
+            log_error(
+                ctx,
+                w,
+                "VP8/VP8L chunk and ANIM/ANMF chunk are both detected.",
+            );
             return Status::ParseError;
         }
         if w.chunk_counts[CHUNK_VP8X] != 0 {
             if w.canvas_width != features.width || w.canvas_height != features.height {
-                log_error(ctx, w, "Image size in VP8/VP8L chunk differs from VP8X chunk.");
+                log_error(
+                    ctx,
+                    w,
+                    "Image size in VP8/VP8L chunk differs from VP8X chunk.",
+                );
                 return Status::ParseError;
             }
         } else {
@@ -747,7 +831,11 @@ fn process_image_chunk(ctx: &mut Ctx, cd: &ChunkData, buf: &[u8], w: &mut Info) 
     if w.parse_bitstream {
         let is_lossy = cd.id == CHUNK_VP8;
         let payload = &buf[cd.offset + CHUNK_HEADER_SIZE..cd.offset + cd.size];
-        let status = if is_lossy { parse_lossy_header(ctx, w, payload) } else { parse_lossless_header(ctx, w, payload) };
+        let status = if is_lossy {
+            parse_lossy_header(ctx, w, payload)
+        } else {
+            parse_lossless_header(ctx, w, payload)
+        };
         if status != Status::Ok {
             return status;
         }
@@ -764,7 +852,11 @@ fn process_alph_chunk(ctx: &mut Ctx, cd: &ChunkData, buf: &[u8], w: &mut Info) -
         }
         w.seen_alpha_subchunk = true;
         if w.seen_image_subchunk {
-            log_error(ctx, w, "ALPHA sub-chunk detected after VP8 sub-chunk in an ANMF chunk.");
+            log_error(
+                ctx,
+                w,
+                "ALPHA sub-chunk detected after VP8 sub-chunk in an ANMF chunk.",
+            );
             return Status::ParseError;
         }
     } else {
@@ -802,7 +894,10 @@ fn process_iccp_chunk(ctx: &mut Ctx, w: &mut Info) -> Status {
         log_error(ctx, w, "ICCP chunk detected before VP8X chunk.");
         return Status::ParseError;
     }
-    if w.chunk_counts[CHUNK_VP8] != 0 || w.chunk_counts[CHUNK_VP8L] != 0 || w.chunk_counts[CHUNK_ANIM] != 0 {
+    if w.chunk_counts[CHUNK_VP8] != 0
+        || w.chunk_counts[CHUNK_VP8L] != 0
+        || w.chunk_counts[CHUNK_ANIM] != 0
+    {
         log_error(ctx, w, "ICCP chunk detected after image data.");
         return Status::ParseError;
     }
@@ -814,7 +909,10 @@ fn process_chunk(ctx: &mut Ctx, cd: &ChunkData, buf: &[u8], w: &mut Info) -> Sta
     let id = cd.id;
     if cd.id == CHUNK_UNKNOWN {
         // snprintf(error_message, 50, ...) truncates to 49 characters.
-        let mut msg = format!("Unknown chunk at offset {:6}, length {:6}", cd.offset as i32, cd.size as i32);
+        let mut msg = format!(
+            "Unknown chunk at offset {:6}, length {:6}",
+            cd.offset as i32, cd.size as i32
+        );
         msg.truncate(49);
         log_warn(ctx, w, &msg);
     } else if !w.quiet {
@@ -920,20 +1018,37 @@ fn validate(ctx: &mut Ctx, w: &mut Info) -> Status {
 fn show_summary(ctx: &mut Ctx, w: &Info) {
     out!(ctx, "Summary:\n");
     out!(ctx, "Number of frames: {}\n", w.num_frames);
-    out!(ctx, "Chunk type  :  VP8 VP8L VP8X ALPH ANIM ANMF(VP8 /VP8L/ALPH) ICCP EXIF  XMP\n");
+    out!(
+        ctx,
+        "Chunk type  :  VP8 VP8L VP8X ALPH ANIM ANMF(VP8 /VP8L/ALPH) ICCP EXIF  XMP\n"
+    );
     out!(ctx, "Chunk counts: ");
     for i in 0..CHUNK_TYPES {
         out!(ctx, "{:4} ", w.chunk_counts[i]);
         if i == CHUNK_ANMF {
-            out!(ctx, "{:4} {:4} {:4}  ", w.anmf_subchunk_counts[0], w.anmf_subchunk_counts[1], w.anmf_subchunk_counts[2]);
+            out!(
+                ctx,
+                "{:4} {:4} {:4}  ",
+                w.anmf_subchunk_counts[0],
+                w.anmf_subchunk_counts[1],
+                w.anmf_subchunk_counts[2]
+            );
         }
     }
     out!(ctx, "\n");
 }
 
 fn analyze_webp(ctx: &mut Ctx, w: &mut Info, data: &[u8]) -> Status {
-    let mut mem = Mem { buf: data, start: 0, end: data.len() };
-    let mut cd = ChunkData { offset: 0, size: 0, id: 0 };
+    let mut mem = Mem {
+        buf: data,
+        start: 0,
+        end: data.len(),
+    };
+    let mut cd = ChunkData {
+        offset: 0,
+        size: 0,
+        id: 0,
+    };
     let mut status = parse_riff_header(ctx, w, &mut mem);
     'done: {
         if status != Status::Ok {
@@ -974,7 +1089,8 @@ fn help(ctx: &mut Ctx) {
 /// C: webpinfo.c:main.
 pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
     let argc = argv.len() + 1;
-    let (mut quiet, mut show_diag, mut show_sum, mut parse_bitstream) = (false, false, false, false);
+    let (mut quiet, mut show_diag, mut show_sum, mut parse_bitstream) =
+        (false, false, false, false);
     let mut status = Status::Ok;
     if argc == 1 {
         help(ctx);
@@ -994,7 +1110,13 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
             "-bitstream_info" => parse_bitstream = true,
             "-version" => {
                 let v = webp_get_decoder_version();
-                out!(ctx, "WebP Decoder version: {}.{}.{}\n", (v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff);
+                out!(
+                    ctx,
+                    "WebP Decoder version: {}.{}.{}\n",
+                    (v >> 16) & 0xff,
+                    (v >> 8) & 0xff,
+                    v & 0xff
+                );
                 return 0;
             }
             _ => break,
@@ -1006,7 +1128,13 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
         return 1;
     }
     while c < argc {
-        let mut w = Info { quiet, show_diagnosis: show_diag, show_summary: show_sum, parse_bitstream, ..Default::default() };
+        let mut w = Info {
+            quiet,
+            show_diagnosis: show_diag,
+            show_summary: show_sum,
+            parse_bitstream,
+            ..Default::default()
+        };
         let in_file = &argv[c - 1];
         let Some(data) = read_file(ctx, in_file) else {
             status = Status::InvalidCommand;

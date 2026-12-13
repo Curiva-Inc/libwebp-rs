@@ -11,8 +11,8 @@ pub mod dwebp;
 pub mod get_disto;
 pub mod img2webp;
 pub mod util;
-pub mod webpinfo;
 pub mod webp_quality;
+pub mod webpinfo;
 pub mod webpmux;
 
 /// I/O environment of one tool invocation.
@@ -29,7 +29,10 @@ pub struct Ctx {
 
 impl Ctx {
     pub fn new(stdin: &[u8]) -> Self {
-        Ctx { stdin: stdin.to_vec(), ..Default::default() }
+        Ctx {
+            stdin: stdin.to_vec(),
+            ..Default::default()
+        }
     }
 
     /// Flushes the captured buffers to the process streams when running live.
@@ -87,14 +90,21 @@ pub fn run(name: &str, args: &[String], stdin: &[u8]) -> Output {
             1
         }
     };
-    Output { code, stdout: ctx.stdout, stderr: ctx.stderr }
+    Output {
+        code,
+        stdout: ctx.stdout,
+        stderr: ctx.stderr,
+    }
 }
 
 /// Entry point shared by the binaries.
 pub fn bin_main(name: &str) -> ! {
     use std::io::Read;
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut ctx = Ctx { live: true, ..Default::default() };
+    let mut ctx = Ctx {
+        live: true,
+        ..Default::default()
+    };
     // stdin is only consumed when the command line names "-" (or a tool is argument-less and reads a file list).
     if args.iter().any(|a| a == "-") {
         let _ = std::io::stdin().read_to_end(&mut ctx.stdin);

@@ -122,7 +122,12 @@ fn display_info(ctx: &mut Ctx, mux: &WebPMux) -> WebPMuxError {
         let type_str = "frame";
         let mut params = WebPMuxAnimParams::default();
         let _ = webp_mux_get_animation_params(mux, &mut params);
-        out!(ctx, "Background color : 0x{:08X}  Loop Count : {}\n", params.bgcolor, params.loop_count);
+        out!(
+            ctx,
+            "Background color : 0x{:08X}  Loop Count : {}\n",
+            params.bgcolor,
+            params.loop_count
+        );
         let mut n_frames = 0;
         let _ = webp_mux_num_chunks(mux, WebPChunkId::Anmf, &mut n_frames);
         out!(ctx, "Number of {}s: {}\n", type_str, n_frames);
@@ -146,8 +151,16 @@ fn display_info(ctx: &mut Ctx, mux: &WebPMux) -> WebPMuxError {
                         frame.x_offset,
                         frame.y_offset
                     );
-                    let dispose = if frame.dispose_method == WebPMuxAnimDispose::NONE { "none" } else { "background" };
-                    let blend = if frame.blend_method == WebPMuxAnimBlend::BLEND { "yes" } else { "no" };
+                    let dispose = if frame.dispose_method == WebPMuxAnimDispose::NONE {
+                        "none"
+                    } else {
+                        "background"
+                    };
+                    let blend = if frame.blend_method == WebPMuxAnimBlend::BLEND {
+                        "yes"
+                    } else {
+                        "no"
+                    };
                     out!(ctx, "{:8} {:>10} {:>5} ", frame.duration, dispose, blend);
                     out!(
                         ctx,
@@ -182,7 +195,11 @@ fn display_info(ctx: &mut Ctx, mux: &WebPMux) -> WebPMuxError {
         let mut image = WebPMuxFrameInfo::default();
         let err = webp_mux_get_frame(mux, 1, &mut image);
         if err == WebPMuxError::Ok {
-            out!(ctx, "Size of the image (with alpha): {}\n", image.bitstream.size() as i32);
+            out!(
+                ctx,
+                "Size of the image (with alpha): {}\n",
+                image.bitstream.size() as i32
+            );
         } else {
             err!(ctx, "Failed to retrieve the image\n");
             return err;
@@ -230,7 +247,12 @@ fn write_data(ctx: &mut Ctx, filename: &str, data: &WebPData) -> bool {
         err!(ctx, "Error writing file {}!\n", filename);
         return false;
     }
-    err!(ctx, "Saved file {} ({} bytes)\n", filename, bytes.len() as i32);
+    err!(
+        ctx,
+        "Saved file {} ({} bytes)\n",
+        filename,
+        bytes.len() as i32
+    );
     true
 }
 
@@ -238,7 +260,11 @@ fn write_webp(ctx: &mut Ctx, mux: &mut WebPMux, filename: &str) -> bool {
     let mut webp_data = WebPData::default();
     let e = webp_mux_assemble(mux, &mut webp_data);
     if e != WebPMuxError::Ok {
-        err!(ctx, "Error ({}) assembling the WebP file.\n", error_string(e));
+        err!(
+            ctx,
+            "Error ({}) assembling the WebP file.\n",
+            error_string(e)
+        );
         return false;
     }
     write_data(ctx, filename, &webp_data)
@@ -251,7 +277,11 @@ fn duplicate_mux_header(ctx: &mut Ctx, mux: &WebPMux) -> Option<WebPMux> {
     if e == WebPMuxError::Ok {
         e = webp_mux_set_animation_params(&mut new_mux, &p);
         if e != WebPMuxError::Ok {
-            err!(ctx, "Error ({}) handling animation params.\n", error_string(e));
+            err!(
+                ctx,
+                "Error ({}) handling animation params.\n",
+                error_string(e)
+            );
             return None;
         }
     }
@@ -307,7 +337,9 @@ fn parse_frame_args(ctx: &mut Ctx, args: &str, info: &mut WebPMuxFrameInfo) -> b
                 break 'scan;
             }
             pos += 1;
-            let Some((v, np)) = scan_int(b, pos) else { break 'scan };
+            let Some((v, np)) = scan_int(b, pos) else {
+                break 'scan;
+            };
             pos = np;
             match step {
                 0 => info.duration = v as i32,
@@ -365,7 +397,11 @@ fn parse_frame_args(ctx: &mut Ctx, args: &str, info: &mut WebPMuxFrameInfo) -> b
     if plus_minus != b'-' && plus_minus != b'+' {
         return false;
     }
-    info.blend_method = if plus_minus == b'+' { WebPMuxAnimBlend::BLEND } else { WebPMuxAnimBlend::NO_BLEND };
+    info.blend_method = if plus_minus == b'+' {
+        WebPMuxAnimBlend::BLEND
+    } else {
+        WebPMuxAnimBlend::NO_BLEND
+    };
     true
 }
 
@@ -422,11 +458,17 @@ fn validate_command_line(ctx: &mut Ctx, args: &[String]) -> Option<i32> {
         return None;
     }
     if num_frame_args == 0 && num_loop_args + num_bgcolor_args > 0 {
-        err!(ctx, "ERROR: Loop count and background color are relevant only in case of animation.\n");
+        err!(
+            ctx,
+            "ERROR: Loop count and background color are relevant only in case of animation.\n"
+        );
         return None;
     }
     if num_durations_args > 0 && num_frame_args != 0 {
-        err!(ctx, "ERROR: Can not combine -duration and -frame commands.\n");
+        err!(
+            ctx,
+            "ERROR: Can not combine -duration and -frame commands.\n"
+        );
         return None;
     }
     Some(if num_durations_args > 0 {
@@ -447,7 +489,14 @@ fn parse_command_line(ctx: &mut Ctx, config: &mut Config) -> bool {
     macro_rules! arg {
         () => {{
             if config.args.len() <= feature_arg_index {
-                config.args.resize(feature_arg_index + 1, FeatureArg { subtype: SubType::Nil, filename: None, params: None });
+                config.args.resize(
+                    feature_arg_index + 1,
+                    FeatureArg {
+                        subtype: SubType::Nil,
+                        filename: None,
+                        params: None,
+                    },
+                );
             }
             feature_arg_index
         }};
@@ -540,7 +589,11 @@ fn parse_command_line(ctx: &mut Ctx, config: &mut Config) -> bool {
                         fail!("ERROR: Multiple features specified.\n");
                     }
                     let k = arg!();
-                    config.args[k].subtype = if a == "-loop" { SubType::Loop } else { SubType::Bgcolor };
+                    config.args[k].subtype = if a == "-loop" {
+                        SubType::Loop
+                    } else {
+                        SubType::Bgcolor
+                    };
                     config.args[k].params = Some(argv[i + 1].clone());
                     feature_arg_index += 1;
                     i += 2;
@@ -573,7 +626,13 @@ fn parse_command_line(ctx: &mut Ctx, config: &mut Config) -> bool {
                 }
                 "-version" => {
                     let v = webp_get_mux_version();
-                    out!(ctx, "{}.{}.{}\n", (v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff);
+                    out!(
+                        ctx,
+                        "{}.{}.{}\n",
+                        (v >> 16) & 0xff,
+                        (v >> 8) & 0xff,
+                        v & 0xff
+                    );
                     config.exit = true;
                     return true;
                 }
@@ -664,7 +723,9 @@ fn validate_config(ctx: &mut Ctx, config: &Config) -> bool {
         err!(ctx, "ERROR: No feature specified.\n");
         return false;
     }
-    if config.input.is_none() && (config.action_type != Action::Set || config.type_ != Feature::Anmf) {
+    if config.input.is_none()
+        && (config.action_type != Action::Set || config.type_ != Feature::Anmf)
+    {
         err!(ctx, "ERROR: No input file specified.\n");
         return false;
     }
@@ -692,7 +753,14 @@ fn initialize_config(ctx: &mut Ctx, argv: &[String]) -> Option<Config> {
         return None;
     };
     config.arg_count = n;
-    config.args = vec![FeatureArg { subtype: SubType::Nil, filename: None, params: None }; n as usize];
+    config.args = vec![
+        FeatureArg {
+            subtype: SubType::Nil,
+            filename: None,
+            params: None
+        };
+        n as usize
+    ];
     if !parse_command_line(ctx, &mut config) || (!config.exit && !validate_config(ctx, &config)) {
         err!(ctx, "Exiting due to command-line parsing error.\n");
         return None;
@@ -702,7 +770,12 @@ fn initialize_config(ctx: &mut Ctx, argv: &[String]) -> Option<Config> {
 
 fn get_frame(ctx: &mut Ctx, mux: &WebPMux, config: &Config) -> bool {
     let mut parse_error = false;
-    let num = get_int(ctx, config.args[0].params.as_deref().unwrap_or(""), 10, &mut parse_error);
+    let num = get_int(
+        ctx,
+        config.args[0].params.as_deref().unwrap_or(""),
+        10,
+        &mut parse_error,
+    );
     if num < 0 {
         err!(ctx, "ERROR: Frame/Fragment index must be non-negative.\n");
         return false;
@@ -716,16 +789,29 @@ fn get_frame(ctx: &mut Ctx, mux: &WebPMux, config: &Config) -> bool {
         e = WebPMuxError::NotFound;
     }
     if e != WebPMuxError::Ok {
-        err!(ctx, "ERROR ({}): Could not get frame {}.\n", error_string(e), num);
+        err!(
+            ctx,
+            "ERROR ({}): Could not get frame {}.\n",
+            error_string(e),
+            num
+        );
         return false;
     }
     let Some(mut mux_single) = webp_mux_new() else {
-        err!(ctx, "ERROR ({}): Could not allocate a mux object.\n", error_string(WebPMuxError::MemoryError));
+        err!(
+            ctx,
+            "ERROR ({}): Could not allocate a mux object.\n",
+            error_string(WebPMuxError::MemoryError)
+        );
         return false;
     };
     let e = webp_mux_set_image(&mut mux_single, &info.bitstream, true);
     if e != WebPMuxError::Ok {
-        err!(ctx, "ERROR ({}): Could not create single image mux object.\n", error_string(e));
+        err!(
+            ctx,
+            "ERROR ({}): Could not create single image mux object.\n",
+            error_string(e)
+        );
         return false;
     }
     write_webp(ctx, &mut mux_single, config.output.as_deref().unwrap_or(""))
@@ -740,14 +826,20 @@ fn process(ctx: &mut Ctx, config: &Config) -> bool {
     }
     match config.action_type {
         Action::Get => {
-            let Some(m) = create_mux(ctx, input) else { return false };
+            let Some(m) = create_mux(ctx, input) else {
+                return false;
+            };
             match config.type_ {
                 Feature::Anmf => get_frame(ctx, &m, config),
                 Feature::Iccp | Feature::Exif | Feature::Xmp => {
                     let mut chunk = WebPData::default();
                     let e = webp_mux_get_chunk(&m, fourcc_of(config.type_), &mut chunk);
                     if e != WebPMuxError::Ok {
-                        fail!("ERROR ({}): Could not get the {}.\n", error_string(e), description_of(config.type_));
+                        fail!(
+                            "ERROR ({}): Could not get the {}.\n",
+                            error_string(e),
+                            description_of(config.type_)
+                        );
                     }
                     write_data(ctx, output, &chunk)
                 }
@@ -757,21 +849,39 @@ fn process(ctx: &mut Ctx, config: &Config) -> bool {
         Action::Set => {
             match config.type_ {
                 Feature::Anmf => {
-                    let mut params = WebPMuxAnimParams { bgcolor: 0xFFFF_FFFF, loop_count: 0 };
-                    let Some(mut m) = webp_mux_new() else {
-                        fail!("ERROR ({}): Could not allocate a mux object.\n", error_string(WebPMuxError::MemoryError));
+                    let mut params = WebPMuxAnimParams {
+                        bgcolor: 0xFFFF_FFFF,
+                        loop_count: 0,
                     };
-                    for (i, a) in config.args.iter().enumerate().take(config.arg_count as usize) {
+                    let Some(mut m) = webp_mux_new() else {
+                        fail!(
+                            "ERROR ({}): Could not allocate a mux object.\n",
+                            error_string(WebPMuxError::MemoryError)
+                        );
+                    };
+                    for (i, a) in config
+                        .args
+                        .iter()
+                        .enumerate()
+                        .take(config.arg_count as usize)
+                    {
                         match a.subtype {
                             SubType::Bgcolor => {
-                                let Some(bg) = parse_bgcolor_args(a.params.as_deref().unwrap_or("")) else {
+                                let Some(bg) =
+                                    parse_bgcolor_args(a.params.as_deref().unwrap_or(""))
+                                else {
                                     fail!("ERROR: Could not parse the background color \n");
                                 };
                                 params.bgcolor = bg;
                             }
                             SubType::Loop => {
                                 let mut parse_error = false;
-                                let loop_count = get_int(ctx, a.params.as_deref().unwrap_or(""), 10, &mut parse_error);
+                                let loop_count = get_int(
+                                    ctx,
+                                    a.params.as_deref().unwrap_or(""),
+                                    10,
+                                    &mut parse_error,
+                                );
                                 if !(0..=65535).contains(&loop_count) {
                                     fail!("ERROR: Loop count must be in the range 0 to 65535.\n");
                                 }
@@ -781,17 +891,30 @@ fn process(ctx: &mut Ctx, config: &Config) -> bool {
                                 params.loop_count = loop_count;
                             }
                             SubType::Anmf => {
-                                let mut frame = WebPMuxFrameInfo { id: WebPChunkId::Anmf, ..Default::default() };
-                                let Some(data) = read_file(ctx, a.filename.as_deref().unwrap_or("")) else {
+                                let mut frame = WebPMuxFrameInfo {
+                                    id: WebPChunkId::Anmf,
+                                    ..Default::default()
+                                };
+                                let Some(data) =
+                                    read_file(ctx, a.filename.as_deref().unwrap_or(""))
+                                else {
                                     return false;
                                 };
                                 frame.bitstream = WebPData::new(data);
-                                if !parse_frame_args(ctx, a.params.as_deref().unwrap_or(""), &mut frame) {
+                                if !parse_frame_args(
+                                    ctx,
+                                    a.params.as_deref().unwrap_or(""),
+                                    &mut frame,
+                                ) {
                                     fail!("ERROR: Could not parse frame properties.\n");
                                 }
                                 let e = webp_mux_push_frame(&mut m, &frame, true);
                                 if e != WebPMuxError::Ok {
-                                    fail!("ERROR ({}): Could not add a frame at index {}.\n", error_string(e), i);
+                                    fail!(
+                                        "ERROR ({}): Could not add a frame at index {}.\n",
+                                        error_string(e),
+                                        i
+                                    );
                                 }
                             }
                             SubType::Nil => fail!("ERROR: Invalid subtype for 'frame'"),
@@ -799,53 +922,87 @@ fn process(ctx: &mut Ctx, config: &Config) -> bool {
                     }
                     let e = webp_mux_set_animation_params(&mut m, &params);
                     if e != WebPMuxError::Ok {
-                        fail!("ERROR ({}): Could not set animation parameters.\n", error_string(e));
+                        fail!(
+                            "ERROR ({}): Could not set animation parameters.\n",
+                            error_string(e)
+                        );
                     }
                     mux = Some(m);
                 }
                 Feature::Iccp | Feature::Exif | Feature::Xmp => {
-                    let Some(mut m) = create_mux(ctx, input) else { return false };
-                    let Some(data) = read_file(ctx, config.args[0].filename.as_deref().unwrap_or("")) else {
+                    let Some(mut m) = create_mux(ctx, input) else {
+                        return false;
+                    };
+                    let Some(data) =
+                        read_file(ctx, config.args[0].filename.as_deref().unwrap_or(""))
+                    else {
                         return false;
                     };
                     let chunk = WebPData::new(data);
                     let e = webp_mux_set_chunk(&mut m, fourcc_of(config.type_), &chunk, true);
                     if e != WebPMuxError::Ok {
-                        fail!("ERROR ({}): Could not set the {}.\n", error_string(e), description_of(config.type_));
+                        fail!(
+                            "ERROR ({}): Could not set the {}.\n",
+                            error_string(e),
+                            description_of(config.type_)
+                        );
                     }
                     mux = Some(m);
                 }
                 Feature::Loop => {
-                    let mut params = WebPMuxAnimParams { bgcolor: 0xFFFF_FFFF, loop_count: 0 };
+                    let mut params = WebPMuxAnimParams {
+                        bgcolor: 0xFFFF_FFFF,
+                        loop_count: 0,
+                    };
                     let mut parse_error = false;
-                    let loop_count = get_int(ctx, config.args[0].params.as_deref().unwrap_or(""), 10, &mut parse_error);
+                    let loop_count = get_int(
+                        ctx,
+                        config.args[0].params.as_deref().unwrap_or(""),
+                        10,
+                        &mut parse_error,
+                    );
                     if !(0..=65535).contains(&loop_count) || parse_error {
                         fail!("ERROR: Loop count must be in the range 0 to 65535.\n");
                     }
-                    let Some(mut m) = create_mux(ctx, input) else { return false };
+                    let Some(mut m) = create_mux(ctx, input) else {
+                        return false;
+                    };
                     if webp_mux_get_animation_params(&m, &mut params) != WebPMuxError::Ok {
                         fail!("ERROR: input file does not seem to be an animation.\n");
                     }
                     params.loop_count = loop_count;
                     let e = webp_mux_set_animation_params(&mut m, &params);
                     if e != WebPMuxError::Ok {
-                        fail!("ERROR ({}): Could not set animation parameters.\n", error_string(e));
+                        fail!(
+                            "ERROR ({}): Could not set animation parameters.\n",
+                            error_string(e)
+                        );
                     }
                     mux = Some(m);
                 }
                 Feature::Bgcolor => {
-                    let mut params = WebPMuxAnimParams { bgcolor: 0xFFFF_FFFF, loop_count: 0 };
-                    let Some(bgcolor) = parse_bgcolor_args(config.args[0].params.as_deref().unwrap_or("")) else {
+                    let mut params = WebPMuxAnimParams {
+                        bgcolor: 0xFFFF_FFFF,
+                        loop_count: 0,
+                    };
+                    let Some(bgcolor) =
+                        parse_bgcolor_args(config.args[0].params.as_deref().unwrap_or(""))
+                    else {
                         fail!("ERROR: Could not parse the background color.\n");
                     };
-                    let Some(mut m) = create_mux(ctx, input) else { return false };
+                    let Some(mut m) = create_mux(ctx, input) else {
+                        return false;
+                    };
                     if webp_mux_get_animation_params(&m, &mut params) != WebPMuxError::Ok {
                         fail!("ERROR: input file does not seem to be an animation.\n");
                     }
                     params.bgcolor = bgcolor;
                     let e = webp_mux_set_animation_params(&mut m, &params);
                     if e != WebPMuxError::Ok {
-                        fail!("ERROR ({}): Could not set animation parameters.\n", error_string(e));
+                        fail!(
+                            "ERROR ({}): Could not set animation parameters.\n",
+                            error_string(e)
+                        );
                     }
                     mux = Some(m);
                 }
@@ -855,17 +1012,24 @@ fn process(ctx: &mut Ctx, config: &Config) -> bool {
             write_webp(ctx, &mut m, output)
         }
         Action::Duration => {
-            let Some(mut m) = create_mux(ctx, input) else { return false };
+            let Some(mut m) = create_mux(ctx, input) else {
+                return false;
+            };
             let mut num_frames = 0;
             let e = webp_mux_num_chunks(&m, WebPChunkId::Anmf, &mut num_frames);
             if e != WebPMuxError::Ok {
                 fail!("ERROR: can not parse the number of frames.\n");
             }
             if num_frames == 0 {
-                err!(ctx, "Doesn't look like the source is animated. Skipping duration setting.\n");
+                err!(
+                    ctx,
+                    "Doesn't look like the source is animated. Skipping duration setting.\n"
+                );
                 return write_webp(ctx, &mut m, output);
             }
-            let Some(mut new_mux) = duplicate_mux_header(ctx, &m) else { return true };
+            let Some(mut new_mux) = duplicate_mux_header(ctx, &m) else {
+                return true;
+            };
             let mut durations = vec![-1i32; num_frames as usize];
             for arg in config.args.iter().take(config.arg_count as usize) {
                 let mut args = [0i32; 3];
@@ -916,11 +1080,17 @@ fn process(ctx: &mut Ctx, config: &Config) -> bool {
             write_webp(ctx, &mut new_mux, output)
         }
         Action::Strip => {
-            let Some(mut m) = create_mux(ctx, input) else { return false };
+            let Some(mut m) = create_mux(ctx, input) else {
+                return false;
+            };
             if matches!(config.type_, Feature::Iccp | Feature::Exif | Feature::Xmp) {
                 let e = webp_mux_delete_chunk(&mut m, fourcc_of(config.type_));
                 if e != WebPMuxError::Ok {
-                    fail!("ERROR ({}): Could not strip the {}.\n", error_string(e), description_of(config.type_));
+                    fail!(
+                        "ERROR ({}): Could not strip the {}.\n",
+                        error_string(e),
+                        description_of(config.type_)
+                    );
                 }
             } else {
                 fail!("ERROR: Invalid feature for action 'strip'.\n");
@@ -928,7 +1098,9 @@ fn process(ctx: &mut Ctx, config: &Config) -> bool {
             write_webp(ctx, &mut m, output)
         }
         Action::Info => {
-            let Some(m) = create_mux(ctx, input) else { return false };
+            let Some(m) = create_mux(ctx, input) else {
+                return false;
+            };
             display_info(ctx, &m) == WebPMuxError::Ok
         }
         Action::Nil => true,

@@ -28,7 +28,10 @@ pub fn oracle_dir() -> &'static Path {
         let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("oracle-tools-build");
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../oracle/libwebp");
         let build = tmp.join("build");
-        if !build.join("webpmux").exists() || !build.join("get_disto").exists() || !build.join("img2webp").exists() {
+        if !build.join("webpmux").exists()
+            || !build.join("get_disto").exists()
+            || !build.join("img2webp").exists()
+        {
             std::fs::create_dir_all(&build).unwrap();
             let st = Command::new("cmake")
                 .arg("-S")
@@ -55,7 +58,17 @@ pub fn oracle_dir() -> &'static Path {
             let st = Command::new("cmake")
                 .arg("--build")
                 .arg(&build)
-                .args(["-j8", "--target", "cwebp", "dwebp", "webpinfo", "webpmux", "img2webp", "webp_quality", "get_disto"])
+                .args([
+                    "-j8",
+                    "--target",
+                    "cwebp",
+                    "dwebp",
+                    "webpinfo",
+                    "webpmux",
+                    "img2webp",
+                    "webp_quality",
+                    "get_disto",
+                ])
                 .stdout(Stdio::null())
                 .status()
                 .unwrap();
@@ -84,7 +97,11 @@ pub fn rust_bin(tool: &str) -> PathBuf {
 
 fn scratch() -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
-    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("run-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
+    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "run-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::SeqCst)
+    ));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
@@ -96,7 +113,10 @@ fn collect(dir: &Path, base: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
         if p.is_dir() {
             collect(&p, base, out);
         } else {
-            out.insert(p.strip_prefix(base).unwrap().to_string_lossy().into_owned(), std::fs::read(&p).unwrap());
+            out.insert(
+                p.strip_prefix(base).unwrap().to_string_lossy().into_owned(),
+                std::fs::read(&p).unwrap(),
+            );
         }
     }
 }
@@ -133,7 +153,12 @@ pub fn run_bin(bin: &Path, args: &[&str], inputs: &[(&str, &[u8])], stdin: &[u8]
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
-    Run { code: o.status.code(), stdout: o.stdout, stderr: o.stderr, files }
+    Run {
+        code: o.status.code(),
+        stdout: o.stdout,
+        stderr: o.stderr,
+        files,
+    }
 }
 
 /// Removes the values that legitimately differ between runs: timings.
@@ -165,25 +190,52 @@ fn show(b: &[u8]) -> String {
 }
 
 /// Runs the tool both ways and returns a description of the first difference.
-pub fn diff_case(tool: &str, args: &[&str], inputs: &[(&str, &[u8])], stdin: &[u8]) -> Result<(), String> {
+pub fn diff_case(
+    tool: &str,
+    args: &[&str],
+    inputs: &[(&str, &[u8])],
+    stdin: &[u8],
+) -> Result<(), String> {
     let o = run_bin(&oracle_bin(tool), args, inputs, stdin);
     let r = run_bin(&rust_bin(tool), args, inputs, stdin);
     let ctx = format!("{tool} {args:?}");
     if o.code != r.code {
-        return Err(format!("{ctx}: exit code C={:?} Rust={:?}\nC stderr: {}\nRust stderr: {}", o.code, r.code, show(&o.stderr), show(&r.stderr)));
+        return Err(format!(
+            "{ctx}: exit code C={:?} Rust={:?}\nC stderr: {}\nRust stderr: {}",
+            o.code,
+            r.code,
+            show(&o.stderr),
+            show(&r.stderr)
+        ));
     }
     if normalise(&o.stdout) != normalise(&r.stdout) {
-        return Err(format!("{ctx}: stdout differs\nC:\n{}\nRust:\n{}", show(&normalise(&o.stdout)), show(&normalise(&r.stdout))));
+        return Err(format!(
+            "{ctx}: stdout differs\nC:\n{}\nRust:\n{}",
+            show(&normalise(&o.stdout)),
+            show(&normalise(&r.stdout))
+        ));
     }
     if normalise(&o.stderr) != normalise(&r.stderr) {
-        return Err(format!("{ctx}: stderr differs\nC:\n{}\nRust:\n{}", show(&normalise(&o.stderr)), show(&normalise(&r.stderr))));
+        return Err(format!(
+            "{ctx}: stderr differs\nC:\n{}\nRust:\n{}",
+            show(&normalise(&o.stderr)),
+            show(&normalise(&r.stderr))
+        ));
     }
     if o.files.keys().ne(r.files.keys()) {
-        return Err(format!("{ctx}: output files differ: C={:?} Rust={:?}", o.files.keys().collect::<Vec<_>>(), r.files.keys().collect::<Vec<_>>()));
+        return Err(format!(
+            "{ctx}: output files differ: C={:?} Rust={:?}",
+            o.files.keys().collect::<Vec<_>>(),
+            r.files.keys().collect::<Vec<_>>()
+        ));
     }
     for (k, v) in &o.files {
         if r.files[k] != *v {
-            return Err(format!("{ctx}: output file {k} differs ({} vs {} bytes)", v.len(), r.files[k].len()));
+            return Err(format!(
+                "{ctx}: output file {k} differs ({} vs {} bytes)",
+                v.len(),
+                r.files[k].len()
+            ));
         }
     }
     Ok(())
@@ -198,7 +250,11 @@ pub struct Batch {
 
 impl Batch {
     pub fn new(name: &'static str) -> Self {
-        Batch { name, matched: 0, failures: Vec::new() }
+        Batch {
+            name,
+            matched: 0,
+            failures: Vec::new(),
+        }
     }
     pub fn case(&mut self, tool: &str, args: &[&str], inputs: &[(&str, &[u8])], stdin: &[u8]) {
         match diff_case(tool, args, inputs, stdin) {
@@ -207,12 +263,22 @@ impl Batch {
         }
     }
     pub fn finish(self) {
-        eprintln!("{}: {} differential cases matched, {} differed", self.name, self.matched, self.failures.len());
+        eprintln!(
+            "{}: {} differential cases matched, {} differed",
+            self.name,
+            self.matched,
+            self.failures.len()
+        );
         if !self.failures.is_empty() {
             for f in self.failures.iter().take(8) {
                 eprintln!("---\n{f}");
             }
-            panic!("{}: {} of {} cases differ", self.name, self.failures.len(), self.failures.len() + self.matched);
+            panic!(
+                "{}: {} of {} cases differ",
+                self.name,
+                self.failures.len(),
+                self.failures.len() + self.matched
+            );
         }
     }
 }
@@ -228,7 +294,9 @@ pub fn ppm(rgba: &[u8], w: usize, h: usize) -> Vec<u8> {
 }
 
 pub fn pam(rgba: &[u8], w: usize, h: usize) -> Vec<u8> {
-    let mut v = format!("P7\nWIDTH {w}\nHEIGHT {h}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n").into_bytes();
+    let mut v =
+        format!("P7\nWIDTH {w}\nHEIGHT {h}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n")
+            .into_bytes();
     v.extend_from_slice(rgba);
     v
 }

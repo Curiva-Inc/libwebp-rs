@@ -7,28 +7,40 @@ use crate::{err, out, Ctx};
 use webp::enc::config::{webp_validate_config, WebPConfig};
 use webp::enc::picture::{webp_picture_free, webp_picture_init};
 use webp::enc::webp::webp_get_encoder_version;
-use webp::mux::anim_encode::{webp_anim_encoder_new, webp_anim_encoder_options_init, WebPAnimEncoderOptions};
+use webp::mux::anim_encode::{
+    webp_anim_encoder_new, webp_anim_encoder_options_init, WebPAnimEncoderOptions,
+};
 use webp::mux::muxedit::{webp_mux_assemble, webp_mux_set_animation_params};
-use webp::mux::muxinternal::{webp_get_mux_version, WebPData, WebPMuxAnimParams, WebPMuxError, ANIMATION_FLAG};
+use webp::mux::muxinternal::{
+    webp_get_mux_version, WebPData, WebPMuxAnimParams, WebPMuxError, ANIMATION_FLAG,
+};
 use webp::mux::muxread::{webp_mux_create, webp_mux_get_animation_params, webp_mux_get_features};
 use webp::sharpyuv::sharpyuv::sharp_yuv_get_version;
 use webp_imageio::image_dec::{webp_get_enabled_input_file_formats, webp_read_image};
 
 fn help(ctx: &mut Ctx) {
     out!(ctx, "{}", include_str!("help/img2webp.txt"));
-    out!(ctx, "\nSupported input formats:\n  {}\n", webp_get_enabled_input_file_formats());
+    out!(
+        ctx,
+        "\nSupported input formats:\n  {}\n",
+        webp_get_enabled_input_file_formats()
+    );
 }
 
 // C: img2webp.c:ReadImage
 fn read_image(ctx: &mut Ctx, filename: &str, pic: &mut webp::enc::picture::WebPPicture) -> bool {
-    let Some(data) = read_file(ctx, filename) else { return false };
+    let Some(data) = read_file(ctx, filename) else {
+        return false;
+    };
     ctx.sync();
     webp_read_image(&data, pic, true, true, None)
 }
 
 // C: img2webp.c:SetLoopCount
 fn set_loop_count(ctx: &mut Ctx, loop_count: i32, webp_data: &mut WebPData) -> bool {
-    let Some(mut mux) = webp_mux_create(webp_data, true) else { return false };
+    let Some(mut mux) = webp_mux_create(webp_data, true) else {
+        return false;
+    };
     let mut ok;
     'end: {
         let mut features = 0u32;
@@ -55,7 +67,9 @@ fn set_loop_count(ctx: &mut Ctx, loop_count: i32, webp_data: &mut WebPData) -> b
 
 /// C: img2webp.c:main. Returns the exit code.
 pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
-    let Some(cmd_args) = init_command_line_arguments(ctx, argv) else { return 1 };
+    let Some(cmd_args) = init_command_line_arguments(ctx, argv) else {
+        return 1;
+    };
     let mut args: Vec<Option<String>> = cmd_args.into_iter().map(Some).collect();
     let argc = args.len();
     let mut output: Option<String> = None;
@@ -91,11 +105,13 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
                 } else if a == "-kmin" && c + 1 < argc {
                     args[c] = None;
                     c += 1;
-                    anim_config.kmin = get_int(ctx, args[c].as_deref().unwrap(), 0, &mut parse_error);
+                    anim_config.kmin =
+                        get_int(ctx, args[c].as_deref().unwrap(), 0, &mut parse_error);
                 } else if a == "-kmax" && c + 1 < argc {
                     args[c] = None;
                     c += 1;
-                    anim_config.kmax = get_int(ctx, args[c].as_deref().unwrap(), 0, &mut parse_error);
+                    anim_config.kmax =
+                        get_int(ctx, args[c].as_deref().unwrap(), 0, &mut parse_error);
                 } else if a == "-loop" && c + 1 < argc {
                     args[c] = None;
                     c += 1;
@@ -112,7 +128,8 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
                 } else if a == "-near_lossless" && c + 1 < argc {
                     args[c] = None;
                     c += 1;
-                    config.near_lossless = get_int(ctx, args[c].as_deref().unwrap(), 0, &mut parse_error);
+                    config.near_lossless =
+                        get_int(ctx, args[c].as_deref().unwrap(), 0, &mut parse_error);
                 } else if a == "-sharp_yuv" {
                     config.use_sharp_yuv = 1;
                 } else if a == "-v" {
@@ -134,7 +151,13 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
                         (mux_version >> 8) & 0xff,
                         mux_version & 0xff
                     );
-                    out!(ctx, "libsharpyuv: {}.{}.{}\n", (sv >> 24) & 0xff, (sv >> 16) & 0xff, sv & 0xffff);
+                    out!(
+                        ctx,
+                        "libsharpyuv: {}.{}.{}\n",
+                        (sv >> 24) & 0xff,
+                        (sv >> 16) & 0xff,
+                        sv & 0xffff
+                    );
                     break 'end;
                 } else {
                     c += 1;
@@ -241,7 +264,10 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
                 }
             }
             if ok {
-                ok = enc.as_mut().unwrap().add(Some(&mut pic), timestamp_ms, Some(&config));
+                ok = enc
+                    .as_mut()
+                    .unwrap()
+                    .add(Some(&mut pic), timestamp_ms, Some(&config));
                 if !ok {
                     err!(ctx, "Error while adding frame #{}\n", pic_num);
                 }
@@ -251,7 +277,13 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
                 break 'end;
             }
             if verbose {
-                err!(ctx, "Added frame #{:3} at time {:4} (file: {})\n", pic_num, timestamp_ms, a);
+                err!(
+                    ctx,
+                    "Added frame #{:3} at time {:4} (file: {})\n",
+                    pic_num,
+                    timestamp_ms,
+                    a
+                );
             }
             timestamp_ms += duration;
             pic_num += 1;
@@ -259,11 +291,18 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
         }
 
         for a in args.iter().skip(last_input_index + 1).flatten() {
-            err!(ctx, "Warning: unused option [{}]! Frame options go before the input frame.\n", a);
+            err!(
+                ctx,
+                "Warning: unused option [{}]! Frame options go before the input frame.\n",
+                a
+            );
         }
 
         // add a last fake frame to signal the last duration
-        ok = ok && enc.as_mut().is_some_and(|e| e.add(None, timestamp_ms, None));
+        ok = ok
+            && enc
+                .as_mut()
+                .is_some_and(|e| e.add(None, timestamp_ms, None));
         ok = ok && enc.as_mut().is_some_and(|e| e.assemble(&mut webp_data));
         if !ok {
             err!(ctx, "Error during final animation assembly.\n");
@@ -282,7 +321,12 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
             }
         }
         if ok {
-            err!(ctx, "[{} frames, {} bytes].\n", pic_num, webp_data.size() as u32);
+            err!(
+                ctx,
+                "[{} frames, {} bytes].\n",
+                pic_num,
+                webp_data.size() as u32
+            );
         }
     }
     if ok {

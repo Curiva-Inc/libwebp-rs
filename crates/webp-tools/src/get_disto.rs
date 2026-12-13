@@ -4,7 +4,9 @@
 
 use crate::util::{read_file, write_file};
 use crate::{err, out, Ctx};
-use webp::enc::picture::{webp_encode_lossless_bgra, webp_picture_free, webp_picture_init, WebPPicture};
+use webp::enc::picture::{
+    webp_encode_lossless_bgra, webp_picture_free, webp_picture_init, WebPPicture,
+};
 use webp::enc::picture_psnr::webp_picture_distortion;
 use webp::enc::picture_tools::webp_blend_alpha;
 use webp_imageio::image_dec::{webp_get_enabled_input_file_formats, webp_read_image};
@@ -38,18 +40,33 @@ fn set_ch(p: &mut [u32], idx: usize, n: u32, v: u8) {
 
 // C: get_disto.c:RescalePlane
 fn rescale_plane(plane: &mut [u32], n: u32, width: i32, height: i32, stride: i32, max: i32) {
-    let factor: u32 = if max > 0 { (255u32 << 16) / max as u32 } else { 0 };
+    let factor: u32 = if max > 0 {
+        (255u32 << 16) / max as u32
+    } else {
+        0
+    };
     for y in 0..height as usize {
         for x in 0..width as usize {
             let i = y * stride as usize + x;
-            let diff = (get_ch(plane, i, n) as u32).wrapping_mul(factor).wrapping_add(1 << 15) >> 16;
+            let diff = (get_ch(plane, i, n) as u32)
+                .wrapping_mul(factor)
+                .wrapping_add(1 << 15)
+                >> 16;
             set_ch(plane, i, n, diff as u8);
         }
     }
 }
 
 // C: get_disto.c:DiffScaleChannel
-fn diff_scale_channel(src1: &mut [u32], src2: &[u32], n: u32, stride: i32, w: i32, h: i32, do_scaling: bool) -> i32 {
+fn diff_scale_channel(
+    src1: &mut [u32],
+    src2: &[u32],
+    n: u32,
+    stride: i32,
+    w: i32,
+    h: i32,
+    do_scaling: bool,
+) -> i32 {
     let mut max = 0;
     for y in 0..h as usize {
         for x in 0..w as usize {
@@ -94,10 +111,16 @@ fn ssim_calculation(stats: &DistoStats) -> f64 {
         let sxy = (stats.xym as i64).wrapping_mul(n as i64).wrapping_sub(xmym);
         let sxx = (stats.xxm as u64).wrapping_mul(n as u64).wrapping_sub(xmxm);
         let syy = (stats.yym as u64).wrapping_mul(n as u64).wrapping_sub(ymym);
-        let num_s = (2u64.wrapping_mul(if sxy < 0 { 0 } else { sxy as u64 }).wrapping_add(c2 as u64)) >> 8;
+        let num_s = (2u64
+            .wrapping_mul(if sxy < 0 { 0 } else { sxy as u64 })
+            .wrapping_add(c2 as u64))
+            >> 8;
         let den_s = sxx.wrapping_add(syy).wrapping_add(c2 as u64) >> 8;
         let fnum = ((2i64.wrapping_mul(xmym).wrapping_add(c1 as i64)) as u64).wrapping_mul(num_s);
-        let fden = xmxm.wrapping_add(ymym).wrapping_add(c1 as u64).wrapping_mul(den_s);
+        let fden = xmxm
+            .wrapping_add(ymym)
+            .wrapping_add(c1 as u64)
+            .wrapping_mul(den_s);
         return fnum as f64 / fden as f64;
     }
     1.
@@ -112,7 +135,8 @@ fn ssim_get_clipped(src1: &[u8], src2: &[u8], xo: i32, yo: i32, w: i32, h: i32) 
     let xmax = (xo + SSIM_KERNEL).min(w - 1);
     for y in ymin..=ymax {
         for x in xmin..=xmax {
-            let wt = K_WEIGHT[(SSIM_KERNEL + x - xo) as usize] * K_WEIGHT[(SSIM_KERNEL + y - yo) as usize];
+            let wt = K_WEIGHT[(SSIM_KERNEL + x - xo) as usize]
+                * K_WEIGHT[(SSIM_KERNEL + y - yo) as usize];
             let s1 = src1[(y * w + x) as usize] as u32;
             let s2 = src2[(y * w + x) as usize] as u32;
             stats.w = stats.w.wrapping_add(wt);
@@ -127,7 +151,15 @@ fn ssim_get_clipped(src1: &[u8], src2: &[u8], xo: i32, yo: i32, w: i32, h: i32) 
 }
 
 // C: get_disto.c:SSIMScaleChannel
-fn ssim_scale_channel(src1: &mut [u32], src2: &[u32], n: u32, stride: i32, w: i32, h: i32, do_scaling: bool) -> i32 {
+fn ssim_scale_channel(
+    src1: &mut [u32],
+    src2: &[u32],
+    n: u32,
+    stride: i32,
+    w: i32,
+    h: i32,
+    do_scaling: bool,
+) -> i32 {
     let mut max = 0;
     let mut plane1 = vec![0u8; (w * h) as usize];
     let mut plane2 = vec![0u8; (w * h) as usize];
@@ -146,7 +178,12 @@ fn ssim_scale_channel(src1: &mut [u32], src2: &[u32], n: u32, stride: i32, w: i3
             } else if diff > max {
                 max = diff;
             }
-            set_ch(src1, (y * stride + x) as usize, n, if diff > 255 { 255 } else { diff as u8 });
+            set_ch(
+                src1,
+                (y * stride + x) as usize,
+                n,
+                if diff > 255 { 255 } else { diff as u8 },
+            );
         }
     }
     if do_scaling {
@@ -184,8 +221,10 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
     let mut pic1 = webp_picture_init();
     let mut pic2 = webp_picture_init();
     let mut ret = 1;
-    let (mut exact, mut type_, mut show_help, mut keep_alpha, mut scale, mut use_gray) = (false, 0, false, false, false, false);
-    let (mut name1, mut name2, mut output): (Option<&str>, Option<&str>, Option<&str>) = (None, None, None);
+    let (mut exact, mut type_, mut show_help, mut keep_alpha, mut scale, mut use_gray) =
+        (false, 0, false, false, false, false);
+    let (mut name1, mut name2, mut output): (Option<&str>, Option<&str>, Option<&str>) =
+        (None, None, None);
 
     'end: {
         let mut c = 0;
@@ -257,12 +296,19 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
             (8.0f32 * size1 as f32 / pic1.width as f32 / pic1.height as f32) as f64
         );
         if exact && disto[4] < 99.0 {
-            err!(ctx, "Pictures do not match (distortion: {:.2}).\n", disto[4] as f64);
+            err!(
+                ctx,
+                "Pictures do not match (distortion: {:.2}).\n",
+                disto[4] as f64
+            );
             break 'end;
         }
         if let Some(o) = output {
             if pic1.use_argb != pic2.use_argb {
-                err!(ctx, "Pictures are not in the same argb format. Can't save the difference map.\n");
+                err!(
+                    ctx,
+                    "Pictures are not in the same argb format. Can't save the difference map.\n"
+                );
                 break 'end;
             }
             if pic1.use_argb != 0 {
@@ -288,7 +334,9 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
                 break 'end;
             }
             let bytes: Vec<u8> = pic1.argb.iter().flat_map(|v| v.to_le_bytes()).collect();
-            let Some(data) = webp_encode_lossless_bgra(&bytes, pic1.width, pic1.height, pic1.argb_stride * 4) else {
+            let Some(data) =
+                webp_encode_lossless_bgra(&bytes, pic1.width, pic1.height, pic1.argb_stride * 4)
+            else {
                 err!(ctx, "Error during lossless encoding.\n");
                 break 'end;
             };

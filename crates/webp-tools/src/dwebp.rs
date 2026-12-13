@@ -5,14 +5,21 @@
 use crate::util::{get_int, read_file};
 use crate::{err, out, Ctx};
 use webp::dec::buffer::*;
+use webp::dec::idec::webp_i_decode;
 use webp::dec::vp8::webp_get_decoder_version;
 use webp::dec::webp::{webp_get_features, webp_init_decoder_config};
 use webp::types::VP8StatusCode;
 use webp_imageio::image_enc::{webp_save_image, WebPOutputFileFormat as F};
-use webp::dec::idec::webp_i_decode;
 use webp_imageio::webpdec::{decode_webp, print_webp_error};
 
-fn save_output(ctx: &mut Ctx, buffer: &WebPDecBuffer, format: F, out_file: &str, quiet: bool, verbose: bool) -> bool {
+fn save_output(
+    ctx: &mut Ctx,
+    buffer: &WebPDecBuffer,
+    format: F,
+    out_file: &str,
+    quiet: bool,
+    verbose: bool,
+) -> bool {
     let use_stdout = out_file == "-";
     let t = std::time::Instant::now();
     ctx.sync();
@@ -26,7 +33,11 @@ fn save_output(ctx: &mut Ctx, buffer: &WebPDecBuffer, format: F, out_file: &str,
             }
         }
         if verbose {
-            err!(ctx, "Time to write output: {:.3}s\n", t.elapsed().as_secs_f64());
+            err!(
+                ctx,
+                "Time to write output: {:.3}s\n",
+                t.elapsed().as_secs_f64()
+            );
         }
     } else if use_stdout {
         err!(ctx, "Error writing to stdout !!\n");
@@ -62,7 +73,11 @@ fn help(ctx: &mut Ctx) {
 const K_FORMAT_TYPE: [&str; 3] = ["unspecified", "lossy", "lossless"];
 
 // C: dwebp.c:AllocateExternalBuffer. Fills `config.output` with caller-owned planes (padded strides).
-fn allocate_external_buffer(config: &mut WebPDecoderConfig, format: F, use_external_memory: i32) -> bool {
+fn allocate_external_buffer(
+    config: &mut WebPDecoderConfig,
+    format: F,
+    use_external_memory: i32,
+) -> bool {
     let (mut w, mut h) = (config.input.width, config.input.height);
     if config.options.use_scaling != 0 {
         w = config.options.scaled_width;
@@ -82,7 +97,12 @@ fn allocate_external_buffer(config: &mut WebPDecoderConfig, format: F, use_exter
         };
         let stride = (bpp * w + 7) as u32;
         let size = stride as usize * h.max(0) as usize;
-        output.rgba = WebPRGBABuffer { rgba: vec![0u8; size], offset: 0, stride: stride as i32, size };
+        output.rgba = WebPRGBABuffer {
+            rgba: vec![0u8; size],
+            offset: 0,
+            stride: stride as i32,
+            size,
+        };
     } else {
         let has_alpha = webp_is_alpha_mode(output.colorspace);
         let stride = (w + 3) as usize;
@@ -90,7 +110,11 @@ fn allocate_external_buffer(config: &mut WebPDecoderConfig, format: F, use_exter
         let hh = h.max(0) as usize;
         let y_size = stride * hh;
         let uv_size = uv_stride * hh.div_ceil(2);
-        let a_plane = if has_alpha { vec![0u8; y_size] } else { Vec::new() };
+        let a_plane = if has_alpha {
+            vec![0u8; y_size]
+        } else {
+            Vec::new()
+        };
         let yuva = WebPYUVABuffer {
             y: vec![0u8; y_size],
             y_stride: stride as i32,
@@ -157,7 +181,13 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
             quiet = true;
         } else if s == "-version" {
             let v = webp_get_decoder_version();
-            out!(ctx, "{}.{}.{}\n", (v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff);
+            out!(
+                ctx,
+                "{}.{}.{}\n",
+                (v >> 16) & 0xff,
+                (v >> 8) & 0xff,
+                v & 0xff
+            );
             return 0;
         } else if s == "-pgm" {
             format = F::Pgm;
@@ -253,7 +283,9 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
     }
 
     // LoadWebP
-    let Some(data) = read_file(ctx, &in_file) else { return 1 };
+    let Some(data) = read_file(ctx, &in_file) else {
+        return 1;
+    };
     let status = webp_get_features(&data, &mut config.input);
     if status != VP8StatusCode::Ok {
         ctx.sync();
@@ -307,15 +339,26 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
         F::Yuv => MODE_YUV,
         F::Yuva => MODE_YUVA,
     };
-    if use_external_memory > 0 && format as i32 >= F::Rgb as i32 && !allocate_external_buffer(&mut config, format, use_external_memory) {
+    if use_external_memory > 0
+        && format as i32 >= F::Rgb as i32
+        && !allocate_external_buffer(&mut config, format, use_external_memory)
+    {
         return 1;
     }
 
     let t = std::time::Instant::now();
     ctx.sync();
-    let status = if incremental { decode_incremental(ctx, &data, &mut config) } else { decode_webp(&data, &mut config) };
+    let status = if incremental {
+        decode_incremental(ctx, &data, &mut config)
+    } else {
+        decode_webp(&data, &mut config)
+    };
     if verbose {
-        err!(ctx, "Time to decode picture: {:.3}s\n", t.elapsed().as_secs_f64());
+        err!(
+            ctx,
+            "Time to decode picture: {:.3}s\n",
+            t.elapsed().as_secs_f64()
+        );
     }
     if status != VP8StatusCode::Ok {
         ctx.sync();
@@ -325,7 +368,11 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
 
     let output = &config.output;
     let bitstream = &config.input;
-    let alpha_str = if bitstream.has_alpha != 0 { " (with alpha)" } else { "" };
+    let alpha_str = if bitstream.has_alpha != 0 {
+        " (with alpha)"
+    } else {
+        ""
+    };
     let mut ok = true;
     if let Some(of) = &out_file {
         if !quiet {
@@ -350,7 +397,10 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
             alpha_str,
             K_FORMAT_TYPE[bitstream.format as usize]
         );
-        err!(ctx, "Nothing written; use -o flag to save the result as e.g. PNG.\n");
+        err!(
+            ctx,
+            "Nothing written; use -o flag to save the result as e.g. PNG.\n"
+        );
     }
     if ok {
         0

@@ -9,27 +9,59 @@ fn img2webp_matches_c() {
     let mut b = Batch::new("img2webp");
     let (w, h) = (40usize, 30usize);
     let frames: Vec<Vec<u8>> = (0..4u64)
-        .map(|i| pam(&image(if i % 2 == 0 { Kind::Blocks } else { Kind::Photo }, if i == 1 { Alpha::Smooth } else { Alpha::Opaque }, w, h, 10 + i), w, h))
+        .map(|i| {
+            pam(
+                &image(
+                    if i % 2 == 0 {
+                        Kind::Blocks
+                    } else {
+                        Kind::Photo
+                    },
+                    if i == 1 { Alpha::Smooth } else { Alpha::Opaque },
+                    w,
+                    h,
+                    10 + i,
+                ),
+                w,
+                h,
+            )
+        })
         .collect();
     let other = ppm(&image(Kind::Gradient, Alpha::Opaque, 20, 20, 3), 20, 20);
-    let ins: Vec<(&str, &[u8])> =
-        vec![("f0.pam", &frames[0]), ("f1.pam", &frames[1]), ("f2.pam", &frames[2]), ("f3.pam", &frames[3]), ("other.ppm", &other), ("junk.bin", b"junkjunkjunkjunkjunk")];
+    let ins: Vec<(&str, &[u8])> = vec![
+        ("f0.pam", &frames[0]),
+        ("f1.pam", &frames[1]),
+        ("f2.pam", &frames[2]),
+        ("f3.pam", &frames[3]),
+        ("other.ppm", &other),
+        ("junk.bin", b"junkjunkjunkjunkjunk"),
+    ];
     let cases: &[&[&str]] = &[
         &["f0.pam", "f1.pam", "-o", "out.webp"],
         &["f0.pam", "f1.pam", "f2.pam", "f3.pam", "-o", "out.webp"],
         &["-lossy", "f0.pam", "f1.pam", "f2.pam", "-o", "out.webp"],
-        &["-lossy", "-q", "40", "-m", "2", "f0.pam", "f1.pam", "f2.pam", "-o", "out.webp"],
-        &["-mixed", "f0.pam", "f1.pam", "f2.pam", "f3.pam", "-o", "out.webp"],
+        &[
+            "-lossy", "-q", "40", "-m", "2", "f0.pam", "f1.pam", "f2.pam", "-o", "out.webp",
+        ],
+        &[
+            "-mixed", "f0.pam", "f1.pam", "f2.pam", "f3.pam", "-o", "out.webp",
+        ],
         &["-min_size", "f0.pam", "f1.pam", "f2.pam", "-o", "out.webp"],
-        &["-kmin", "1", "-kmax", "2", "f0.pam", "f1.pam", "f2.pam", "f3.pam", "-o", "out.webp"],
+        &[
+            "-kmin", "1", "-kmax", "2", "f0.pam", "f1.pam", "f2.pam", "f3.pam", "-o", "out.webp",
+        ],
         &["-kmax", "0", "f0.pam", "f1.pam", "f2.pam", "-o", "out.webp"],
         &["-kmin", "0", "f0.pam", "f1.pam", "f2.pam", "-o", "out.webp"],
         &["-loop", "3", "f0.pam", "f1.pam", "-o", "out.webp"],
         &["-loop", "0", "f0.pam", "f1.pam", "-o", "out.webp"],
         &["-loop", "-2", "f0.pam", "f1.pam", "-o", "out.webp"],
-        &["-d", "40", "f0.pam", "-d", "250", "f1.pam", "-o", "out.webp"],
+        &[
+            "-d", "40", "f0.pam", "-d", "250", "f1.pam", "-o", "out.webp",
+        ],
         &["-d", "0", "f0.pam", "f1.pam", "-o", "out.webp"],
-        &["-exact", "f0.pam", "f1.pam", "-noexact", "f2.pam", "-o", "out.webp"],
+        &[
+            "-exact", "f0.pam", "f1.pam", "-noexact", "f2.pam", "-o", "out.webp",
+        ],
         &["-lossy", "f0.pam", "-lossless", "f1.pam", "-o", "out.webp"],
         &["-near_lossless", "60", "f0.pam", "f1.pam", "-o", "out.webp"],
         &["-sharp_yuv", "-lossy", "f0.pam", "f1.pam", "-o", "out.webp"],
@@ -68,18 +100,43 @@ fn webp_quality_matches_c() {
     let mut b = Batch::new("webp_quality");
     for (_, d) in &files {
         b.case("webp_quality", &["in.webp"], &[("in.webp", d)], b"");
-        b.case("webp_quality", &["-quiet", "in.webp"], &[("in.webp", d)], b"");
+        b.case(
+            "webp_quality",
+            &["-quiet", "in.webp"],
+            &[("in.webp", d)],
+            b"",
+        );
     }
     let a = &files[0].1;
     let c = &files[1].1;
-    b.case("webp_quality", &["a.webp", "b.webp"], &[("a.webp", a), ("b.webp", c)], b"");
-    b.case("webp_quality", &["a.webp", "missing", "b.webp"], &[("a.webp", a), ("b.webp", c)], b"");
+    b.case(
+        "webp_quality",
+        &["a.webp", "b.webp"],
+        &[("a.webp", a), ("b.webp", c)],
+        b"",
+    );
+    b.case(
+        "webp_quality",
+        &["a.webp", "missing", "b.webp"],
+        &[("a.webp", a), ("b.webp", c)],
+        b"",
+    );
     b.case("webp_quality", &["-h"], &[], b"");
     b.case("webp_quality", &["-help"], &[], b"");
     b.case("webp_quality", &[], &[], b"");
-    b.case("webp_quality", &["j.webp"], &[("j.webp", b"not a webp")], b"");
+    b.case(
+        "webp_quality",
+        &["j.webp"],
+        &[("j.webp", b"not a webp")],
+        b"",
+    );
     for cut in [12usize, 20, 30, 40] {
-        b.case("webp_quality", &["t.webp"], &[("t.webp", &a[..cut.min(a.len() - 1)])], b"");
+        b.case(
+            "webp_quality",
+            &["t.webp"],
+            &[("t.webp", &a[..cut.min(a.len() - 1)])],
+            b"",
+        );
     }
     b.finish();
 }
@@ -97,9 +154,21 @@ fn get_disto_matches_c() {
     }
     let c_img = image(Kind::Blocks, Alpha::Opaque, w, h, 2);
     let small = image(Kind::Gradient, Alpha::Opaque, 10, 10, 3);
-    let (a, bb, c, s) = (pam(&a_img, w, h), pam(&b_img, w, h), pam(&c_img, w, h), pam(&small, 10, 10));
+    let (a, bb, c, s) = (
+        pam(&a_img, w, h),
+        pam(&b_img, w, h),
+        pam(&c_img, w, h),
+        pam(&small, 10, 10),
+    );
     let ppm_a = ppm(&a_img, w, h);
-    let ins: Vec<(&str, &[u8])> = vec![("a.pam", &a), ("b.pam", &bb), ("c.pam", &c), ("s.pam", &s), ("a.ppm", &ppm_a), ("junk", b"junkjunkjunk")];
+    let ins: Vec<(&str, &[u8])> = vec![
+        ("a.pam", &a),
+        ("b.pam", &bb),
+        ("c.pam", &c),
+        ("s.pam", &s),
+        ("a.ppm", &ppm_a),
+        ("junk", b"junkjunkjunk"),
+    ];
     let flag_sets: &[&[&str]] = &[
         &[],
         &["-psnr"],
@@ -118,7 +187,13 @@ fn get_disto_matches_c() {
         &["-o"],
     ];
     for flags in flag_sets {
-        for (x, y) in [("a.pam", "b.pam"), ("a.pam", "c.pam"), ("a.pam", "a.pam"), ("a.pam", "a.ppm"), ("b.pam", "a.pam")] {
+        for (x, y) in [
+            ("a.pam", "b.pam"),
+            ("a.pam", "c.pam"),
+            ("a.pam", "a.pam"),
+            ("a.pam", "a.ppm"),
+            ("b.pam", "a.pam"),
+        ] {
             let mut args: Vec<&str> = flags.to_vec();
             args.extend_from_slice(&[x, y]);
             b.case("get_disto", &args, &ins, b"");
