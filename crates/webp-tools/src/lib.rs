@@ -8,6 +8,7 @@
 
 pub mod cwebp;
 pub mod dwebp;
+pub mod get_disto;
 pub mod img2webp;
 pub mod util;
 pub mod webpinfo;
@@ -79,6 +80,7 @@ pub fn run(name: &str, args: &[String], stdin: &[u8]) -> Output {
         "webpinfo" => webpinfo::main(&mut ctx, args),
         "webpmux" => webpmux::main(&mut ctx, args),
         "img2webp" => img2webp::main(&mut ctx, args),
+        "get_disto" => get_disto::main(&mut ctx, args),
         "webp_quality" => webp_quality::main(&mut ctx, args),
         _ => {
             err!(ctx, "unknown tool {}\n", name);
@@ -103,6 +105,7 @@ pub fn bin_main(name: &str) -> ! {
         "webpinfo" => webpinfo::main(&mut ctx, &args),
         "webpmux" => webpmux::main(&mut ctx, &args),
         "img2webp" => img2webp::main(&mut ctx, &args),
+        "get_disto" => get_disto::main(&mut ctx, &args),
         "webp_quality" => webp_quality::main(&mut ctx, &args),
         _ => 1,
     };

@@ -83,3 +83,63 @@ fn webp_quality_matches_c() {
     }
     b.finish();
 }
+
+#[test]
+fn get_disto_matches_c() {
+    let mut b = Batch::new("get_disto");
+    let (w, h) = (37usize, 29usize);
+    let a_img = image(Kind::Photo, Alpha::Smooth, w, h, 1);
+    let mut b_img = a_img.clone();
+    for (i, v) in b_img.iter_mut().enumerate() {
+        if i % 7 == 0 {
+            *v = v.wrapping_add((i % 23) as u8);
+        }
+    }
+    let c_img = image(Kind::Blocks, Alpha::Opaque, w, h, 2);
+    let small = image(Kind::Gradient, Alpha::Opaque, 10, 10, 3);
+    let (a, bb, c, s) = (pam(&a_img, w, h), pam(&b_img, w, h), pam(&c_img, w, h), pam(&small, 10, 10));
+    let ppm_a = ppm(&a_img, w, h);
+    let ins: Vec<(&str, &[u8])> = vec![("a.pam", &a), ("b.pam", &bb), ("c.pam", &c), ("s.pam", &s), ("a.ppm", &ppm_a), ("junk", b"junkjunkjunk")];
+    let flag_sets: &[&[&str]] = &[
+        &[],
+        &["-psnr"],
+        &["-ssim"],
+        &["-alpha"],
+        &["-ssim", "-alpha"],
+        &["-exact"],
+        &["-o", "d.webp"],
+        &["-o", "d.webp", "-scale"],
+        &["-o", "d.webp", "-scale", "-gray"],
+        &["-o", "d.webp", "-gray"],
+        &["-ssim", "-o", "d.webp"],
+        &["-ssim", "-o", "d.webp", "-scale", "-gray"],
+        &["-alpha", "-o", "d.webp", "-scale"],
+        &["-o", "/nonexistent-dir/d.webp"],
+        &["-o"],
+    ];
+    for flags in flag_sets {
+        for (x, y) in [("a.pam", "b.pam"), ("a.pam", "c.pam"), ("a.pam", "a.pam"), ("a.pam", "a.ppm"), ("b.pam", "a.pam")] {
+            let mut args: Vec<&str> = flags.to_vec();
+            args.extend_from_slice(&[x, y]);
+            b.case("get_disto", &args, &ins, b"");
+        }
+    }
+    let extra: &[&[&str]] = &[
+        &[],
+        &["-h"],
+        &["a.pam"],
+        &["-h", "a.pam", "b.pam"],
+        &["a.pam", "s.pam"],
+        &["a.pam", "s.pam", "-o", "d.webp"],
+        &["a.pam", "missing"],
+        &["missing", "a.pam"],
+        &["a.pam", "junk"],
+        &["-bogus", "a.pam", "b.pam"],
+        &["a.pam", "b.pam", "c.pam"],
+        &["-exact", "-ssim", "a.pam", "c.pam"],
+    ];
+    for e in extra {
+        b.case("get_disto", e, &ins, b"");
+    }
+    b.finish();
+}

@@ -274,9 +274,6 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
         if ok {
             if let Some(o) = &output {
                 ok = write_file(ctx, o, webp_data.as_slice());
-                if !ok && o != "-" {
-                    err!(ctx, "Error! Cannot open output file '{}'\n", o);
-                }
                 if ok {
                     err!(ctx, "output file: {}     ", o);
                 }

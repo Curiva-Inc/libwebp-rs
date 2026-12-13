@@ -207,11 +207,18 @@ pub fn init_command_line_arguments(ctx: &mut Ctx, args: &[String]) -> Option<Vec
     Some(args.to_vec())
 }
 
-/// Writes `data` to the file `name` ("-" = stdout). Returns false when the file cannot be created or written.
+/// C: imageio_util.c:ImgIoUtilWriteFile. Writes `data` to the file `name` ("-" = stdout).
+/// Returns false when the file cannot be created or written.
 pub fn write_file(ctx: &mut Ctx, name: &str, data: &[u8]) -> bool {
     if name == "-" {
         ctx.stdout.extend_from_slice(data);
         return true;
     }
-    std::fs::write(name, data).is_ok()
+    match std::fs::File::create(name) {
+        Ok(mut f) => std::io::Write::write_all(&mut f, data).is_ok(),
+        Err(_) => {
+            err!(ctx, "Error! Cannot open output file '{}'\n", name);
+            false
+        }
+    }
 }

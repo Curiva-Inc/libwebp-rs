@@ -77,6 +77,7 @@ pub fn rust_bin(tool: &str) -> PathBuf {
         "webpmux" => env!("CARGO_BIN_EXE_webpmux"),
         "img2webp" => env!("CARGO_BIN_EXE_img2webp"),
         "webp_quality" => env!("CARGO_BIN_EXE_webp_quality"),
+        "get_disto" => env!("CARGO_BIN_EXE_get_disto"),
         _ => panic!("unknown tool {tool}"),
     })
 }
