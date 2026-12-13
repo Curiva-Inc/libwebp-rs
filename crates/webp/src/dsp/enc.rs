@@ -161,9 +161,41 @@ pub fn vp8_set_histogram_data(
     histo.last_non_zero = last_non_zero;
 }
 
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_collect_histogram_c`].
+pub fn vp8_collect_histogram(
+    ref_: &[u8],
+    pred: &[u8],
+    start_block: usize,
+    end_block: usize,
+    histo: &mut VP8Histogram,
+) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse4_1() {
+            return super::enc_sse41::vp8_collect_histogram(
+                ref_,
+                pred,
+                start_block,
+                end_block,
+                histo,
+            );
+        }
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_collect_histogram(
+                ref_,
+                pred,
+                start_block,
+                end_block,
+                histo,
+            );
+        }
+    }
+    vp8_collect_histogram_c(ref_, pred, start_block, end_block, histo)
+}
+
 // C: src/dsp/enc.c:64 CollectHistogram_C (VP8CollectHistogram)
 /// `ref_` and `pred` are `BPS`-strided work buffers.
-pub fn vp8_collect_histogram(
+pub fn vp8_collect_histogram_c(
     ref_: &[u8],
     pred: &[u8],
     start_block: usize,
@@ -231,17 +263,39 @@ fn itransform_one(ref_: &[u8], input: &[i16], dst: &mut [u8]) {
     }
 }
 
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_itransform_c`].
+pub fn vp8_itransform(ref_: &[u8], input: &[i16], dst: &mut [u8], do_two: bool) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_itransform(ref_, input, dst, do_two);
+        }
+    }
+    vp8_itransform_c(ref_, input, dst, do_two)
+}
+
 // C: src/dsp/enc.c:152 ITransform_C (VP8ITransform)
 /// If `do_two`, also transforms `(ref + 4, in + 16, dst + 4)`.
-pub fn vp8_itransform(ref_: &[u8], input: &[i16], dst: &mut [u8], do_two: bool) {
+pub fn vp8_itransform_c(ref_: &[u8], input: &[i16], dst: &mut [u8], do_two: bool) {
     itransform_one(ref_, input, dst);
     if do_two {
         itransform_one(&ref_[4..], &input[16..], &mut dst[4..]);
     }
 }
 
-// C: src/dsp/enc.c:161 FTransform_C (VP8FTransform)
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_ftransform_c`].
 pub fn vp8_ftransform(src: &[u8], ref_: &[u8], out: &mut [i16]) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_ftransform(src, ref_, out);
+        }
+    }
+    vp8_ftransform_c(src, ref_, out)
+}
+
+// C: src/dsp/enc.c:161 FTransform_C (VP8FTransform)
+pub fn vp8_ftransform_c(src: &[u8], ref_: &[u8], out: &mut [i16]) {
     let mut tmp = [0i32; 16];
     for i in 0..4 {
         let s = &src[i * BPS..];
@@ -271,15 +325,37 @@ pub fn vp8_ftransform(src: &[u8], ref_: &[u8], out: &mut [i16]) {
     }
 }
 
-// C: src/dsp/enc.c:193 FTransform2_C (VP8FTransform2)
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_ftransform2_c`].
 pub fn vp8_ftransform2(src: &[u8], ref_: &[u8], out: &mut [i16]) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_ftransform2(src, ref_, out);
+        }
+    }
+    vp8_ftransform2_c(src, ref_, out)
+}
+
+// C: src/dsp/enc.c:193 FTransform2_C (VP8FTransform2)
+pub fn vp8_ftransform2_c(src: &[u8], ref_: &[u8], out: &mut [i16]) {
     vp8_ftransform(src, ref_, out);
     vp8_ftransform(&src[4..], &ref_[4..], &mut out[16..]);
 }
 
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_ftransform_wht_c`].
+pub fn vp8_ftransform_wht(input: &[i16], out: &mut [i16]) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_ftransform_wht(input, out);
+        }
+    }
+    vp8_ftransform_wht_c(input, out)
+}
+
 // C: src/dsp/enc.c:201 FTransformWHT_C (VP8FTransformWHT)
 /// `input` is the 16 DC-carrying blocks of `int16_t[16]` (256 values); `out` receives 16 values.
-pub fn vp8_ftransform_wht(input: &[i16], out: &mut [i16]) {
+pub fn vp8_ftransform_wht_c(input: &[i16], out: &mut [i16]) {
     // input is 12b signed
     let mut tmp = [0i32; 16];
     for i in 0..4 {
@@ -407,11 +483,22 @@ fn dc_mode(dst: &mut [u8], left: Samples, top: Samples, size: usize, round: i32,
 //------------------------------------------------------------------------------
 // Chroma 8x8 prediction (paragraph 12.2)
 
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_enc_pred_chroma8_c`].
+pub fn vp8_enc_pred_chroma8(dst: &mut [u8], left: Option<&[u8]>, top: Option<&[u8]>) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_enc_pred_chroma8(dst, left, top);
+        }
+    }
+    vp8_enc_pred_chroma8_c(dst, left, top)
+}
+
 // C: src/dsp/enc.c:327 IntraChromaPreds_C (VP8EncPredChroma8)
 /// `dst` is the whole prediction buffer (`C8DC8` etc. offsets). `left` (if any) starts at `left[-1]` (so
 /// `left[0]` is at [`LEFT_OFF`]) and must also hold the V samples at `left[16..24]`; `top` (if any) starts at
 /// `top[0]` and holds `top[0..16]` (U then V).
-pub fn vp8_enc_pred_chroma8(dst: &mut [u8], left: Option<&[u8]>, top: Option<&[u8]>) {
+pub fn vp8_enc_pred_chroma8_c(dst: &mut [u8], left: Option<&[u8]>, top: Option<&[u8]>) {
     for (blk, shift) in [(0usize, 0usize), (1, 8)] {
         // V block: dst += 8; top += 8; left += 16.
         let l: Samples = left.map(|l| (l, LEFT_OFF + 16 * blk));
@@ -426,9 +513,20 @@ pub fn vp8_enc_pred_chroma8(dst: &mut [u8], left: Option<&[u8]>, top: Option<&[u
 //------------------------------------------------------------------------------
 // luma 16x16 prediction (paragraph 12.3)
 
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_enc_pred_luma16_c`].
+pub fn vp8_enc_pred_luma16(dst: &mut [u8], left: Option<&[u8]>, top: Option<&[u8]>) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_enc_pred_luma16(dst, left, top);
+        }
+    }
+    vp8_enc_pred_luma16_c(dst, left, top)
+}
+
 // C: src/dsp/enc.c:349 Intra16Preds_C (VP8EncPredLuma16)
 /// `dst` is the whole prediction buffer. `left` (if any) starts at `left[-1]` (`left[0]` at [`LEFT_OFF`]).
-pub fn vp8_enc_pred_luma16(dst: &mut [u8], left: Option<&[u8]>, top: Option<&[u8]>) {
+pub fn vp8_enc_pred_luma16_c(dst: &mut [u8], left: Option<&[u8]>, top: Option<&[u8]>) {
     let l: Samples = left.map(|l| (l, LEFT_OFF));
     let t: Samples = top.map(|t| (t, 0));
     dc_mode(&mut dst[I16DC16..], l, t, 16, 16, 5);
@@ -709,10 +807,21 @@ fn tm4(dst: &mut [u8], top: &[u8], t: usize) {
     }
 }
 
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_enc_pred_luma4_c`].
+pub fn vp8_enc_pred_luma4(dst: &mut [u8], top: &[u8]) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_enc_pred_luma4(dst, top);
+        }
+    }
+    vp8_enc_pred_luma4_c(dst, top)
+}
+
 // C: src/dsp/enc.c:538 Intra4Preds_C (VP8EncPredLuma4)
 /// `dst` is the whole prediction buffer. `top` starts at C's `top[-5]` ([`I4_TOP_OFF`] is `top[0]`): left samples
 /// are `top[-5..=-2]`, top-left `top[-1]`, top `top[0..=3]`, top-right `top[4..=7]`.
-pub fn vp8_enc_pred_luma4(dst: &mut [u8], top: &[u8]) {
+pub fn vp8_enc_pred_luma4_c(dst: &mut [u8], top: &[u8]) {
     let t = I4_TOP_OFF;
     dc4(&mut dst[I4DC4..], top, t);
     tm4(&mut dst[I4TM4..], top, t);
@@ -741,25 +850,80 @@ fn get_sse(a: &[u8], b: &[u8], w: usize, h: usize) -> i32 {
     count
 }
 
-// C: src/dsp/enc.c:573 SSE16x16_C (VP8SSE16x16)
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_sse16x16_c`].
 pub fn vp8_sse16x16(a: &[u8], b: &[u8]) -> i32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_sse16x16(a, b);
+        }
+    }
+    vp8_sse16x16_c(a, b)
+}
+
+// C: src/dsp/enc.c:573 SSE16x16_C (VP8SSE16x16)
+pub fn vp8_sse16x16_c(a: &[u8], b: &[u8]) -> i32 {
     get_sse(a, b, 16, 16)
 }
-// C: src/dsp/enc.c:577 SSE16x8_C (VP8SSE16x8)
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_sse16x8_c`].
 pub fn vp8_sse16x8(a: &[u8], b: &[u8]) -> i32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_sse16x8(a, b);
+        }
+    }
+    vp8_sse16x8_c(a, b)
+}
+
+// C: src/dsp/enc.c:577 SSE16x8_C (VP8SSE16x8)
+pub fn vp8_sse16x8_c(a: &[u8], b: &[u8]) -> i32 {
     get_sse(a, b, 16, 8)
 }
-// C: src/dsp/enc.c:581 SSE8x8_C (VP8SSE8x8)
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_sse8x8_c`].
 pub fn vp8_sse8x8(a: &[u8], b: &[u8]) -> i32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_sse8x8(a, b);
+        }
+    }
+    vp8_sse8x8_c(a, b)
+}
+
+// C: src/dsp/enc.c:581 SSE8x8_C (VP8SSE8x8)
+pub fn vp8_sse8x8_c(a: &[u8], b: &[u8]) -> i32 {
     get_sse(a, b, 8, 8)
 }
-// C: src/dsp/enc.c:585 SSE4x4_C (VP8SSE4x4)
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_sse4x4_c`].
 pub fn vp8_sse4x4(a: &[u8], b: &[u8]) -> i32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_sse4x4(a, b);
+        }
+    }
+    vp8_sse4x4_c(a, b)
+}
+
+// C: src/dsp/enc.c:585 SSE4x4_C (VP8SSE4x4)
+pub fn vp8_sse4x4_c(a: &[u8], b: &[u8]) -> i32 {
     get_sse(a, b, 4, 4)
 }
 
-// C: src/dsp/enc.c:591 Mean16x4_C (VP8Mean16x4)
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_mean16x4_c`].
 pub fn vp8_mean16x4(ref_: &[u8], dc: &mut [u32; 4]) {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_mean16x4(ref_, dc);
+        }
+    }
+    vp8_mean16x4_c(ref_, dc)
+}
+
+// C: src/dsp/enc.c:591 Mean16x4_C (VP8Mean16x4)
+pub fn vp8_mean16x4_c(ref_: &[u8], dc: &mut [u32; 4]) {
     for (k, d) in dc.iter_mut().enumerate() {
         let mut avg = 0u32;
         for y in 0..4 {
@@ -816,15 +980,43 @@ fn ttransform(input: &[u8], w: &[u16]) -> i32 {
     sum
 }
 
-// C: src/dsp/enc.c:650 Disto4x4_C (VP8TDisto4x4)
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_tdisto4x4_c`].
 pub fn vp8_tdisto4x4(a: &[u8], b: &[u8], w: &[u16]) -> i32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse4_1() {
+            return super::enc_sse41::vp8_tdisto4x4(a, b, w);
+        }
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_tdisto4x4(a, b, w);
+        }
+    }
+    vp8_tdisto4x4_c(a, b, w)
+}
+
+// C: src/dsp/enc.c:650 Disto4x4_C (VP8TDisto4x4)
+pub fn vp8_tdisto4x4_c(a: &[u8], b: &[u8], w: &[u16]) -> i32 {
     let sum1 = ttransform(a, w);
     let sum2 = ttransform(b, w);
     sum2.wrapping_sub(sum1).wrapping_abs() >> 5
 }
 
-// C: src/dsp/enc.c:658 Disto16x16_C (VP8TDisto16x16)
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_tdisto16x16_c`].
 pub fn vp8_tdisto16x16(a: &[u8], b: &[u8], w: &[u16]) -> i32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse4_1() {
+            return super::enc_sse41::vp8_tdisto16x16(a, b, w);
+        }
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_tdisto16x16(a, b, w);
+        }
+    }
+    vp8_tdisto16x16_c(a, b, w)
+}
+
+// C: src/dsp/enc.c:658 Disto16x16_C (VP8TDisto16x16)
+pub fn vp8_tdisto16x16_c(a: &[u8], b: &[u8], w: &[u16]) -> i32 {
     let mut d = 0i32;
     let mut y = 0;
     while y < 16 * BPS {
@@ -851,9 +1043,23 @@ pub fn quantdiv(n: u32, iq: u32, b: u32) -> i32 {
     (n.wrapping_mul(iq).wrapping_add(b) >> QFIX) as i32
 }
 
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_enc_quantize_block_c`].
+pub fn vp8_enc_quantize_block(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse4_1() {
+            return super::enc_sse41::vp8_enc_quantize_block(input, out, mtx);
+        }
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_enc_quantize_block(input, out, mtx);
+        }
+    }
+    vp8_enc_quantize_block_c(input, out, mtx)
+}
+
 // C: src/dsp/enc.c:681 QuantizeBlock_C (VP8EncQuantizeBlock and VP8EncQuantizeBlockWHT)
 /// Simple quantization. `input` is modified in place (it receives the dequantized levels).
-pub fn vp8_enc_quantize_block(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
+pub fn vp8_enc_quantize_block_c(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
     let mut last = -1i32;
     for n in 0..16 {
         let j = K_ZIGZAG[n] as usize;
@@ -888,13 +1094,41 @@ pub fn vp8_enc_quantize_block(input: &mut [i16], out: &mut [i16], mtx: &VP8Matri
     (last >= 0) as i32
 }
 
-/// C: `VP8EncQuantizeBlockWHT` is the same function as `VP8EncQuantizeBlock` (`QuantizeBlock_C`).
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_enc_quantize_block_wht_c`].
 pub fn vp8_enc_quantize_block_wht(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse4_1() {
+            return super::enc_sse41::vp8_enc_quantize_block_wht(input, out, mtx);
+        }
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_enc_quantize_block_wht(input, out, mtx);
+        }
+    }
+    vp8_enc_quantize_block_wht_c(input, out, mtx)
+}
+
+/// C: `VP8EncQuantizeBlockWHT` is the same function as `VP8EncQuantizeBlock` (`QuantizeBlock_C`).
+pub fn vp8_enc_quantize_block_wht_c(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
     vp8_enc_quantize_block(input, out, mtx)
 }
 
-// C: src/dsp/enc.c:707 Quantize2Blocks_C (VP8EncQuantize2Blocks)
+/// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_enc_quantize2_blocks_c`].
 pub fn vp8_enc_quantize2_blocks(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse4_1() {
+            return super::enc_sse41::vp8_enc_quantize2_blocks(input, out, mtx);
+        }
+        if super::cpu::have_sse2() {
+            return super::enc_sse2::vp8_enc_quantize2_blocks(input, out, mtx);
+        }
+    }
+    vp8_enc_quantize2_blocks_c(input, out, mtx)
+}
+
+// C: src/dsp/enc.c:707 Quantize2Blocks_C (VP8EncQuantize2Blocks)
+pub fn vp8_enc_quantize2_blocks_c(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
     let mut nz = vp8_enc_quantize_block(&mut input[0..16], &mut out[0..16], mtx);
     nz |= vp8_enc_quantize_block(&mut input[16..32], &mut out[16..32], mtx) << 1;
     nz
