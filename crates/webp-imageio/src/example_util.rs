@@ -17,8 +17,10 @@ fn strtoul(s: &[u8], base: i32) -> (u64, usize) {
         p += 1;
     }
     let mut base = base as u32;
-    let has_hex_prefix =
-        p + 2 < s.len() + 0 && s[p] == b'0' && (s[p + 1] | 0x20) == b'x' && s[p + 2].is_ascii_hexdigit();
+    let has_hex_prefix = p + 2 < s.len() + 0
+        && s[p] == b'0'
+        && (s[p + 1] | 0x20) == b'x'
+        && s[p + 2].is_ascii_hexdigit();
     if (base == 0 || base == 16) && has_hex_prefix {
         p += 2;
         base = 16;
@@ -38,7 +40,10 @@ fn strtoul(s: &[u8], base: i32) -> (u64, usize) {
         if d >= base {
             break;
         }
-        match v.checked_mul(base as u64).and_then(|x| x.checked_add(d as u64)) {
+        match v
+            .checked_mul(base as u64)
+            .and_then(|x| x.checked_add(d as u64))
+        {
             Some(x) => v = x,
             None => overflow = true,
         }
@@ -166,7 +171,10 @@ pub fn ex_util_get_float(v: Option<&str>, error: Option<&mut i32>) -> f32 {
         if let Some(e) = error {
             if *e == 0 {
                 *e = 1;
-                eprintln!("Error! '{}' is not a floating point number.", v.unwrap_or("(null)"));
+                eprintln!(
+                    "Error! '{}' is not a floating point number.",
+                    v.unwrap_or("(null)")
+                );
             }
         }
     }
@@ -197,7 +205,10 @@ const MAX_ARGC: usize = 16384;
 // C: example_util.c:ExUtilInitCommandLineArguments. A lone argument that does not start with '-' is read as a
 // file of whitespace-separated arguments.
 pub fn ex_util_init_command_line_arguments(argv: &[String]) -> Option<CommandLineArguments> {
-    let mut args = CommandLineArguments { argv: argv.to_vec(), own_argv: false };
+    let mut args = CommandLineArguments {
+        argv: argv.to_vec(),
+        own_argv: false,
+    };
     if argv.len() == 1 && !argv[0].starts_with('-') {
         let data = ex_util_read_file_to_webp_data(&argv[0])?;
         args.own_argv = true;

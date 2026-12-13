@@ -164,7 +164,13 @@ fn read_pam_fields(info: &mut PnmInfo, mut off: usize) -> usize {
             }
             let shown: String = shown
                 .iter()
-                .map(|&c| if (0x20..0x7f).contains(&c) { c as char } else { ' ' })
+                .map(|&c| {
+                    if (0x20..0x7f).contains(&c) {
+                        c as char
+                    } else {
+                        ' '
+                    }
+                })
                 .collect();
             eprintln!("PAM header error: unrecognized entry [{shown}]");
             return 0;
@@ -173,10 +179,26 @@ fn read_pam_fields(info: &mut PnmInfo, mut off: usize) -> usize {
     if info.seen_flags & ALL_NEEDED_FLAGS != ALL_NEEDED_FLAGS {
         eprintln!(
             "PAM header error: missing tags{}{}{}{}",
-            if info.seen_flags & WIDTH_FLAG != 0 { "" } else { " WIDTH" },
-            if info.seen_flags & HEIGHT_FLAG != 0 { "" } else { " HEIGHT" },
-            if info.seen_flags & DEPTH_FLAG != 0 { "" } else { " DEPTH" },
-            if info.seen_flags & MAXVAL_FLAG != 0 { "" } else { " MAXVAL" },
+            if info.seen_flags & WIDTH_FLAG != 0 {
+                ""
+            } else {
+                " WIDTH"
+            },
+            if info.seen_flags & HEIGHT_FLAG != 0 {
+                ""
+            } else {
+                " HEIGHT"
+            },
+            if info.seen_flags & DEPTH_FLAG != 0 {
+                ""
+            } else {
+                " DEPTH"
+            },
+            if info.seen_flags & MAXVAL_FLAG != 0 {
+                ""
+            } else {
+                " MAXVAL"
+            },
         );
         return 0;
     }
@@ -220,8 +242,12 @@ fn read_header(info: &mut PnmInfo) -> usize {
             return 0;
         }
         // sscanf(out, "%d %d")
-        let Some((w, p)) = scan_int(&out, b"") else { return 0 };
-        let Some((h, _)) = scan_int(&out[p..], b"") else { return 0 };
+        let Some((w, p)) = scan_int(&out, b"") else {
+            return 0;
+        };
+        let Some((h, _)) = scan_int(&out[p..], b"") else {
+            return 0;
+        };
         info.width = w;
         info.height = h;
         let (o, out, _) = read_line(info.data, off);
@@ -290,7 +316,11 @@ pub fn read_pnm(
     }
     let sample_size: u64 = if info.max_value > 255 { 2 } else { 1 };
     // final depth
-    let depth: u64 = if info.depth == 1 || info.depth == 3 || !keep_alpha { 3 } else { 4 };
+    let depth: u64 = if info.depth == 1 || info.depth == 3 || !keep_alpha {
+        3
+    } else {
+        4
+    };
     let stride = depth * info.width as u64;
     if stride != stride as usize as u64
         || !img_io_util_check_size_arguments_overflow(stride, info.height as usize)
@@ -299,7 +329,10 @@ pub fn read_pnm(
     }
     let stride = stride as usize;
     let mut rgb = Vec::new();
-    if rgb.try_reserve_exact(stride * info.height as usize).is_err() {
+    if rgb
+        .try_reserve_exact(stride * info.height as usize)
+        .is_err()
+    {
         return false;
     }
     rgb.resize(stride * info.height as usize, 0u8);
@@ -327,7 +360,9 @@ pub fn read_pnm(
             let mut k = 0usize;
             for i in 0..width * info_depth {
                 let mut v: u32 = if sample_size == 2 {
-                    256u32.wrapping_mul(inp[2 * i] as u32).wrapping_add(inp[2 * i + 1] as u32)
+                    256u32
+                        .wrapping_mul(inp[2 * i] as u32)
+                        .wrapping_add(inp[2 * i + 1] as u32)
                 } else {
                     inp[i] as u32
                 };

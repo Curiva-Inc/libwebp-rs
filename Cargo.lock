@@ -257,6 +257,7 @@ name = "webp-difftest"
 version = "0.1.0"
 dependencies = [
  "webp",
+ "webp-imageio",
  "webp-oracle",
 ]
 

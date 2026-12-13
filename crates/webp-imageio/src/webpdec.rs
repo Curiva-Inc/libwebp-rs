@@ -8,8 +8,8 @@ use webp::dec::buffer::{
     webp_free_dec_buffer, WebPBitstreamFeatures, WebPDecoderConfig, MODE_BGRA, MODE_YUV, MODE_YUVA,
 };
 use webp::dec::webp::{webp_decode, webp_get_features, webp_init_decoder_config};
-use webp::demux::demux::{FormatFeature,
-    webp_demux, webp_demux_get_chunk, webp_demux_get_i, WebPChunkIterator,
+use webp::demux::demux::{
+    webp_demux, webp_demux_get_chunk, webp_demux_get_i, FormatFeature, WebPChunkIterator,
 };
 use webp::enc::picture::{
     webp_picture_alloc, webp_picture_free, WebPPicture, WEBP_YUV420, WEBP_YUV420A,
@@ -77,7 +77,9 @@ pub fn decode_webp_incremental(data: &[u8], config: &mut WebPDecoderConfig) -> V
 
 // C: webpdec.c:ExtractMetadata
 fn extract_metadata(data: &[u8], metadata: &mut Metadata) -> bool {
-    let Some(demux) = webp_demux(data) else { return false };
+    let Some(demux) = webp_demux(data) else {
+        return false;
+    };
     let flags = webp_demux_get_i(&demux, FormatFeature::FormatFlags);
     let mut ok = true;
     let mut iter = WebPChunkIterator::default();
@@ -116,7 +118,7 @@ pub fn read_webp(
 
     let bitstream = config.input;
     let mut ok;
-    let mut status = VP8StatusCode::Ok;
+    let mut status;
     'decode: {
         let has_alpha = keep_alpha && bitstream.has_alpha != 0;
         pic.width = bitstream.width;
@@ -152,7 +154,11 @@ pub fn read_webp(
             yuva.y = std::mem::take(&mut pic.y);
             yuva.u = std::mem::take(&mut pic.u);
             yuva.v = std::mem::take(&mut pic.v);
-            yuva.a = if has_alpha { std::mem::take(&mut pic.a) } else { Vec::new() };
+            yuva.a = if has_alpha {
+                std::mem::take(&mut pic.a)
+            } else {
+                Vec::new()
+            };
             yuva.y_stride = pic.y_stride;
             yuva.u_stride = pic.uv_stride;
             yuva.v_stride = pic.uv_stride;
