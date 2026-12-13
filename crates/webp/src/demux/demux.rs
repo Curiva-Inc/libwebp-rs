@@ -175,10 +175,10 @@ pub fn webp_get_demux_version() -> i32 {
 
 const CHUNK_SIZE_UNKNOWN: u64 = !0u64;
 
-struct Features {
-    width: i32,
-    height: i32,
-    has_alpha: bool,
+pub(crate) struct Features {
+    pub(crate) width: i32,
+    pub(crate) height: i32,
+    pub(crate) has_alpha: bool,
 }
 
 fn le32(d: &[u8], o: usize) -> u32 {
@@ -246,7 +246,7 @@ fn vp8l_get_info(data: &[u8]) -> Option<(i32, i32, bool)> {
 }
 
 // C: src/dec/webp_dec.c WebPGetFeatures -> GetFeatures -> ParseHeadersInternal(headers == NULL)
-fn get_features(data: &[u8]) -> Result<Features, VP8StatusCode> {
+pub(crate) fn get_features(data: &[u8]) -> Result<Features, VP8StatusCode> {
     use VP8StatusCode as S;
     let mut off = 0usize;
     let mut data_size = data.len();
