@@ -19,7 +19,10 @@ fn demux_handmade_and_prefixes() {
             cases += check(&format!("{name}[..{n}]"), &f[..n]);
         }
     }
-    println!("demux_handmade_and_prefixes: {} files, {cases} differential cases matched", files.len());
+    println!(
+        "demux_handmade_and_prefixes: {} files, {cases} differential cases matched",
+        files.len()
+    );
 }
 
 #[test]
@@ -28,7 +31,17 @@ fn demux_handmade_mutations() {
     let mut cases = 0usize;
     for (name, f) in &files {
         for p in 0..f.len().min(160) {
-            for v in [0x00u8, 0x01, 0x02, 0x03, 0x7f, 0xff, f[p] ^ 1, f[p].wrapping_add(1), f[p].wrapping_sub(1)] {
+            for v in [
+                0x00u8,
+                0x01,
+                0x02,
+                0x03,
+                0x7f,
+                0xff,
+                f[p] ^ 1,
+                f[p].wrapping_add(1),
+                f[p].wrapping_sub(1),
+            ] {
                 if v == f[p] {
                     continue;
                 }
@@ -79,12 +92,22 @@ fn demux_corpus_still_images() {
             cases += check(&format!("{name}[..{n}]"), &f[..n]);
         }
     }
-    println!("demux_corpus_still_images: {} files, {cases} differential cases matched", files.len());
+    println!(
+        "demux_corpus_still_images: {} files, {cases} differential cases matched",
+        files.len()
+    );
 }
 
 #[test]
 fn demux_empty_and_degenerate() {
-    for d in [&[][..], &[0u8][..], b"RIFF", b"RIFF\0\0\0\0WEBP", &[0xffu8; 64][..], &[0u8; 64][..]] {
+    for d in [
+        &[][..],
+        &[0u8][..],
+        b"RIFF",
+        b"RIFF\0\0\0\0WEBP",
+        &[0xffu8; 64][..],
+        &[0u8; 64][..],
+    ] {
         check("degenerate", d);
     }
 }
@@ -113,9 +136,15 @@ fn demux_coverage_of_states() {
     }
     println!("{tally:?} multi_frame={multi_frame} long_dumps={with_chunks}");
     for state in [-1, 0, 1, 2] {
-        assert!(tally.keys().any(|k| k.1 == state), "state {state} never reached");
+        assert!(
+            tally.keys().any(|k| k.1 == state),
+            "state {state} never reached"
+        );
     }
     assert!(tally.contains_key(&(0, -1, false)) || tally.keys().any(|k| k.0 == 0));
-    assert!(tally.keys().any(|k| k.0 == 1 && k.1 == 1 && k.2), "no partial (state 1) demux with frames");
+    assert!(
+        tally.keys().any(|k| k.0 == 1 && k.1 == 1 && k.2),
+        "no partial (state 1) demux with frames"
+    );
     assert!(multi_frame > 100);
 }

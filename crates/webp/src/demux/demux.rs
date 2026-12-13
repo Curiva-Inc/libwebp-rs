@@ -5,9 +5,9 @@
 //! sub-slices of it. Iterators hold frame/chunk numbers, never raw pointers.
 
 use crate::types::{
-    mk_fourcc, VP8StatusCode, ANIM_CHUNK_SIZE, ANMF_CHUNK_SIZE, CHUNK_HEADER_SIZE, MAX_CHUNK_PAYLOAD,
-    MAX_IMAGE_AREA, RIFF_HEADER_SIZE, TAG_SIZE, VP8L_FRAME_HEADER_SIZE, VP8X_CHUNK_SIZE,
-    VP8_FRAME_HEADER_SIZE,
+    mk_fourcc, VP8StatusCode, ANIM_CHUNK_SIZE, ANMF_CHUNK_SIZE, CHUNK_HEADER_SIZE,
+    MAX_CHUNK_PAYLOAD, MAX_IMAGE_AREA, RIFF_HEADER_SIZE, TAG_SIZE, VP8L_FRAME_HEADER_SIZE,
+    VP8X_CHUNK_SIZE, VP8_FRAME_HEADER_SIZE,
 };
 
 // ---- mux_types.h (feature flags, dispose/blend) ----
@@ -235,7 +235,10 @@ fn vp8l_get_info(data: &[u8]) -> Option<(i32, i32, bool)> {
     if data.len() < VP8L_FRAME_HEADER_SIZE || !vp8l_check_signature(data) {
         return None;
     }
-    let bits = data[1] as u32 | ((data[2] as u32) << 8) | ((data[3] as u32) << 16) | ((data[4] as u32) << 24);
+    let bits = data[1] as u32
+        | ((data[2] as u32) << 8)
+        | ((data[3] as u32) << 16)
+        | ((data[4] as u32) << 24);
     let w = (bits & 0x3fff) as i32 + 1;
     let h = ((bits >> 14) & 0x3fff) as i32 + 1;
     let a = (bits >> 28) & 1 != 0;
@@ -313,7 +316,8 @@ fn get_features(data: &[u8]) -> Result<Features, VP8StatusCode> {
             break 'rw S::NotEnoughData;
         }
         // ParseOptionalChunks
-        if (found_riff && found_vp8x) || (!found_riff && !found_vp8x && tag_eq(data, off, b"ALPH")) {
+        if (found_riff && found_vp8x) || (!found_riff && !found_vp8x && tag_eq(data, off, b"ALPH"))
+        {
             let mut total_size: u64 = (TAG_SIZE + CHUNK_HEADER_SIZE + VP8X_CHUNK_SIZE) as u64;
             let mut buf = off;
             let mut buf_size = data_size;
@@ -403,7 +407,11 @@ fn get_features(data: &[u8]) -> Result<Features, VP8StatusCode> {
 
     if status == S::Ok || (status == S::NotEnoughData && found_vp8x) {
         has_alpha |= alpha_found;
-        Ok(Features { width: image_width, height: image_height, has_alpha })
+        Ok(Features {
+            width: image_width,
+            height: image_height,
+            has_alpha,
+        })
     } else {
         Err(status)
     }
@@ -415,7 +423,13 @@ fn get_features(data: &[u8]) -> Result<Features, VP8StatusCode> {
 impl<'a> MemBuffer<'a> {
     // C: RemapMemBuffer / InitMemBuffer
     fn init(data: &'a [u8]) -> MemBuffer<'a> {
-        MemBuffer { start: 0, end: data.len(), riff_end: 0, buf_size: data.len(), buf: data }
+        MemBuffer {
+            start: 0,
+            end: data.len(),
+            riff_end: 0,
+            buf_size: data.len(),
+            buf: data,
+        }
     }
 
     fn data_size(&self) -> usize {
@@ -480,7 +494,14 @@ impl Demuxer<'_> {
     }
 }
 
-fn set_frame_info(start_offset: usize, size: usize, frame_num: i32, complete: bool, features: &Features, frame: &mut Frame) {
+fn set_frame_info(
+    start_offset: usize,
+    size: usize,
+    frame_num: i32,
+    complete: bool,
+    features: &Features,
+    frame: &mut Frame,
+) {
     frame.img_components[0].offset = start_offset;
     frame.img_components[0].size = size;
     frame.width = features.width;
@@ -491,7 +512,12 @@ fn set_frame_info(start_offset: usize, size: usize, frame_num: i32, complete: bo
 }
 
 // C: StoreFrame
-fn store_frame(frame_num: i32, min_size: u32, mem: &mut MemBuffer, frame: &mut Frame) -> ParseStatus {
+fn store_frame(
+    frame_num: i32,
+    min_size: u32,
+    mem: &mut MemBuffer,
+    frame: &mut Frame,
+) -> ParseStatus {
     let mut alpha_chunks = 0;
     let mut image_chunks = 0;
     let mut done = mem.data_size() < CHUNK_HEADER_SIZE || mem.data_size() < min_size as usize;
@@ -536,25 +562,38 @@ fn store_frame(frame_num: i32, min_size: u32, mem: &mut MemBuffer, frame: &mut F
                 mem.skip(payload_available);
                 consumed = true;
             }
-        } else if fourcc == mk_fourcc(b'V', b'P', b'8', b'L') || fourcc == mk_fourcc(b'V', b'P', b'8', b' ') {
+        } else if fourcc == mk_fourcc(b'V', b'P', b'8', b'L')
+            || fourcc == mk_fourcc(b'V', b'P', b'8', b' ')
+        {
             if fourcc == mk_fourcc(b'V', b'P', b'8', b'L') && alpha_chunks > 0 {
                 return ParseStatus::Error; // VP8L has its own alpha
             }
             if image_chunks == 0 {
-                let feat = mem.buf.get(chunk_start_offset..chunk_start_offset + chunk_size).map(get_features);
+                let feat = mem
+                    .buf
+                    .get(chunk_start_offset..chunk_start_offset + chunk_size)
+                    .map(get_features);
                 let vp8_status = match &feat {
                     Some(Ok(_)) => VP8StatusCode::Ok,
                     Some(Err(e)) => *e,
                     None => VP8StatusCode::NotEnoughData,
                 };
-                if status == ParseStatus::NeedMoreData && vp8_status == VP8StatusCode::NotEnoughData {
+                if status == ParseStatus::NeedMoreData && vp8_status == VP8StatusCode::NotEnoughData
+                {
                     return ParseStatus::NeedMoreData;
                 } else if vp8_status != VP8StatusCode::Ok {
                     return ParseStatus::Error;
                 }
                 image_chunks += 1;
                 if let Some(Ok(features)) = &feat {
-                    set_frame_info(chunk_start_offset, chunk_size, frame_num, status == ParseStatus::Ok, features, frame);
+                    set_frame_info(
+                        chunk_start_offset,
+                        chunk_size,
+                        frame_num,
+                        status == ParseStatus::Ok,
+                        features,
+                        frame,
+                    );
                 }
                 mem.skip(payload_available);
                 consumed = true;
@@ -613,8 +652,16 @@ fn parse_animation_frame(dmux: &mut Demuxer, frame_chunk_size: u32) -> ParseStat
     frame.height = 1 + mem.read_le24s();
     frame.duration = mem.read_le24s();
     let bits = mem.read_byte();
-    frame.dispose_method = if bits & 1 != 0 { MuxAnimDispose::Background } else { MuxAnimDispose::None };
-    frame.blend_method = if bits & 2 != 0 { MuxAnimBlend::NoBlend } else { MuxAnimBlend::Blend };
+    frame.dispose_method = if bits & 1 != 0 {
+        MuxAnimDispose::Background
+    } else {
+        MuxAnimDispose::None
+    };
+    frame.blend_method = if bits & 2 != 0 {
+        MuxAnimBlend::NoBlend
+    } else {
+        MuxAnimBlend::Blend
+    };
     if frame.width as u64 * frame.height as u64 >= MAX_IMAGE_AREA {
         return ParseStatus::Error;
     }
@@ -622,7 +669,8 @@ fn parse_animation_frame(dmux: &mut Demuxer, frame_chunk_size: u32) -> ParseStat
     let start_offset = mem.start;
     let anmf_payload_size = frame_chunk_size - ANMF_CHUNK_SIZE as u32;
     let mut status = store_frame(dmux.num_frames + 1, anmf_payload_size, mem, &mut frame);
-    if status != ParseStatus::Error && (mem.start - start_offset) as u64 > anmf_payload_size as u64 {
+    if status != ParseStatus::Error && (mem.start - start_offset) as u64 > anmf_payload_size as u64
+    {
         status = ParseStatus::Error;
     }
     if status != ParseStatus::Error && is_animation && frame.frame_num > 0 {
@@ -639,7 +687,12 @@ fn parse_animation_frame(dmux: &mut Demuxer, frame_chunk_size: u32) -> ParseStat
 
 // C: StoreChunk
 fn store_chunk(dmux: &mut Demuxer, start_offset: usize, size: u32) -> bool {
-    dmux.chunks.push(Chunk { data: ChunkData { offset: start_offset, size: size as usize } });
+    dmux.chunks.push(Chunk {
+        data: ChunkData {
+            offset: start_offset,
+            size: size as usize,
+        },
+    });
     true
 }
 
@@ -652,7 +705,9 @@ fn read_header(mem: &mut MemBuffer) -> ParseStatus {
     if mem.data_size() < min_size {
         return ParseStatus::NeedMoreData;
     }
-    if !tag_eq(mem.buf, mem.start, b"RIFF") || !tag_eq(mem.buf, mem.start + CHUNK_HEADER_SIZE, b"WEBP") {
+    if !tag_eq(mem.buf, mem.start, b"RIFF")
+        || !tag_eq(mem.buf, mem.start + CHUNK_HEADER_SIZE, b"WEBP")
+    {
         return ParseStatus::Error;
     }
     let riff_size = le32(mem.buf, mem.start + TAG_SIZE);
@@ -785,7 +840,13 @@ fn parse_vp8x_chunks(dmux: &mut Demuxer) -> ParseStatus {
         }
         if skip_path {
             if chunk_size_padded as usize <= dmux.mem.data_size() {
-                if store_chunk_flag && !store_chunk(dmux, chunk_start_offset, CHUNK_HEADER_SIZE as u32 + chunk_size) {
+                if store_chunk_flag
+                    && !store_chunk(
+                        dmux,
+                        chunk_start_offset,
+                        CHUNK_HEADER_SIZE as u32 + chunk_size,
+                    )
+                {
                     return ParseStatus::Error;
                 }
                 dmux.mem.skip(chunk_size_padded as usize);
@@ -865,10 +926,7 @@ fn is_valid_simple_format(dmux: &Demuxer) -> bool {
     // DEVIATION: C dereferences a NULL frame here (unreachable: a non-PARSING_HEADER state implies
     // a stored frame); report invalid instead of crashing.
     let Some(frame) = frame else { return false };
-    if frame.width <= 0 || frame.height <= 0 {
-        return false;
-    }
-    true
+    frame.width > 0 && frame.height > 0
 }
 
 // C: CheckFrameBounds
@@ -948,7 +1006,10 @@ fn is_valid_extended_format(dmux: &Demuxer) -> bool {
             }
         }
 
-        if f.width > 0 && f.height > 0 && !check_frame_bounds(f, !is_animation, dmux.canvas_width, dmux.canvas_height) {
+        if f.width > 0
+            && f.height > 0
+            && !check_frame_bounds(f, !is_animation, dmux.canvas_width, dmux.canvas_height)
+        {
             return false;
         }
     }
@@ -1038,7 +1099,11 @@ pub fn webp_demux_internal<'a>(
             }
         }
         if let Some(s) = state.as_deref_mut() {
-            *s = if status == ParseStatus::NeedMoreData { DemuxState::ParsingHeader } else { DemuxState::ParseError };
+            *s = if status == ParseStatus::NeedMoreData {
+                DemuxState::ParsingHeader
+            } else {
+                DemuxState::ParseError
+            };
         }
         return None;
     }
@@ -1052,7 +1117,11 @@ pub fn webp_demux_internal<'a>(
 
     status = ParseStatus::Error;
     // kMasterChunks
-    let id = dmux.mem.buf.get(dmux.mem.start..dmux.mem.start + TAG_SIZE).unwrap_or(&[]);
+    let id = dmux
+        .mem
+        .buf
+        .get(dmux.mem.start..dmux.mem.start + TAG_SIZE)
+        .unwrap_or(&[]);
     let master: Option<(bool, bool)> = if id == b"VP8 " || id == b"VP8L" {
         Some((false, false))
     } else if id == b"VP8X" {
@@ -1061,7 +1130,11 @@ pub fn webp_demux_internal<'a>(
         None
     };
     if let Some((is_vp8x, _)) = master {
-        status = if is_vp8x { parse_vp8x(&mut dmux) } else { parse_single_image(&mut dmux) };
+        status = if is_vp8x {
+            parse_vp8x(&mut dmux)
+        } else {
+            parse_single_image(&mut dmux)
+        };
         if status == ParseStatus::Ok {
             dmux.state = DemuxState::Done;
         }
@@ -1069,7 +1142,11 @@ pub fn webp_demux_internal<'a>(
             status = ParseStatus::Error;
         }
         if status != ParseStatus::Error {
-            let valid = if is_vp8x { is_valid_extended_format(&dmux) } else { is_valid_simple_format(&dmux) };
+            let valid = if is_vp8x {
+                is_valid_extended_format(&dmux)
+            } else {
+                is_valid_simple_format(&dmux)
+            };
             if !valid {
                 status = ParseStatus::Error;
             }
@@ -1078,7 +1155,7 @@ pub fn webp_demux_internal<'a>(
             dmux.state = DemuxState::ParseError;
         }
     }
-    if let Some(s) = state.as_deref_mut() {
+    if let Some(s) = state {
         *s = dmux.state;
     }
 
@@ -1094,7 +1171,10 @@ pub fn webp_demux(data: &[u8]) -> Option<Demuxer<'_>> {
 }
 
 /// `WebPDemuxPartial`: parse a possibly incomplete file.
-pub fn webp_demux_partial<'a>(data: &'a [u8], state: Option<&mut DemuxState>) -> Option<Demuxer<'a>> {
+pub fn webp_demux_partial<'a>(
+    data: &'a [u8],
+    state: Option<&mut DemuxState>,
+) -> Option<Demuxer<'a>> {
     webp_demux_internal(data, true, state, WEBP_DEMUX_ABI_VERSION)
 }
 
@@ -1136,7 +1216,9 @@ fn get_frame_payload(frame: &Frame) -> (usize, usize) {
     // if alpha exists it precedes image, update the size allowing for intervening chunks.
     if alpha.size > 0 {
         let inter_size = if image.offset > 0 {
-            image.offset.wrapping_sub(alpha.offset.wrapping_add(alpha.size))
+            image
+                .offset
+                .wrapping_sub(alpha.offset.wrapping_add(alpha.size))
         } else {
             0
         };
@@ -1169,7 +1251,9 @@ fn synthesize_frame<'a>(dmux: &'a Demuxer<'a>, frame: &Frame, iter: &mut WebPIte
 
 // C: SetFrame
 fn set_frame<'a>(mut frame_num: i32, iter: &mut WebPIterator<'a>) -> bool {
-    let Some(dmux) = iter.private_ else { return false };
+    let Some(dmux) = iter.private_ else {
+        return false;
+    };
     if frame_num < 0 {
         return false;
     }
@@ -1179,12 +1263,18 @@ fn set_frame<'a>(mut frame_num: i32, iter: &mut WebPIterator<'a>) -> bool {
     if frame_num == 0 {
         frame_num = dmux.num_frames;
     }
-    let Some(frame) = dmux.get_frame(frame_num) else { return false };
+    let Some(frame) = dmux.get_frame(frame_num) else {
+        return false;
+    };
     synthesize_frame(dmux, frame, iter)
 }
 
 // C: WebPDemuxGetFrame
-pub fn webp_demux_get_frame<'a>(dmux: &'a Demuxer<'a>, frame: i32, iter: &mut WebPIterator<'a>) -> bool {
+pub fn webp_demux_get_frame<'a>(
+    dmux: &'a Demuxer<'a>,
+    frame: i32,
+    iter: &mut WebPIterator<'a>,
+) -> bool {
     *iter = WebPIterator::default();
     iter.private_ = Some(dmux);
     set_frame(frame, iter)
@@ -1211,12 +1301,18 @@ pub fn webp_demux_release_iterator(_iter: &mut WebPIterator) {}
 
 impl Demuxer<'_> {
     fn chunk_fourcc(&self, c: &Chunk) -> &[u8] {
-        self.mem.buf.get(c.data.offset..c.data.offset + TAG_SIZE).unwrap_or(&[])
+        self.mem
+            .buf
+            .get(c.data.offset..c.data.offset + TAG_SIZE)
+            .unwrap_or(&[])
     }
 
     // C: ChunkCount
     fn chunk_count(&self, fourcc: &[u8; 4]) -> i32 {
-        self.chunks.iter().filter(|c| self.chunk_fourcc(c) == fourcc).count() as i32
+        self.chunks
+            .iter()
+            .filter(|c| self.chunk_fourcc(c) == fourcc)
+            .count() as i32
     }
 
     // C: GetChunk
@@ -1236,7 +1332,9 @@ impl Demuxer<'_> {
 
 // C: SetChunk
 fn set_chunk<'a>(fourcc: &[u8; 4], mut chunk_num: i32, iter: &mut WebPChunkIterator<'a>) -> bool {
-    let Some(dmux) = iter.private_ else { return false };
+    let Some(dmux) = iter.private_ else {
+        return false;
+    };
     if chunk_num < 0 {
         return false;
     }
@@ -1248,7 +1346,9 @@ fn set_chunk<'a>(fourcc: &[u8; 4], mut chunk_num: i32, iter: &mut WebPChunkItera
         chunk_num = count;
     }
     if chunk_num <= count {
-        let Some(chunk) = dmux.get_chunk(fourcc, chunk_num) else { return false };
+        let Some(chunk) = dmux.get_chunk(fourcc, chunk_num) else {
+            return false;
+        };
         let start = chunk.data.offset + CHUNK_HEADER_SIZE;
         let end = chunk.data.offset + chunk.data.size;
         iter.chunk = dmux.mem.buf.get(start..end).unwrap_or(&[]);

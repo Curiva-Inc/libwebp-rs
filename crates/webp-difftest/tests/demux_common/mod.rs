@@ -5,7 +5,13 @@ use webp_difftest::Rng;
 use webp_oracle as _;
 
 extern "C" {
-    fn shim_demux_dump(data: *const u8, size: usize, partial: i32, out: *mut i32, cap: usize) -> isize;
+    fn shim_demux_dump(
+        data: *const u8,
+        size: usize,
+        partial: i32,
+        out: *mut i32,
+        cap: usize,
+    ) -> isize;
     fn shim_demux_version() -> i32;
 }
 
@@ -16,13 +22,23 @@ pub fn c_version() -> i32 {
 /// Serialised demuxer state from the ORIGINAL C library (see crates/webp-oracle/c/shim_demux.c).
 pub fn c_dump(data: &[u8], partial: bool) -> Vec<i32> {
     let mut out = vec![0i32; 1 << 15];
-    let n = unsafe { shim_demux_dump(data.as_ptr(), data.len(), partial as i32, out.as_mut_ptr(), out.len()) };
+    let n = unsafe {
+        shim_demux_dump(
+            data.as_ptr(),
+            data.len(),
+            partial as i32,
+            out.as_mut_ptr(),
+            out.len(),
+        )
+    };
     assert!(n >= 0, "C dump overflowed its buffer ({n})");
     out.truncate(n as usize);
     out
 }
 
-const FOURCCS: [&[u8; 4]; 9] = [b"ICCP", b"EXIF", b"XMP ", b"ANIM", b"ALPH", b"VP8 ", b"VP8L", b"FOOO", b"BARR"];
+const FOURCCS: [&[u8; 4]; 9] = [
+    b"ICCP", b"EXIF", b"XMP ", b"ANIM", b"ALPH", b"VP8 ", b"VP8L", b"FOOO", b"BARR",
+];
 
 fn push_frame(o: &mut Vec<i32>, it: &WebPIterator, base: &[u8]) {
     o.extend_from_slice(&[
@@ -145,7 +161,11 @@ pub fn check(name: &str, data: &[u8]) -> usize {
         let c = c_dump(data, partial);
         let r = rust_dump(data, partial);
         if c != r {
-            let pos = c.iter().zip(r.iter()).position(|(a, b)| a != b).unwrap_or(c.len().min(r.len()));
+            let pos = c
+                .iter()
+                .zip(r.iter())
+                .position(|(a, b)| a != b)
+                .unwrap_or(c.len().min(r.len()));
             panic!(
                 "demux mismatch: {name} partial={partial} len={} first diff at int #{pos}\n C: {:?}\n R: {:?}\n data[..64]={:02x?}",
                 data.len(),
@@ -203,7 +223,14 @@ pub fn vp8_payload(w: u32, h: u32, extra: usize) -> Vec<u8> {
     let total = 10 + extra;
     // frame tag: key frame (bit0 = 0), version 0, show_frame = 1, first_part_size = 1.
     let tag: u32 = (1 << 4) | (1 << 5);
-    let mut v = vec![tag as u8, (tag >> 8) as u8, (tag >> 16) as u8, 0x9d, 0x01, 0x2a];
+    let mut v = vec![
+        tag as u8,
+        (tag >> 8) as u8,
+        (tag >> 16) as u8,
+        0x9d,
+        0x01,
+        0x2a,
+    ];
     v.extend_from_slice(&(w as u16 & 0x3fff).to_le_bytes());
     v.extend_from_slice(&(h as u16 & 0x3fff).to_le_bytes());
     v.resize(total, 0x55);
@@ -273,19 +300,52 @@ pub fn handmade() -> Vec<(String, Vec<u8>)> {
     add("raw-vp8", vp8_payload(16, 16, 40));
     add("raw-vp8l", vp8l_payload(33, 12, true, 40));
     add("raw-vp8-chunk", vp8_chunk(16, 16, 40));
-    add("raw-alph-vp8", [alph_chunk(8), vp8_chunk(16, 16, 40)].concat());
-    add("riff-size-lies-big", riff_sz(10_000, &[vp8_chunk(16, 16, 30)].concat()));
-    add("riff-size-lies-small", riff_sz(12, &[vp8_chunk(16, 16, 30)].concat()));
-    add("riff-size-tiny", riff_sz(4, &[vp8_chunk(16, 16, 30)].concat()));
-    add("riff-size-huge", riff_sz(0xffff_fff0, &[vp8_chunk(16, 16, 30)].concat()));
-    add("not-webp", b"RIFF\x10\0\0\0WAVEfmt 0123456789abcdef".to_vec());
-    add("vp8-oversize-chunk", riff(&[chunk_sz(b"VP8 ", 1000, &vp8_payload(16, 16, 30))]));
+    add(
+        "raw-alph-vp8",
+        [alph_chunk(8), vp8_chunk(16, 16, 40)].concat(),
+    );
+    add(
+        "riff-size-lies-big",
+        riff_sz(10_000, &[vp8_chunk(16, 16, 30)].concat()),
+    );
+    add(
+        "riff-size-lies-small",
+        riff_sz(12, &[vp8_chunk(16, 16, 30)].concat()),
+    );
+    add(
+        "riff-size-tiny",
+        riff_sz(4, &[vp8_chunk(16, 16, 30)].concat()),
+    );
+    add(
+        "riff-size-huge",
+        riff_sz(0xffff_fff0, &[vp8_chunk(16, 16, 30)].concat()),
+    );
+    add(
+        "not-webp",
+        b"RIFF\x10\0\0\0WAVEfmt 0123456789abcdef".to_vec(),
+    );
+    add(
+        "vp8-oversize-chunk",
+        riff(&[chunk_sz(b"VP8 ", 1000, &vp8_payload(16, 16, 30))]),
+    );
     add("vp8-zero-dim", riff(&[vp8_chunk(0, 16, 30)]));
-    add("two-vp8-simple", riff(&[vp8_chunk(16, 16, 30), vp8_chunk(16, 16, 30)]));
-    add("vp8-then-junk", riff(&[vp8_chunk(16, 16, 30), chunk(b"JUNK", &[1, 2, 3])]));
+    add(
+        "two-vp8-simple",
+        riff(&[vp8_chunk(16, 16, 30), vp8_chunk(16, 16, 30)]),
+    );
+    add(
+        "vp8-then-junk",
+        riff(&[vp8_chunk(16, 16, 30), chunk(b"JUNK", &[1, 2, 3])]),
+    );
     add("alph-only", riff(&[alph_chunk(10)]));
-    add("simple-alph-vp8", riff(&[alph_chunk(10), vp8_chunk(16, 16, 30)]));
-    add("simple-alph-vp8l", riff(&[alph_chunk(10), vp8l_chunk(16, 16, true, 30)]));
+    add(
+        "simple-alph-vp8",
+        riff(&[alph_chunk(10), vp8_chunk(16, 16, 30)]),
+    );
+    add(
+        "simple-alph-vp8l",
+        riff(&[alph_chunk(10), vp8l_chunk(16, 16, true, 30)]),
+    );
 
     // --- extended still images
     let still = |flags: u32, w: u32, h: u32, body: &[Vec<u8>]| {
@@ -294,13 +354,39 @@ pub fn handmade() -> Vec<(String, Vec<u8>)> {
         riff(&c)
     };
     add("ext-vp8", still(0, 16, 16, &[vp8_chunk(16, 16, 30)]));
-    add("ext-vp8-alpha", still(F_ALPHA, 16, 16, &[alph_chunk(9), vp8_chunk(16, 16, 30)]));
-    add("ext-vp8-alpha-noflag", still(0, 16, 16, &[alph_chunk(9), vp8_chunk(16, 16, 30)]));
-    add("ext-vp8-alpha-after", still(F_ALPHA, 16, 16, &[vp8_chunk(16, 16, 30), alph_chunk(9)]));
-    add("ext-vp8l", still(F_ALPHA, 20, 10, &[vp8l_chunk(20, 10, true, 30)]));
-    add("ext-vp8l-noflag", still(0, 20, 10, &[vp8l_chunk(20, 10, true, 30)]));
-    add("ext-vp8l-after-alph", still(F_ALPHA, 20, 10, &[alph_chunk(4), vp8l_chunk(20, 10, true, 30)]));
-    add("ext-size-mismatch", still(0, 17, 16, &[vp8_chunk(16, 16, 30)]));
+    add(
+        "ext-vp8-alpha",
+        still(F_ALPHA, 16, 16, &[alph_chunk(9), vp8_chunk(16, 16, 30)]),
+    );
+    add(
+        "ext-vp8-alpha-noflag",
+        still(0, 16, 16, &[alph_chunk(9), vp8_chunk(16, 16, 30)]),
+    );
+    add(
+        "ext-vp8-alpha-after",
+        still(F_ALPHA, 16, 16, &[vp8_chunk(16, 16, 30), alph_chunk(9)]),
+    );
+    add(
+        "ext-vp8l",
+        still(F_ALPHA, 20, 10, &[vp8l_chunk(20, 10, true, 30)]),
+    );
+    add(
+        "ext-vp8l-noflag",
+        still(0, 20, 10, &[vp8l_chunk(20, 10, true, 30)]),
+    );
+    add(
+        "ext-vp8l-after-alph",
+        still(
+            F_ALPHA,
+            20,
+            10,
+            &[alph_chunk(4), vp8l_chunk(20, 10, true, 30)],
+        ),
+    );
+    add(
+        "ext-size-mismatch",
+        still(0, 17, 16, &[vp8_chunk(16, 16, 30)]),
+    );
     add(
         "ext-meta-all",
         still(
@@ -319,19 +405,70 @@ pub fn handmade() -> Vec<(String, Vec<u8>)> {
     );
     add(
         "ext-meta-noflags",
-        still(0, 16, 16, &[chunk(b"ICCP", &[1; 17]), vp8_chunk(16, 16, 30), chunk(b"EXIF", &[2; 9]), chunk(b"XMP ", &[3; 12])]),
+        still(
+            0,
+            16,
+            16,
+            &[
+                chunk(b"ICCP", &[1; 17]),
+                vp8_chunk(16, 16, 30),
+                chunk(b"EXIF", &[2; 9]),
+                chunk(b"XMP ", &[3; 12]),
+            ],
+        ),
     );
-    add("ext-meta-before-alpha", still(F_ALPHA | F_EXIF, 16, 16, &[chunk(b"EXIF", &[2; 9]), alph_chunk(5), vp8_chunk(16, 16, 30)]));
+    add(
+        "ext-meta-before-alpha",
+        still(
+            F_ALPHA | F_EXIF,
+            16,
+            16,
+            &[
+                chunk(b"EXIF", &[2; 9]),
+                alph_chunk(5),
+                vp8_chunk(16, 16, 30),
+            ],
+        ),
+    );
     add("ext-no-image", still(0, 16, 16, &[chunk(b"EXIF", &[2; 9])]));
     add("ext-only-vp8x", riff(&[vp8x(0, 16, 16)]));
-    add("ext-bad-flags", still(0x01 | F_ALPHA, 16, 16, &[alph_chunk(4), vp8_chunk(16, 16, 30)]));
-    add("ext-bad-flags2", still(0x40, 16, 16, &[vp8_chunk(16, 16, 30)]));
-    add("ext-vp8x-big", riff(&[chunk(b"VP8X", &[0; 14]), vp8_chunk(1, 1, 30)]));
-    add("ext-vp8x-short", riff(&[chunk(b"VP8X", &[0; 8]), vp8_chunk(1, 1, 30)]));
-    add("ext-vp8x-odd", riff(&[chunk(b"VP8X", &[0; 11]), vp8_chunk(1, 1, 30)]));
-    add("ext-huge-canvas", still(0, 1 << 24, 1 << 24, &[vp8_chunk(16, 16, 30)]));
-    add("ext-two-vp8x", riff(&[vp8x(0, 16, 16), vp8x(0, 16, 16), vp8_chunk(16, 16, 30)]));
-    add("ext-vp8l-after-alph-in-still-anim", still(F_ANIM, 16, 16, &[vp8_chunk(16, 16, 30)]));
+    add(
+        "ext-bad-flags",
+        still(
+            0x01 | F_ALPHA,
+            16,
+            16,
+            &[alph_chunk(4), vp8_chunk(16, 16, 30)],
+        ),
+    );
+    add(
+        "ext-bad-flags2",
+        still(0x40, 16, 16, &[vp8_chunk(16, 16, 30)]),
+    );
+    add(
+        "ext-vp8x-big",
+        riff(&[chunk(b"VP8X", &[0; 14]), vp8_chunk(1, 1, 30)]),
+    );
+    add(
+        "ext-vp8x-short",
+        riff(&[chunk(b"VP8X", &[0; 8]), vp8_chunk(1, 1, 30)]),
+    );
+    add(
+        "ext-vp8x-odd",
+        riff(&[chunk(b"VP8X", &[0; 11]), vp8_chunk(1, 1, 30)]),
+    );
+    add(
+        "ext-huge-canvas",
+        still(0, 1 << 24, 1 << 24, &[vp8_chunk(16, 16, 30)]),
+    );
+    add(
+        "ext-two-vp8x",
+        riff(&[vp8x(0, 16, 16), vp8x(0, 16, 16), vp8_chunk(16, 16, 30)]),
+    );
+    add(
+        "ext-vp8l-after-alph-in-still-anim",
+        still(F_ANIM, 16, 16, &[vp8_chunk(16, 16, 30)]),
+    );
 
     // --- animations
     let a = |flags: u32, cw: u32, ch: u32, frames: Vec<Vec<u8>>| {
@@ -343,28 +480,189 @@ pub fn handmade() -> Vec<(String, Vec<u8>)> {
     let f2 = anmf(4, 2, 8, 8, 50, 3, &[vp8l_chunk(8, 8, true, 20)]);
     let f3 = anmf(2, 2, 10, 6, 70, 1, &[alph_chunk(6), vp8_chunk(10, 6, 30)]);
     add("anim-one", a(0, 16, 16, vec![f1.clone()]));
-    add("anim-three", a(F_ALPHA, 16, 16, vec![f1.clone(), f2.clone(), f3.clone()]));
-    add("anim-no-anim-flag-frames", riff(&[vp8x(0, 16, 16), anim(1, 2), f1.clone()]));
-    add("anim-no-anim-chunk", riff(&[vp8x(F_ANIM, 16, 16), f1.clone()]));
+    add(
+        "anim-three",
+        a(F_ALPHA, 16, 16, vec![f1.clone(), f2.clone(), f3.clone()]),
+    );
+    add(
+        "anim-no-anim-flag-frames",
+        riff(&[vp8x(0, 16, 16), anim(1, 2), f1.clone()]),
+    );
+    add(
+        "anim-no-anim-chunk",
+        riff(&[vp8x(F_ANIM, 16, 16), f1.clone()]),
+    );
     add("anim-no-frames", riff(&[vp8x(F_ANIM, 16, 16), anim(1, 2)]));
-    add("anim-two-anim", riff(&[vp8x(F_ANIM, 16, 16), anim(1, 2), anim(3, 4), f1.clone()]));
-    add("anim-anim-short", riff(&[vp8x(F_ANIM, 16, 16), chunk(b"ANIM", &[1, 2, 3, 4]), f1.clone()]));
-    add("anim-anim-long", riff(&[vp8x(F_ANIM, 16, 16), chunk(b"ANIM", &[1, 2, 3, 4, 5, 6, 7, 8]), f1.clone()]));
-    add("anim-out-of-canvas", a(0, 16, 16, vec![anmf(10, 0, 8, 8, 5, 0, &[vp8_chunk(8, 8, 30)])]));
-    add("anim-out-of-canvas-y", a(0, 16, 16, vec![anmf(0, 10, 8, 8, 5, 0, &[vp8_chunk(8, 8, 30)])]));
-    add("anim-frame-size-vs-bitstream", a(0, 16, 16, vec![anmf(0, 0, 8, 8, 5, 0, &[vp8_chunk(9, 9, 30)])]));
-    add("anim-image-in-anim-top", riff(&[vp8x(F_ANIM, 16, 16), anim(1, 2), vp8_chunk(16, 16, 30)]));
-    add("anim-alph-top", riff(&[vp8x(F_ANIM, 16, 16), anim(1, 2), alph_chunk(4), f1.clone()]));
-    add("anim-anmf-empty", a(0, 16, 16, vec![anmf(0, 0, 16, 16, 5, 0, &[])]));
-    add("anim-anmf-junk-sub", a(0, 16, 16, vec![anmf(0, 0, 16, 16, 5, 0, &[chunk(b"JUNK", &[1, 2])])]));
-    add("anim-anmf-junk-after", a(0, 16, 16, vec![anmf(0, 0, 16, 16, 5, 0, &[vp8_chunk(16, 16, 30), chunk(b"JUNK", &[1, 2])])]));
-    add("anim-anmf-two-vp8", a(0, 16, 16, vec![anmf(0, 0, 16, 16, 5, 0, &[vp8_chunk(16, 16, 30), vp8_chunk(16, 16, 30)])]));
-    add("anim-anmf-two-alph", a(0, 16, 16, vec![anmf(0, 0, 16, 16, 5, 0, &[alph_chunk(4), alph_chunk(4), vp8_chunk(16, 16, 30)])]));
-    add("anim-anmf-alph-vp8l", a(0, 16, 16, vec![anmf(0, 0, 16, 16, 5, 0, &[alph_chunk(4), vp8l_chunk(16, 16, true, 30)])]));
-    add("anim-anmf-vp8-then-alph", a(0, 16, 16, vec![anmf(0, 0, 16, 16, 5, 0, &[vp8_chunk(16, 16, 30), alph_chunk(4)])]));
-    add("anim-anmf-alph-only", a(0, 16, 16, vec![anmf(0, 0, 16, 16, 5, 0, &[alph_chunk(4)])]));
-    add("anim-anmf-tiny", riff(&[vp8x(F_ANIM, 16, 16), anim(1, 2), chunk(b"ANMF", &[0; 10])]));
-    add("anim-anmf-huge-frame", a(0, 16, 16, vec![anmf(0, 0, 1 << 24, 1 << 24, 5, 0, &[vp8_chunk(16, 16, 30)])]));
+    add(
+        "anim-two-anim",
+        riff(&[vp8x(F_ANIM, 16, 16), anim(1, 2), anim(3, 4), f1.clone()]),
+    );
+    add(
+        "anim-anim-short",
+        riff(&[
+            vp8x(F_ANIM, 16, 16),
+            chunk(b"ANIM", &[1, 2, 3, 4]),
+            f1.clone(),
+        ]),
+    );
+    add(
+        "anim-anim-long",
+        riff(&[
+            vp8x(F_ANIM, 16, 16),
+            chunk(b"ANIM", &[1, 2, 3, 4, 5, 6, 7, 8]),
+            f1.clone(),
+        ]),
+    );
+    add(
+        "anim-out-of-canvas",
+        a(
+            0,
+            16,
+            16,
+            vec![anmf(10, 0, 8, 8, 5, 0, &[vp8_chunk(8, 8, 30)])],
+        ),
+    );
+    add(
+        "anim-out-of-canvas-y",
+        a(
+            0,
+            16,
+            16,
+            vec![anmf(0, 10, 8, 8, 5, 0, &[vp8_chunk(8, 8, 30)])],
+        ),
+    );
+    add(
+        "anim-frame-size-vs-bitstream",
+        a(
+            0,
+            16,
+            16,
+            vec![anmf(0, 0, 8, 8, 5, 0, &[vp8_chunk(9, 9, 30)])],
+        ),
+    );
+    add(
+        "anim-image-in-anim-top",
+        riff(&[vp8x(F_ANIM, 16, 16), anim(1, 2), vp8_chunk(16, 16, 30)]),
+    );
+    add(
+        "anim-alph-top",
+        riff(&[vp8x(F_ANIM, 16, 16), anim(1, 2), alph_chunk(4), f1.clone()]),
+    );
+    add(
+        "anim-anmf-empty",
+        a(0, 16, 16, vec![anmf(0, 0, 16, 16, 5, 0, &[])]),
+    );
+    add(
+        "anim-anmf-junk-sub",
+        a(
+            0,
+            16,
+            16,
+            vec![anmf(0, 0, 16, 16, 5, 0, &[chunk(b"JUNK", &[1, 2])])],
+        ),
+    );
+    add(
+        "anim-anmf-junk-after",
+        a(
+            0,
+            16,
+            16,
+            vec![anmf(
+                0,
+                0,
+                16,
+                16,
+                5,
+                0,
+                &[vp8_chunk(16, 16, 30), chunk(b"JUNK", &[1, 2])],
+            )],
+        ),
+    );
+    add(
+        "anim-anmf-two-vp8",
+        a(
+            0,
+            16,
+            16,
+            vec![anmf(
+                0,
+                0,
+                16,
+                16,
+                5,
+                0,
+                &[vp8_chunk(16, 16, 30), vp8_chunk(16, 16, 30)],
+            )],
+        ),
+    );
+    add(
+        "anim-anmf-two-alph",
+        a(
+            0,
+            16,
+            16,
+            vec![anmf(
+                0,
+                0,
+                16,
+                16,
+                5,
+                0,
+                &[alph_chunk(4), alph_chunk(4), vp8_chunk(16, 16, 30)],
+            )],
+        ),
+    );
+    add(
+        "anim-anmf-alph-vp8l",
+        a(
+            0,
+            16,
+            16,
+            vec![anmf(
+                0,
+                0,
+                16,
+                16,
+                5,
+                0,
+                &[alph_chunk(4), vp8l_chunk(16, 16, true, 30)],
+            )],
+        ),
+    );
+    add(
+        "anim-anmf-vp8-then-alph",
+        a(
+            0,
+            16,
+            16,
+            vec![anmf(
+                0,
+                0,
+                16,
+                16,
+                5,
+                0,
+                &[vp8_chunk(16, 16, 30), alph_chunk(4)],
+            )],
+        ),
+    );
+    add(
+        "anim-anmf-alph-only",
+        a(0, 16, 16, vec![anmf(0, 0, 16, 16, 5, 0, &[alph_chunk(4)])]),
+    );
+    add(
+        "anim-anmf-tiny",
+        riff(&[vp8x(F_ANIM, 16, 16), anim(1, 2), chunk(b"ANMF", &[0; 10])]),
+    );
+    add(
+        "anim-anmf-huge-frame",
+        a(
+            0,
+            16,
+            16,
+            vec![anmf(0, 0, 1 << 24, 1 << 24, 5, 0, &[vp8_chunk(16, 16, 30)])],
+        ),
+    );
     add("anim-meta", {
         let mut c = vec![
             vp8x(F_ANIM | F_ICCP | F_EXIF | F_XMP, 16, 16),
@@ -382,10 +680,31 @@ pub fn handmade() -> Vec<(String, Vec<u8>)> {
         c.push(f3.clone());
         riff(&c)
     });
-    add("anim-loop-zero-bg", riff(&[vp8x(F_ANIM, 16, 16), anim(0xdeadbeef, 0), f1.clone()]));
-    add("anim-loop-max", riff(&[vp8x(F_ANIM, 16, 16), anim(0xffffffff, 0xffff), f1.clone()]));
-    add("anim-odd-size-pad", a(0, 16, 16, vec![anmf(0, 0, 15, 15, 5, 0, &[vp8_chunk(15, 15, 31)])]));
-    add("anim-nonanim-ext-with-anmf-canvas-exact", riff(&[vp8x(0, 16, 16), anim(1, 1), anmf(0, 0, 16, 16, 5, 0, &[vp8_chunk(16, 16, 30)])]));
+    add(
+        "anim-loop-zero-bg",
+        riff(&[vp8x(F_ANIM, 16, 16), anim(0xdeadbeef, 0), f1.clone()]),
+    );
+    add(
+        "anim-loop-max",
+        riff(&[vp8x(F_ANIM, 16, 16), anim(0xffffffff, 0xffff), f1.clone()]),
+    );
+    add(
+        "anim-odd-size-pad",
+        a(
+            0,
+            16,
+            16,
+            vec![anmf(0, 0, 15, 15, 5, 0, &[vp8_chunk(15, 15, 31)])],
+        ),
+    );
+    add(
+        "anim-nonanim-ext-with-anmf-canvas-exact",
+        riff(&[
+            vp8x(0, 16, 16),
+            anim(1, 1),
+            anmf(0, 0, 16, 16, 5, 0, &[vp8_chunk(16, 16, 30)]),
+        ]),
+    );
     v
 }
 
@@ -416,10 +735,23 @@ pub fn random_file(rng: &mut Rng) -> Vec<u8> {
                         _ => chunk(b"JUNK", &vec![0; rng.range(5) as usize]),
                     })
                     .collect();
-                anmf(2 * rng.range(10), 2 * rng.range(10), w, h, rng.range(300), rng.byte(), &sub)
+                anmf(
+                    2 * rng.range(10),
+                    2 * rng.range(10),
+                    w,
+                    h,
+                    rng.range(300),
+                    rng.byte(),
+                    &sub,
+                )
             }
             4 => vp8_chunk(1 + rng.range(40), 1 + rng.range(40), rng.range(20) as usize),
-            5 => vp8l_chunk(1 + rng.range(40), 1 + rng.range(40), rng.range(2) == 0, rng.range(20) as usize),
+            5 => vp8l_chunk(
+                1 + rng.range(40),
+                1 + rng.range(40),
+                rng.range(2) == 0,
+                rng.range(20) as usize,
+            ),
             6 => alph_chunk(rng.range(12) as usize),
             7 => chunk(b"ICCP", &vec![1; rng.range(10) as usize]),
             8 => chunk(b"EXIF", &vec![2; rng.range(10) as usize]),
