@@ -315,8 +315,7 @@ pub fn vp8_enc_write(enc: &mut VP8Encoder) -> bool {
     }
 
     // Compute VP8 size
-    let mut vp8_size =
-        VP8_FRAME_HEADER_SIZE + enc.bw.size() + 3 * (enc.num_parts as usize - 1);
+    let mut vp8_size = VP8_FRAME_HEADER_SIZE + enc.bw.size() + 3 * (enc.num_parts as usize - 1);
     for p in 0..enc.num_parts as usize {
         vp8_size += enc.parts[p].size();
     }

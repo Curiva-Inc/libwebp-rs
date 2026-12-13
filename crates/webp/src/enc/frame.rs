@@ -2,15 +2,6 @@
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 //! Frame coding and analysis.
 
-/// C: `VP8Cat3`.
-pub const VP8_CAT3: [u8; 3] = [173, 148, 140];
-/// C: `VP8Cat4`.
-pub const VP8_CAT4: [u8; 4] = [176, 155, 140, 135];
-/// C: `VP8Cat5`.
-pub const VP8_CAT5: [u8; 5] = [180, 157, 141, 134, 130];
-/// C: `VP8Cat6`.
-pub const VP8_CAT6: [u8; 11] = [254, 254, 243, 230, 196, 177, 153, 140, 133, 130, 129];
-
 use crate::dsp::cost::{vp8_bit_cost, NUM_BANDS, NUM_CTX, NUM_PROBAS, VP8_ENC_BANDS};
 use crate::dsp::enc::{vp8_sse16x16, vp8_sse8x8};
 use crate::types::{
@@ -36,14 +27,15 @@ use super::token::{
 use super::tree::{VP8_COEFFS_PROBA0, VP8_COEFFS_UPDATE_PROBA};
 use super::vp8i::{
     VP8EncIterator, VP8EncProba, VP8Encoder, VP8ModeScore, VP8RDLevel, NUM_MB_SEGMENTS, NUM_TYPES,
-    U_OFF_ENC, V_OFF_ENC, Y_OFF_ENC, YUV_SIZE_ENC,
+    U_OFF_ENC, V_OFF_ENC, YUV_SIZE_ENC, Y_OFF_ENC,
 };
 use super::webp::webp_report_progress;
 
 //------------------------------------------------------------------------------
 // multi-pass convergence
 
-const HEADER_SIZE_ESTIMATE: u64 = (RIFF_HEADER_SIZE + CHUNK_HEADER_SIZE + VP8_FRAME_HEADER_SIZE) as u64;
+const HEADER_SIZE_ESTIMATE: u64 =
+    (RIFF_HEADER_SIZE + CHUNK_HEADER_SIZE + VP8_FRAME_HEADER_SIZE) as u64;
 /// Convergence is considered reached if dq < DQ_LIMIT.
 const DQ_LIMIT: f64 = 0.4;
 /// We allow 2k of extra head-room in PARTITION0 limit.
@@ -207,7 +199,8 @@ fn finalize_token_probas(proba: &mut VP8EncProba) -> i32 {
                     let update_proba = VP8_COEFFS_UPDATE_PROBA[t][b][c][p] as i32;
                     let old_p = VP8_COEFFS_PROBA0[t][b][c][p] as i32;
                     let new_p = calc_token_proba(nb, total);
-                    let old_cost = branch_cost(nb, total, old_p) + vp8_bit_cost(0, update_proba as u8);
+                    let old_cost =
+                        branch_cost(nb, total, old_p) + vp8_bit_cost(0, update_proba as u8);
                     let new_cost = branch_cost(nb, total, new_p)
                         + vp8_bit_cost(1, update_proba as u8)
                         + 8 * 256;
@@ -436,7 +429,11 @@ fn record_residuals(enc: &mut VP8Encoder, it: &mut VP8EncIterator, rd: &VP8ModeS
         // i16x16
         res = vp8_init_residual(0, 1);
         vp8_set_residual_coeffs(&rd.y_dc_levels, &mut res);
-        let r = vp8_record_coeffs((it.top_nz[8] + it.left_nz[8]) as usize, &res, &mut enc.proba);
+        let r = vp8_record_coeffs(
+            (it.top_nz[8] + it.left_nz[8]) as usize,
+            &res,
+            &mut enc.proba,
+        );
         it.top_nz[8] = r;
         it.left_nz[8] = r;
         res = vp8_init_residual(1, 0);
@@ -539,9 +536,12 @@ fn store_sse(enc: &mut VP8Encoder, it: &VP8EncIterator) {
     let yin = &it.yuv_mem[..YUV_SIZE_ENC];
     let yout = &it.yuv_mem[it.yuv_out..it.yuv_out + YUV_SIZE_ENC];
     // Note: not totally accurate at boundary. And doesn't include in-loop filter.
-    enc.sse[0] = enc.sse[0].wrapping_add(vp8_sse16x16(&yin[Y_OFF_ENC..], &yout[Y_OFF_ENC..]) as i64 as u64);
-    enc.sse[1] = enc.sse[1].wrapping_add(vp8_sse8x8(&yin[U_OFF_ENC..], &yout[U_OFF_ENC..]) as i64 as u64);
-    enc.sse[2] = enc.sse[2].wrapping_add(vp8_sse8x8(&yin[V_OFF_ENC..], &yout[V_OFF_ENC..]) as i64 as u64);
+    enc.sse[0] =
+        enc.sse[0].wrapping_add(vp8_sse16x16(&yin[Y_OFF_ENC..], &yout[Y_OFF_ENC..]) as i64 as u64);
+    enc.sse[1] =
+        enc.sse[1].wrapping_add(vp8_sse8x8(&yin[U_OFF_ENC..], &yout[U_OFF_ENC..]) as i64 as u64);
+    enc.sse[2] =
+        enc.sse[2].wrapping_add(vp8_sse8x8(&yin[V_OFF_ENC..], &yout[V_OFF_ENC..]) as i64 as u64);
     enc.sse_count += 16 * 16;
 }
 
@@ -707,7 +707,14 @@ fn stat_loop(enc: &mut VP8Encoder) -> bool {
             || num_pass_left == 0
             || enc.max_i4_header_bits == 0;
         let mut size_p0 = 0u64;
-        if !one_stat_pass(enc, rd_opt, nb_mbs, percent_per_pass, &mut stats, &mut size_p0) {
+        if !one_stat_pass(
+            enc,
+            rd_opt,
+            nb_mbs,
+            percent_per_pass,
+            &mut stats,
+            &mut size_p0,
+        ) {
             return false;
         }
         if enc.max_i4_header_bits > 0 && size_p0 > PARTITION0_SIZE_LIMIT {
@@ -805,7 +812,7 @@ fn reset_after_skip(enc: &mut VP8Encoder, it: &mut VP8EncIterator) {
 
 /// C: `VP8EncLoop`.
 pub fn vp8_enc_loop(enc: &mut VP8Encoder) -> bool {
-    let mut ok = true;
+    let mut ok;
 
     if !stat_loop(enc) {
         return false; // stats-collection loop
@@ -970,6 +977,11 @@ pub fn vp8_enc_token_loop(enc: &mut VP8Encoder) -> bool {
             vp8_emit_tokens(&mut enc.tokens, &mut enc.parts[0], &probas, true) != 0
         };
     }
-    ok = ok && webp_report_progress(&mut enc.pic, enc.percent + remaining_progress, &mut enc.percent);
+    ok = ok
+        && webp_report_progress(
+            &mut enc.pic,
+            enc.percent + remaining_progress,
+            &mut enc.percent,
+        );
     post_loop_finalize(enc, &mut it, ok)
 }

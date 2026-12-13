@@ -9,12 +9,13 @@
 //! DEVIATION: C chains `VP8Tokens` pages through a `next` pointer and keeps a `tokens` cursor into the last
 //! page; here `pages` is a `Vec<Vec<u16>>` (each page holds `page_size` tokens, filled from the end downwards
 //! exactly like C), and the "current page" is `pages.last()`. The packed 16-bit token layout is bit-exact.
-//! `VP8Residual` (dsp/cost.rs) carries no `stats`, so `vp8_record_coeff_tokens` takes the
+//! `VP8Residual` (enc/cost.rs) carries no `stats`, so `vp8_record_coeff_tokens` takes the
 //! `proba.stats[coeff_type]` array explicitly.
 
-use crate::dsp::cost::{vp8_bit_cost, VP8Residual, NUM_BANDS, NUM_CTX, NUM_PROBAS, VP8_ENC_BANDS};
+use crate::dsp::cost::{vp8_bit_cost, NUM_BANDS, NUM_CTX, NUM_PROBAS, VP8_ENC_BANDS};
 use crate::utils::bit_writer::VP8BitWriter;
 
+use super::cost::VP8Residual;
 use super::frame::{VP8_CAT3, VP8_CAT4, VP8_CAT5, VP8_CAT6};
 
 /// C: `MIN_PAGE_SIZE` - minimum number of tokens per page.
@@ -125,7 +126,7 @@ pub fn vp8_record_coeff_tokens(
     stats: &mut TypeStats,
     tokens: &mut VP8TBuffer,
 ) -> i32 {
-    let coeffs = res.coeffs;
+    let coeffs = &res.coeffs;
     let coeff_type = res.coeff_type as usize;
     let last = res.last;
     let mut n = res.first as usize;
