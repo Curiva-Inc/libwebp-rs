@@ -11,6 +11,12 @@
 //! exactly like C), and the "current page" is `pages.last()`. The packed 16-bit token layout is bit-exact.
 //! `VP8Residual` (enc/cost.rs) carries no `stats`, so `vp8_record_coeff_tokens` takes the
 //! `proba.stats[coeff_type]` array explicitly.
+#![allow(
+    clippy::needless_range_loop,
+    clippy::identity_op,
+    clippy::manual_memcpy,
+    clippy::manual_checked_ops
+)]
 
 use crate::dsp::cost::{vp8_bit_cost, NUM_BANDS, NUM_CTX, NUM_PROBAS, VP8_ENC_BANDS};
 use crate::utils::bit_writer::VP8BitWriter;

@@ -1,6 +1,12 @@
 // Port of libwebp src/enc/syntax_enc.c
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 //! Header syntax writing.
+#![allow(
+    clippy::needless_range_loop,
+    clippy::identity_op,
+    clippy::manual_memcpy,
+    clippy::manual_checked_ops
+)]
 
 use crate::types::{
     EncodingError, CHUNK_HEADER_SIZE, RIFF_HEADER_SIZE, TAG_SIZE, VP8X_CHUNK_SIZE,
@@ -28,7 +34,11 @@ fn is_vp8x_needed(enc: &VP8Encoder) -> bool {
 ///
 /// DEVIATION: local copy so that this module does not depend on `enc::webp` (owned by the driver port);
 /// behaviour is identical.
-pub(crate) fn webp_report_progress(pic: &mut WebPPicture, percent: i32, percent_store: &mut i32) -> bool {
+pub(crate) fn webp_report_progress(
+    pic: &mut WebPPicture,
+    percent: i32,
+    percent_store: &mut i32,
+) -> bool {
     if percent != *percent_store {
         *percent_store = percent;
         if let Some(hook) = pic.progress_hook.clone() {
@@ -62,7 +72,7 @@ fn put_riff_header(enc: &VP8Encoder, riff_size: usize) -> EncodingError {
     let mut riff: [u8; RIFF_HEADER_SIZE] = *b"RIFF\0\0\0\0WEBP";
     debug_assert!(riff_size == riff_size as u32 as usize);
     put_le32(&mut riff[TAG_SIZE..], riff_size as u32);
-    if !pic_write(&enc.pic, &riff) {
+    if !pic_write(enc.pic, &riff) {
         return EncodingError::BadWrite;
     }
     EncodingError::Ok
@@ -140,8 +150,7 @@ fn put_vp8_frame_header(pic: &WebPPicture, profile: i32, size0: usize) -> Encodi
     }
 
     // Paragraph 9.1.
-    let bits: u32 = 0                              // keyframe (1b)
-        | ((profile as u32) << 1)                  // profile (3b)
+    let bits: u32 = ((profile as u32) << 1)                  // profile (3b)
         | (1 << 4)                                 // visible (1b)
         | ((size0 as u32) << 5); // partition length (19b)
     vp8_frm_hdr[0] = (bits & 0xff) as u8;
@@ -173,10 +182,10 @@ fn put_webp_headers(enc: &mut VP8Encoder, size0: usize, vp8_size: usize, riff_si
         err = put_alpha_chunk(enc); // Alpha.
     }
     if err == EncodingError::Ok {
-        err = put_vp8_header(&enc.pic, vp8_size); // VP8 header.
+        err = put_vp8_header(enc.pic, vp8_size); // VP8 header.
     }
     if err == EncodingError::Ok {
-        err = put_vp8_frame_header(&enc.pic, enc.profile, size0); // VP8 frame header.
+        err = put_vp8_frame_header(enc.pic, enc.profile, size0); // VP8 frame header.
     }
     if err == EncodingError::Ok {
         return true; // All OK.
@@ -255,7 +264,7 @@ fn emit_partitions_size(enc: &mut VP8Encoder) -> bool {
         buf[3 * p + 2] = ((part_size >> 16) & 0xff) as u8;
         p += 1;
     }
-    if p != 0 && !pic_write(&enc.pic, &buf[..3 * p]) {
+    if p != 0 && !pic_write(enc.pic, &buf[..3 * p]) {
         return enc.pic.set_error(EncodingError::BadWrite);
     }
     true
@@ -361,7 +370,7 @@ pub fn vp8_enc_write(enc: &mut VP8Encoder) -> bool {
         let size0 = part0.size();
         ok = ok
             && put_webp_headers(enc, size0, vp8_size, riff_size)
-            && pic_write(&enc.pic, &part0.buf()[..size0])
+            && pic_write(enc.pic, &part0.buf()[..size0])
             && emit_partitions_size(enc);
         // part0 dropped here: C VP8BitWriterWipeOut(bw) will free the internal buffer.
         enc.bw.wipe_out();
@@ -371,20 +380,20 @@ pub fn vp8_enc_write(enc: &mut VP8Encoder) -> bool {
     for p in 0..enc.num_parts as usize {
         let size = enc.parts[p].size();
         if size != 0 {
-            ok = ok && pic_write(&enc.pic, &enc.parts[p].buf()[..size]);
+            ok = ok && pic_write(enc.pic, &enc.parts[p].buf()[..size]);
         }
         enc.parts[p].wipe_out(); // will free the internal buffer.
         let pct = enc.percent + percent_per_part;
-        ok = ok && webp_report_progress(&mut enc.pic, pct, &mut enc.percent);
+        ok = ok && webp_report_progress(enc.pic, pct, &mut enc.percent);
     }
 
     // Padding byte
     if ok && pad != 0 {
-        ok = put_padding_byte(&enc.pic);
+        ok = put_padding_byte(enc.pic);
     }
 
     enc.coded_size = (CHUNK_HEADER_SIZE + riff_size) as i32;
-    ok = ok && webp_report_progress(&mut enc.pic, final_percent, &mut enc.percent);
+    ok = ok && webp_report_progress(enc.pic, final_percent, &mut enc.percent);
     if !ok {
         enc.pic.set_error(EncodingError::BadWrite);
     }

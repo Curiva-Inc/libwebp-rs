@@ -1,6 +1,12 @@
 // Port of libwebp src/enc/frame_enc.c
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 //! Frame coding and analysis.
+#![allow(
+    clippy::needless_range_loop,
+    clippy::identity_op,
+    clippy::manual_memcpy,
+    clippy::manual_checked_ops
+)]
 
 use crate::dsp::cost::{vp8_bit_cost, NUM_BANDS, NUM_CTX, NUM_PROBAS, VP8_ENC_BANDS};
 use crate::dsp::enc::{vp8_sse16x16, vp8_sse8x8};
@@ -558,8 +564,8 @@ fn store_side_info(enc: &mut VP8Encoder, it: &VP8EncIterator) {
     if !enc.pic.extra_info.is_empty() {
         let idx = (it.x + it.y * enc.mb_w) as usize;
         let v: u8 = match enc.pic.extra_info_type {
-            1 => mb.type_ as u8,
-            2 => mb.segment as u8,
+            1 => mb.type_,
+            2 => mb.segment,
             3 => enc.dqm[mb.segment as usize].quant as u8,
             4 => {
                 if mb.type_ == 1 {
@@ -568,7 +574,7 @@ fn store_side_info(enc: &mut VP8Encoder, it: &VP8EncIterator) {
                     0xff
                 }
             }
-            5 => mb.uv_mode as u8,
+            5 => mb.uv_mode,
             6 => {
                 let b = ((it.luma_bits + it.uv_bits + 7) >> 3) as i32;
                 if b > 255 {
@@ -577,7 +583,7 @@ fn store_side_info(enc: &mut VP8Encoder, it: &VP8EncIterator) {
                     b as u8
                 }
             }
-            7 => mb.alpha as u8,
+            7 => mb.alpha,
             _ => 0,
         };
         enc.pic.extra_info[idx] = v;
@@ -738,7 +744,7 @@ fn stat_loop(enc: &mut VP8Encoder) -> bool {
         finalize_token_probas(&mut enc.proba);
     }
     vp8_calculate_level_costs(&mut enc.proba); // finalize costs
-    webp_report_progress(&mut enc.pic, final_percent, &mut enc.percent)
+    webp_report_progress(enc.pic, final_percent, &mut enc.percent)
 }
 
 //------------------------------------------------------------------------------
@@ -845,7 +851,7 @@ pub fn vp8_enc_loop(enc: &mut VP8Encoder) -> bool {
         }
         store_side_info(enc, &it);
         vp8_store_filter_stats(enc, &mut it);
-        vp8_iterator_export(enc, &mut it);
+        vp8_iterator_export(enc, &it);
         ok = vp8_iterator_progress(enc, &it, 20);
         vp8_iterator_save_boundary(enc, &mut it);
         if !(ok && vp8_iterator_next(enc, &mut it)) {
@@ -926,7 +932,7 @@ pub fn vp8_enc_token_loop(enc: &mut VP8Encoder) -> bool {
             if is_last_pass {
                 store_side_info(enc, &it);
                 vp8_store_filter_stats(enc, &mut it);
-                vp8_iterator_export(enc, &mut it);
+                vp8_iterator_export(enc, &it);
                 ok = vp8_iterator_progress(enc, &it, pass_progress);
             }
             vp8_iterator_save_boundary(enc, &mut it);
@@ -976,11 +982,6 @@ pub fn vp8_enc_token_loop(enc: &mut VP8Encoder) -> bool {
             vp8_emit_tokens(&mut enc.tokens, &mut enc.parts[0], &probas, true) != 0
         };
     }
-    ok = ok
-        && webp_report_progress(
-            &mut enc.pic,
-            enc.percent + remaining_progress,
-            &mut enc.percent,
-        );
+    ok = ok && webp_report_progress(enc.pic, enc.percent + remaining_progress, &mut enc.percent);
     post_loop_finalize(enc, &mut it, ok)
 }
