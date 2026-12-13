@@ -269,9 +269,6 @@ fn run(stride: usize, modes: &[i32], what: &str) {
             for &mode in modes {
                 let o = oracle_decode(&data, mode, &params);
                 let m = mine(&data, mode, &params);
-                if std::env::var("TMP_SKIP_UNSUPPORTED").is_ok() && m.status == 4 && o.status != 4 {
-                    continue;
-                } // TMP-REMOVE
                 assert_eq!(
                     (m.status, m.width, m.height),
                     (o.status, o.width, o.height),
@@ -296,7 +293,7 @@ fn run(stride: usize, modes: &[i32], what: &str) {
 }
 
 #[test]
-fn decode_rgb_modes() {
+fn dec_api_decode_rgb_modes() {
     run(
         61,
         &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
@@ -305,11 +302,11 @@ fn decode_rgb_modes() {
 }
 
 #[test]
-fn decode_yuv_modes() {
+fn dec_api_decode_yuv_modes() {
     run(61, &[11, 12], "dec_api_decode_yuv");
 }
 
 #[test]
-fn decode_all_modes_wide() {
+fn dec_api_decode_all_modes_wide() {
     run(173, &MODES, "dec_api_decode_wide");
 }

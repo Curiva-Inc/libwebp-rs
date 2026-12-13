@@ -40,7 +40,7 @@ fn rows(mode: i32, flip: i32, crop: bool, scale: bool, data: &[u8]) -> (i32, Vec
 }
 
 #[test]
-fn flip_is_row_reversal() {
+fn dec_api_flip_is_row_reversal() {
     let mut n = 0;
     for (name, data) in corpus(97) {
         for mode in [MODE_RGBA, MODE_BGR, MODE_RGB_565, MODE_PREMUL_RGBA, MODE_PREMUL_RGBA_4444, MODE_ARGB] {

@@ -1,5 +1,6 @@
 // Port of libwebp src/dec/frame_dec.c (reconstruction, in-loop filtering, dithering, frame driver).
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
+#![allow(clippy::needless_range_loop)] // loops mirror the C index loops
 
 use super::alpha::{vp8_decompress_alpha_rows, webp_get_alpha_window_rows};
 use super::io::{IoRows, VP8Io, VP8IoHooks};

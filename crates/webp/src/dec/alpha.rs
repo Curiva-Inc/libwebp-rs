@@ -6,10 +6,11 @@
 //! DEVIATIONS: (1) `dec->alpha_plane` is moved into `ALPHDecoder::output` while the alpha decoder object
 //! exists and moved back at the end of every [`vp8_decompress_alpha_rows`] call; `prev_line` is an offset into
 //! `output` (negative when it points before the window after a shift). (2) The returned row pointer is an
-//! index into `dec.alpha_plane`. (3) `VP8LGetWindowRows`/`VP8LShiftWindowBuffer` are private copies here.
+//! index into `dec.alpha_plane`. (3) `VP8LGetWindowRows` is a private copy here.
 use crate::dec::io::VP8Io;
 use crate::dec::vp8::vp8_set_error;
 use crate::dec::vp8i::VP8Decoder;
+use crate::dec::vp8l;
 use crate::dec::vp8li::{VP8LDecoder, NUM_ARGB_CACHE_ROWS};
 use crate::dsp::filters::{webp_unfilter, WEBP_FILTER_LAST};
 use crate::types::*;
@@ -327,18 +328,4 @@ pub fn vp8_decompress_alpha_rows(
 
     // Return the position of the current decoded row.
     Some((row - start_row) as usize * width as usize)
-}
-
-// TODO(swap): replace by `crate::dec::vp8l::{vp8l_decode_alpha_header, vp8l_decode_alpha_image_stream}` once
-// port/dec-vp8l lands them (signatures agreed: they take the `ALPHDecoder` and use its `output`, `prev_line`,
-// `io`, `vp8l_dec`, `use_8b_decode`, `num_output_rows`, `output_start_row`, `width`, `height`).
-mod vp8l {
-    use super::ALPHDecoder;
-    use crate::types::VP8StatusCode;
-    pub fn vp8l_decode_alpha_header(_alph_dec: &mut ALPHDecoder, _data: &[u8]) -> VP8StatusCode {
-        VP8StatusCode::UnsupportedFeature
-    }
-    pub fn vp8l_decode_alpha_image_stream(_alph_dec: &mut ALPHDecoder, _last_row: i32) -> bool {
-        false
-    }
 }

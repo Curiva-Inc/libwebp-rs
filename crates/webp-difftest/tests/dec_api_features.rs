@@ -30,7 +30,7 @@ fn check(name: &str, data: &[u8], n: &mut usize) {
 }
 
 #[test]
-fn features_corpus() {
+fn dec_api_features_corpus() {
     let mut n = 0;
     for (name, data) in corpus(13) {
         check(&name, &data, &mut n);
@@ -40,7 +40,7 @@ fn features_corpus() {
 }
 
 #[test]
-fn features_truncated() {
+fn dec_api_features_truncated() {
     let mut n = 0;
     for (name, data) in corpus(41) {
         let lim = if data.len() <= 600 { data.len() } else { 120 };
@@ -58,7 +58,7 @@ fn features_truncated() {
 }
 
 #[test]
-fn features_mutated() {
+fn dec_api_features_mutated() {
     let mut n = 0;
     let mut rng = Rng(0x1234_5678_9abc_def1);
     for (name, data) in corpus(37) {
@@ -103,7 +103,7 @@ fn features_mutated() {
 }
 
 #[test]
-fn features_garbage_and_headers() {
+fn dec_api_features_garbage_and_headers() {
     let mut n = 0;
     let mut rng = Rng(0xdead_beef_cafe_f00d);
     // pure garbage of many lengths
