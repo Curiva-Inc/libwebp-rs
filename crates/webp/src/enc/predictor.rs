@@ -18,10 +18,8 @@ use crate::dsp::lossless_enc::{
     LOG_2_PRECISION_BITS,
 };
 use crate::enc::backward_references::EncProgress;
-use crate::types::{ARGB_BLACK, MIN_TRANSFORM_BITS, NUM_TRANSFORM_BITS};
-
-/// C: vp8li_enc.h `MAX_TRANSFORM_BITS`.
-pub const MAX_TRANSFORM_BITS: i32 = MIN_TRANSFORM_BITS + (1 << NUM_TRANSFORM_BITS) - 1;
+use crate::enc::vp8li::MAX_TRANSFORM_BITS;
+use crate::types::ARGB_BLACK;
 
 const HISTO_SIZE: usize = 4 * 256;
 const K_SPATIAL_PREDICTOR_BIAS: i64 = 15i64 << LOG_2_PRECISION_BITS;
@@ -885,9 +883,9 @@ fn get_best_predictors_and_sub_sampling(
             }
             // Check whether the super-tile is not complete.
             if !((tile_x == (tiles_per_row - 1)
-                || (local_tile_x + 1) % (1 << subsampling_index) == 0)
+                || (local_tile_x + 1).is_multiple_of(1 << subsampling_index))
                 && (tile_y == (tiles_per_col - 1)
-                    || (local_tile_y + 1) % (1 << subsampling_index) == 0))
+                    || (local_tile_y + 1).is_multiple_of(1 << subsampling_index)))
             {
                 subsampling_index -= 1;
                 // subsampling_index now is the index of the last finished super-tile.
@@ -926,9 +924,9 @@ fn get_best_predictors_and_sub_sampling(
             // Proceed with the Z traversal.
             let mut coord_x = local_tile_x >> subsampling_index;
             let mut coord_y = local_tile_y >> subsampling_index;
-            if tile_x == (tiles_per_row - 1) && coord_x % 2 == 0 {
+            if tile_x == (tiles_per_row - 1) && coord_x.is_multiple_of(2) {
                 coord_y += 1;
-            } else if coord_x % 2 == 0 {
+            } else if coord_x.is_multiple_of(2) {
                 coord_x += 1;
             } else {
                 // Z traversal.

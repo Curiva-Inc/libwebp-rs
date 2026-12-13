@@ -303,7 +303,7 @@ fn make_pic(argb: &[u32], w: usize, h: usize) -> (WebPPicture, std::rc::Rc<std::
     (pic, wr)
 }
 
-fn compare_encode_image(name: &str, argb: &[u32], w: usize, h: usize, p: &[i32; 6]) {
+fn compare_encode_image(name: &str, argb: &[u32], w: usize, h: usize, p: &[i32; 6]) -> Option<String> {
     let mut out = vec![0u8; w * h * 8 + 4096];
     let mut err = 0i32;
     let mut stats = [0i32; 10];
@@ -324,11 +324,19 @@ fn compare_encode_image(name: &str, argb: &[u32], w: usize, h: usize, p: &[i32; 
     let (mut pic, wr) = make_pic(argb, w, h);
     let ok = vp8l_encode_image(&cfg, &mut pic);
     let ctx = format!("{name} params={p:?}");
-    assert_eq!(ok, n != 0, "{ctx}: success");
-    assert_eq!(pic.error_code as i32, err, "{ctx}: error code");
+    if ok != (n != 0) {
+        return Some(format!("{ctx}: success differs"));
+    }
+    if pic.error_code as i32 != err {
+        return Some(format!("{ctx}: error code differs"));
+    }
     if n != 0 {
         let w = wr.borrow();
-        assert!(w.bytes() == &out[..n], "{ctx}: bitstream differs (rust {} bytes, C {} bytes)", w.size, n);
+        if w.bytes() != &out[..n] {
+            let s = pic.stats.unwrap();
+            let rs = [s.lossless_features as i32, s.histogram_bits, s.transform_bits, s.cross_color_transform_bits, s.cache_bits, s.palette_size, s.lossless_size, s.lossless_hdr_size, s.lossless_data_size, s.coded_size];
+            return Some(format!("{ctx}: bitstream differs (rust {} bytes, C {} bytes) stats rust {rs:?} C {stats:?}", w.size, n));
+        }
         let s = pic.stats.unwrap();
         let rs = [
             s.lossless_features as i32,
@@ -342,14 +350,26 @@ fn compare_encode_image(name: &str, argb: &[u32], w: usize, h: usize, p: &[i32; 
             s.lossless_data_size,
             s.coded_size,
         ];
-        assert_eq!(rs, stats, "{ctx}: stats");
+        if rs != stats {
+            return Some(format!("{ctx}: stats differ rust {rs:?} C {stats:?}"));
+        }
     }
+    None
+}
+
+fn report(test: &str, cases: usize, failures: Vec<String>) {
+    for f in failures.iter().take(15) {
+        eprintln!("MISMATCH {f}");
+    }
+    assert!(failures.is_empty(), "{test}: {} of {cases} cases differ", failures.len());
+    eprintln!("{test}: {cases} differential cases matched");
 }
 
 #[test]
 fn enc_vp8l_a_encode_image() {
     let sizes = [(1, 1), (2, 3), (7, 5), (17, 19), (31, 33), (64, 64), (100, 75), (129, 17), (257, 131)];
     let mut cases = 0;
+    let mut failures = Vec::new();
     let mut rng = Rng(0x1357);
     for (name, w, h, argb) in images(&sizes, &KINDS, &ALPHAS) {
         for _ in 0..3 {
@@ -358,11 +378,11 @@ fn enc_vp8l_a_encode_image() {
             let hint = [0, 3][rng.range(2) as usize];
             let near = [100, 100, 60, 0][rng.range(4) as usize];
             let exact = rng.range(2) as i32;
-            compare_encode_image(&name, &argb, w, h, &params_array(quality, method, hint, near, exact));
+            failures.extend(compare_encode_image(&name, &argb, w, h, &params_array(quality, method, hint, near, exact)));
             cases += 1;
         }
     }
-    eprintln!("enc_vp8l_a_encode_image: {cases} differential cases matched");
+    report("enc_vp8l_a_encode_image", cases, failures);
 }
 
 #[test]
@@ -370,22 +390,24 @@ fn enc_vp8l_a_encode_image_methods_quality_grid() {
     // Every (method, quality) pair on a few image kinds: covers the crunch-config selection paths
     // (low effort, guessed best transform, method 5 no-cache, method 6 / quality 100 brute force).
     let mut cases = 0;
+    let mut failures = Vec::new();
     let sizes = [(64, 64), (100, 75), (33, 21)];
     for (name, w, h, argb) in images(&sizes, &[Kind::Photo, Kind::Palette4, Kind::Palette200, Kind::Text, Kind::Blocks], &[Alpha::Opaque, Alpha::Smooth]) {
         for method in 0..=6 {
             for quality in [0, 30, 50, 80, 100] {
-                compare_encode_image(&name, &argb, w, h, &params_array(quality, method, 0, 100, 0));
+                failures.extend(compare_encode_image(&name, &argb, w, h, &params_array(quality, method, 0, 100, 0)));
                 cases += 1;
             }
         }
     }
-    eprintln!("enc_vp8l_a_encode_image_methods_quality_grid: {cases} differential cases matched");
+    report("enc_vp8l_a_encode_image_methods_quality_grid", cases, failures);
 }
 
 #[test]
 fn enc_vp8l_a_encode_stream() {
     let sizes = [(7, 5), (31, 33), (100, 75), (129, 17)];
     let mut cases = 0;
+    let mut failures = Vec::new();
     let mut rng = Rng(0x2468);
     for (name, w, h, argb) in images(&sizes, &KINDS, &[Alpha::Opaque, Alpha::Binary]) {
         let quality = [25, 75, 100][rng.range(3) as usize];
@@ -405,9 +427,11 @@ fn enc_vp8l_a_encode_stream() {
         assert_eq!(pic.error_code as i32, err);
         if n != 0 {
             let _ = bw.finish();
-            assert!(bw.buf[..bw.num_bytes()] == out[..n], "{name} {p:?}: stream differs");
+            if bw.buf[..bw.num_bytes()] != out[..n] {
+                failures.push(format!("{name} {p:?}: stream differs"));
+            }
         }
         cases += 1;
     }
-    eprintln!("enc_vp8l_a_encode_stream: {cases} differential cases matched");
+    report("enc_vp8l_a_encode_stream", cases, failures);
 }
