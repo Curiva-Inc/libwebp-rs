@@ -1,5 +1,13 @@
 // Copy-in/copy-out boundary between the C `WebPPicture` (raw plane pointers) and `webp::enc::picture::WebPPicture`
-// (owned Vecs). Mirrors the ownership rules of src/enc/picture_enc.c (`memory_` / `memory_argb_`); BSD-3-Clause.
+// (`Plane`s). Mirrors the ownership rules of src/enc/picture_enc.c (`memory_` / `memory_argb_`); BSD-3-Clause.
+//! View aliasing across the C ABI. `WebPPictureView` (encode.rs) is plain pointer arithmetic on the source's
+//! planes, as in upstream, so a C view aliases its source natively and callers see writes through any raw plane
+//! pointer they hold. Operations that run on the Rust picture (`Crop`, `Rescale`, `Copy`, encode, ...) copy the
+//! planes in and back out around the call: a picture that does not own its planes (a view) gets its contents written
+//! back to the caller's memory, and when such an operation replaces a view's planes by owned ones the old planes
+//! are still written back first (upstream's `Rescale` premultiplies the source rectangle of a view in place).
+//! Not mirrored: freeing or replacing the planes of a source that still has live views leaves them dangling, as
+//! in C.
 use crate::abi::*;
 use std::cell::RefCell;
 use std::os::raw::{c_int, c_void};
