@@ -1,5 +1,6 @@
 // Port of libwebp src/dec/tree_dec.c (intra-mode and probability parsing).
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
+#![allow(clippy::needless_range_loop)] // loops mirror the C index loops
 
 use super::vp8i::*;
 use crate::utils::bit_reader::VP8BitReader;

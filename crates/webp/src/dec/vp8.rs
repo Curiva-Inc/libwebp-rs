@@ -1,5 +1,6 @@
 // Port of libwebp src/dec/vp8_dec.c (VP8 frame header parsing, residual decoding, main decode loop).
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
+#![allow(clippy::needless_range_loop)] // loops mirror the C index loops
 
 use super::frame::{vp8_enter_critical, vp8_exit_critical, vp8_init_frame, vp8_process_row};
 use super::io::{VP8Io, VP8IoHooks};
@@ -395,7 +396,7 @@ fn get_large_value(br: &mut VP8BitReader, p: &VP8ProbaArray) -> i32 {
         let cat = (2 * bit1 + bit0) as usize;
         let mut t = 0;
         for &tab in K_CAT3456[cat] {
-            t += t + br.get_bit(tab as i32);
+            t = 2 * t + br.get_bit(tab as i32);
         }
         v = t + 3 + (8 << cat);
     }
