@@ -86,7 +86,7 @@ unsafe fn transpose8x2(in0: int16x8_t, in1: int16x8_t) -> int16x8x2_t {
 
 // C: src/dsp/dec_neon.c:TransformPass_NEON
 #[inline]
-unsafe fn transform_pass(rows: int16x8x2_t) -> int16x8x2_t {
+pub(super) unsafe fn transform_pass(rows: int16x8x2_t) -> int16x8x2_t {
     // {rows} = in0 | in4 ; in8 | in12.  B1 = in4 | in12
     let b1 = vcombine_s16(vget_high_s16(rows.0), vget_high_s16(rows.1));
     // C0 = kC1 * in4 | kC1 * in12 ; C1 = kC2 * in4 | kC2 * in12

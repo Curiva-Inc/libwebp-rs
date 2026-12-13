@@ -163,7 +163,7 @@ pub fn vp8_set_histogram_data(
 
 // C: src/dsp/enc.c:64 CollectHistogram_C (VP8CollectHistogram)
 /// `ref_` and `pred` are `BPS`-strided work buffers.
-pub fn vp8_collect_histogram(
+pub fn vp8_collect_histogram_c(
     ref_: &[u8],
     pred: &[u8],
     start_block: usize,
@@ -183,6 +183,21 @@ pub fn vp8_collect_histogram(
         }
     }
     vp8_set_histogram_data(&distribution, histo);
+}
+
+#[inline]
+pub fn vp8_collect_histogram(
+    ref_: &[u8],
+    pred: &[u8],
+    start_block: usize,
+    end_block: usize,
+    histo: &mut VP8Histogram,
+) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::enc_neon::vp8_collect_histogram(ref_, pred, start_block, end_block, histo);
+    }
+    vp8_collect_histogram_c(ref_, pred, start_block, end_block, histo)
 }
 
 //------------------------------------------------------------------------------
@@ -233,15 +248,24 @@ fn itransform_one(ref_: &[u8], input: &[i16], dst: &mut [u8]) {
 
 // C: src/dsp/enc.c:152 ITransform_C (VP8ITransform)
 /// If `do_two`, also transforms `(ref + 4, in + 16, dst + 4)`.
-pub fn vp8_itransform(ref_: &[u8], input: &[i16], dst: &mut [u8], do_two: bool) {
+pub fn vp8_itransform_c(ref_: &[u8], input: &[i16], dst: &mut [u8], do_two: bool) {
     itransform_one(ref_, input, dst);
     if do_two {
         itransform_one(&ref_[4..], &input[16..], &mut dst[4..]);
     }
 }
 
+#[inline]
+pub fn vp8_itransform(ref_: &[u8], input: &[i16], dst: &mut [u8], do_two: bool) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::enc_neon::vp8_itransform(ref_, input, dst, do_two);
+    }
+    vp8_itransform_c(ref_, input, dst, do_two)
+}
+
 // C: src/dsp/enc.c:161 FTransform_C (VP8FTransform)
-pub fn vp8_ftransform(src: &[u8], ref_: &[u8], out: &mut [i16]) {
+pub fn vp8_ftransform_c(src: &[u8], ref_: &[u8], out: &mut [i16]) {
     let mut tmp = [0i32; 16];
     for i in 0..4 {
         let s = &src[i * BPS..];
@@ -271,6 +295,15 @@ pub fn vp8_ftransform(src: &[u8], ref_: &[u8], out: &mut [i16]) {
     }
 }
 
+#[inline]
+pub fn vp8_ftransform(src: &[u8], ref_: &[u8], out: &mut [i16]) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::enc_neon::vp8_ftransform(src, ref_, out);
+    }
+    vp8_ftransform_c(src, ref_, out)
+}
+
 // C: src/dsp/enc.c:193 FTransform2_C (VP8FTransform2)
 pub fn vp8_ftransform2(src: &[u8], ref_: &[u8], out: &mut [i16]) {
     vp8_ftransform(src, ref_, out);
@@ -279,7 +312,7 @@ pub fn vp8_ftransform2(src: &[u8], ref_: &[u8], out: &mut [i16]) {
 
 // C: src/dsp/enc.c:201 FTransformWHT_C (VP8FTransformWHT)
 /// `input` is the 16 DC-carrying blocks of `int16_t[16]` (256 values); `out` receives 16 values.
-pub fn vp8_ftransform_wht(input: &[i16], out: &mut [i16]) {
+pub fn vp8_ftransform_wht_c(input: &[i16], out: &mut [i16]) {
     // input is 12b signed
     let mut tmp = [0i32; 16];
     for i in 0..4 {
@@ -307,6 +340,15 @@ pub fn vp8_ftransform_wht(input: &[i16], out: &mut [i16]) {
         out[8 + i] = (b2 >> 1) as i16;
         out[12 + i] = (b3 >> 1) as i16;
     }
+}
+
+#[inline]
+pub fn vp8_ftransform_wht(input: &[i16], out: &mut [i16]) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::enc_neon::vp8_ftransform_wht(input, out);
+    }
+    vp8_ftransform_wht_c(input, out)
 }
 
 //------------------------------------------------------------------------------
@@ -428,13 +470,22 @@ pub fn vp8_enc_pred_chroma8(dst: &mut [u8], left: Option<&[u8]>, top: Option<&[u
 
 // C: src/dsp/enc.c:349 Intra16Preds_C (VP8EncPredLuma16)
 /// `dst` is the whole prediction buffer. `left` (if any) starts at `left[-1]` (`left[0]` at [`LEFT_OFF`]).
-pub fn vp8_enc_pred_luma16(dst: &mut [u8], left: Option<&[u8]>, top: Option<&[u8]>) {
+pub fn vp8_enc_pred_luma16_c(dst: &mut [u8], left: Option<&[u8]>, top: Option<&[u8]>) {
     let l: Samples = left.map(|l| (l, LEFT_OFF));
     let t: Samples = top.map(|t| (t, 0));
     dc_mode(&mut dst[I16DC16..], l, t, 16, 16, 5);
     vertical_pred(&mut dst[I16VE16..], t, 16);
     horizontal_pred(&mut dst[I16HE16..], l, 16);
     true_motion(&mut dst[I16TM16..], l, t, 16);
+}
+
+#[inline]
+pub fn vp8_enc_pred_luma16(dst: &mut [u8], left: Option<&[u8]>, top: Option<&[u8]>) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::enc_neon::vp8_enc_pred_luma16(dst, left, top);
+    }
+    vp8_enc_pred_luma16_c(dst, left, top)
 }
 
 //------------------------------------------------------------------------------
@@ -712,7 +763,7 @@ fn tm4(dst: &mut [u8], top: &[u8], t: usize) {
 // C: src/dsp/enc.c:538 Intra4Preds_C (VP8EncPredLuma4)
 /// `dst` is the whole prediction buffer. `top` starts at C's `top[-5]` ([`I4_TOP_OFF`] is `top[0]`): left samples
 /// are `top[-5..=-2]`, top-left `top[-1]`, top `top[0..=3]`, top-right `top[4..=7]`.
-pub fn vp8_enc_pred_luma4(dst: &mut [u8], top: &[u8]) {
+pub fn vp8_enc_pred_luma4_c(dst: &mut [u8], top: &[u8]) {
     let t = I4_TOP_OFF;
     dc4(&mut dst[I4DC4..], top, t);
     tm4(&mut dst[I4TM4..], top, t);
@@ -724,6 +775,15 @@ pub fn vp8_enc_pred_luma4(dst: &mut [u8], top: &[u8]) {
     vl4(&mut dst[I4VL4..], top, t);
     hd4(&mut dst[I4HD4..], top, t);
     hu4(&mut dst[I4HU4..], top, t);
+}
+
+#[inline]
+pub fn vp8_enc_pred_luma4(dst: &mut [u8], top: &[u8]) {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::enc_neon::vp8_enc_pred_luma4(dst, top);
+    }
+    vp8_enc_pred_luma4_c(dst, top)
 }
 
 //------------------------------------------------------------------------------
@@ -742,20 +802,56 @@ fn get_sse(a: &[u8], b: &[u8], w: usize, h: usize) -> i32 {
 }
 
 // C: src/dsp/enc.c:573 SSE16x16_C (VP8SSE16x16)
-pub fn vp8_sse16x16(a: &[u8], b: &[u8]) -> i32 {
+pub fn vp8_sse16x16_c(a: &[u8], b: &[u8]) -> i32 {
     get_sse(a, b, 16, 16)
 }
+
+#[inline]
+pub fn vp8_sse16x16(a: &[u8], b: &[u8]) -> i32 {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::enc_neon::vp8_sse16x16(a, b);
+    }
+    vp8_sse16x16_c(a, b)
+}
 // C: src/dsp/enc.c:577 SSE16x8_C (VP8SSE16x8)
-pub fn vp8_sse16x8(a: &[u8], b: &[u8]) -> i32 {
+pub fn vp8_sse16x8_c(a: &[u8], b: &[u8]) -> i32 {
     get_sse(a, b, 16, 8)
 }
+
+#[inline]
+pub fn vp8_sse16x8(a: &[u8], b: &[u8]) -> i32 {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::enc_neon::vp8_sse16x8(a, b);
+    }
+    vp8_sse16x8_c(a, b)
+}
 // C: src/dsp/enc.c:581 SSE8x8_C (VP8SSE8x8)
-pub fn vp8_sse8x8(a: &[u8], b: &[u8]) -> i32 {
+pub fn vp8_sse8x8_c(a: &[u8], b: &[u8]) -> i32 {
     get_sse(a, b, 8, 8)
 }
+
+#[inline]
+pub fn vp8_sse8x8(a: &[u8], b: &[u8]) -> i32 {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::enc_neon::vp8_sse8x8(a, b);
+    }
+    vp8_sse8x8_c(a, b)
+}
 // C: src/dsp/enc.c:585 SSE4x4_C (VP8SSE4x4)
-pub fn vp8_sse4x4(a: &[u8], b: &[u8]) -> i32 {
+pub fn vp8_sse4x4_c(a: &[u8], b: &[u8]) -> i32 {
     get_sse(a, b, 4, 4)
+}
+
+#[inline]
+pub fn vp8_sse4x4(a: &[u8], b: &[u8]) -> i32 {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::enc_neon::vp8_sse4x4(a, b);
+    }
+    vp8_sse4x4_c(a, b)
 }
 
 // C: src/dsp/enc.c:591 Mean16x4_C (VP8Mean16x4)
@@ -817,14 +913,23 @@ fn ttransform(input: &[u8], w: &[u16]) -> i32 {
 }
 
 // C: src/dsp/enc.c:650 Disto4x4_C (VP8TDisto4x4)
-pub fn vp8_tdisto4x4(a: &[u8], b: &[u8], w: &[u16]) -> i32 {
+pub fn vp8_tdisto4x4_c(a: &[u8], b: &[u8], w: &[u16]) -> i32 {
     let sum1 = ttransform(a, w);
     let sum2 = ttransform(b, w);
     sum2.wrapping_sub(sum1).wrapping_abs() >> 5
 }
 
+#[inline]
+pub fn vp8_tdisto4x4(a: &[u8], b: &[u8], w: &[u16]) -> i32 {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::enc_neon::vp8_tdisto4x4(a, b, w);
+    }
+    vp8_tdisto4x4_c(a, b, w)
+}
+
 // C: src/dsp/enc.c:658 Disto16x16_C (VP8TDisto16x16)
-pub fn vp8_tdisto16x16(a: &[u8], b: &[u8], w: &[u16]) -> i32 {
+pub fn vp8_tdisto16x16_c(a: &[u8], b: &[u8], w: &[u16]) -> i32 {
     let mut d = 0i32;
     let mut y = 0;
     while y < 16 * BPS {
@@ -836,6 +941,15 @@ pub fn vp8_tdisto16x16(a: &[u8], b: &[u8], w: &[u16]) -> i32 {
         y += 4 * BPS;
     }
     d
+}
+
+#[inline]
+pub fn vp8_tdisto16x16(a: &[u8], b: &[u8], w: &[u16]) -> i32 {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::enc_neon::vp8_tdisto16x16(a, b, w);
+    }
+    vp8_tdisto16x16_c(a, b, w)
 }
 
 //------------------------------------------------------------------------------
@@ -853,7 +967,7 @@ pub fn quantdiv(n: u32, iq: u32, b: u32) -> i32 {
 
 // C: src/dsp/enc.c:681 QuantizeBlock_C (VP8EncQuantizeBlock and VP8EncQuantizeBlockWHT)
 /// Simple quantization. `input` is modified in place (it receives the dequantized levels).
-pub fn vp8_enc_quantize_block(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
+pub fn vp8_enc_quantize_block_c(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
     let mut last = -1i32;
     for n in 0..16 {
         let j = K_ZIGZAG[n] as usize;
@@ -888,16 +1002,34 @@ pub fn vp8_enc_quantize_block(input: &mut [i16], out: &mut [i16], mtx: &VP8Matri
     (last >= 0) as i32
 }
 
+#[inline]
+pub fn vp8_enc_quantize_block(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::enc_neon::vp8_enc_quantize_block(input, out, mtx);
+    }
+    vp8_enc_quantize_block_c(input, out, mtx)
+}
+
 /// C: `VP8EncQuantizeBlockWHT` is the same function as `VP8EncQuantizeBlock` (`QuantizeBlock_C`).
 pub fn vp8_enc_quantize_block_wht(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
     vp8_enc_quantize_block(input, out, mtx)
 }
 
 // C: src/dsp/enc.c:707 Quantize2Blocks_C (VP8EncQuantize2Blocks)
-pub fn vp8_enc_quantize2_blocks(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
+pub fn vp8_enc_quantize2_blocks_c(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
     let mut nz = vp8_enc_quantize_block(&mut input[0..16], &mut out[0..16], mtx);
     nz |= vp8_enc_quantize_block(&mut input[16..32], &mut out[16..32], mtx) << 1;
     nz
+}
+
+#[inline]
+pub fn vp8_enc_quantize2_blocks(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
+    #[cfg(target_arch = "aarch64")]
+    if super::cpu::have_neon() {
+        return super::enc_neon::vp8_enc_quantize2_blocks(input, out, mtx);
+    }
+    vp8_enc_quantize2_blocks_c(input, out, mtx)
 }
 
 //------------------------------------------------------------------------------

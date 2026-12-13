@@ -39,3 +39,6 @@ pub mod cost_neon;
 
 #[cfg(target_arch = "aarch64")]
 pub mod dec_neon;
+
+#[cfg(target_arch = "aarch64")]
+pub mod enc_neon;
