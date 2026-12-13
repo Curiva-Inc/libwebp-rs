@@ -7,6 +7,9 @@
 //! (`target_arch = "aarch64"` fused via `mul_add`, otherwise separate multiply and add); the choice of
 //! fused sites was verified against the oracle over every 16-bit input (see the sharpyuv difftests).
 
+// Float constants are copied verbatim from the C source.
+#![allow(clippy::excessive_precision, clippy::needless_range_loop)]
+
 use std::sync::OnceLock;
 
 use crate::sharpyuv::sharpyuv::*;
@@ -67,10 +70,15 @@ fn build_gamma_tables() -> Box<GammaTables> {
         let a_rec = 1. / (1. + a);
         for v in 0..=GAMMA_TO_LINEAR_TAB_SIZE {
             let g = norm * v as f64;
-            let value = if g <= thresh * 4.5 { g / 4.5 } else { (a_rec * (g + a)).powf(K_GAMMA_F) };
+            let value = if g <= thresh * 4.5 {
+                g / 4.5
+            } else {
+                (a_rec * (g + a)).powf(K_GAMMA_F)
+            };
             t.gamma_to_linear_s[v] = fma64(value, final_scale, 0.5) as u32;
         }
-        t.gamma_to_linear_s[GAMMA_TO_LINEAR_TAB_SIZE + 1] = t.gamma_to_linear_s[GAMMA_TO_LINEAR_TAB_SIZE];
+        t.gamma_to_linear_s[GAMMA_TO_LINEAR_TAB_SIZE + 1] =
+            t.gamma_to_linear_s[GAMMA_TO_LINEAR_TAB_SIZE];
     }
     // Precompute BT.709 linear to gamma table.
     {
@@ -84,17 +92,23 @@ fn build_gamma_tables() -> Box<GammaTables> {
             };
             t.linear_to_gamma_s[v] = fma64(final_scale, value, 0.5) as u32;
         }
-        t.linear_to_gamma_s[LINEAR_TO_GAMMA_TAB_SIZE + 1] = t.linear_to_gamma_s[LINEAR_TO_GAMMA_TAB_SIZE];
+        t.linear_to_gamma_s[LINEAR_TO_GAMMA_TAB_SIZE + 1] =
+            t.linear_to_gamma_s[LINEAR_TO_GAMMA_TAB_SIZE];
     }
     // Precompute sRGB gamma to linear table (IEC 61966-2-1).
     {
         let norm = 1. / GAMMA_TO_LINEAR_TAB_SIZE as f64;
         for v in 0..=GAMMA_TO_LINEAR_TAB_SIZE {
             let g = norm * v as f64;
-            let value = if g <= 0.04045 { g / 12.92 } else { ((g + 0.055) / 1.055).powf(2.4) };
+            let value = if g <= 0.04045 {
+                g / 12.92
+            } else {
+                ((g + 0.055) / 1.055).powf(2.4)
+            };
             t.gamma_to_linear_srgb[v] = fma64(value, final_scale, 0.5) as u32;
         }
-        t.gamma_to_linear_srgb[GAMMA_TO_LINEAR_TAB_SIZE + 1] = t.gamma_to_linear_srgb[GAMMA_TO_LINEAR_TAB_SIZE];
+        t.gamma_to_linear_srgb[GAMMA_TO_LINEAR_TAB_SIZE + 1] =
+            t.gamma_to_linear_srgb[GAMMA_TO_LINEAR_TAB_SIZE];
     }
     // Precompute sRGB linear to gamma table (IEC 61966-2-1).
     {
@@ -108,7 +122,8 @@ fn build_gamma_tables() -> Box<GammaTables> {
             };
             t.linear_to_gamma_srgb[v] = fma64(final_scale, value, 0.5) as u32;
         }
-        t.linear_to_gamma_srgb[LINEAR_TO_GAMMA_TAB_SIZE + 1] = t.linear_to_gamma_srgb[LINEAR_TO_GAMMA_TAB_SIZE];
+        t.linear_to_gamma_srgb[LINEAR_TO_GAMMA_TAB_SIZE + 1] =
+            t.linear_to_gamma_srgb[LINEAR_TO_GAMMA_TAB_SIZE];
     }
     t
 }
@@ -131,7 +146,12 @@ fn shift(v: i32, shift: i32) -> i32 {
 
 // C: sharpyuv_gamma.c:115
 #[inline]
-fn fixed_point_interpolation(v: i32, tab: &[u32], tab_pos_shift_right: i32, tab_value_shift: i32) -> u32 {
+fn fixed_point_interpolation(
+    v: i32,
+    tab: &[u32],
+    tab_pos_shift_right: i32,
+    tab_value_shift: i32,
+) -> u32 {
     let tab_pos = shift(v, -tab_pos_shift_right) as u32;
     // fractional part, in 'tab_pos_shift' fixed-point precision
     let x = (v as u32).wrapping_sub(tab_pos << tab_pos_shift_right);
@@ -140,14 +160,18 @@ fn fixed_point_interpolation(v: i32, tab: &[u32], tab_pos_shift_right: i32, tab_
     let v1 = shift(tab[tab_pos as usize + 1] as i32, tab_value_shift) as u32;
     // Final interpolation.
     let v2 = v1.wrapping_sub(v0).wrapping_mul(x); // note: v1 >= v0.
-    let half: i32 = if tab_pos_shift_right > 0 { 1 << (tab_pos_shift_right - 1) } else { 0 };
+    let half: i32 = if tab_pos_shift_right > 0 {
+        1 << (tab_pos_shift_right - 1)
+    } else {
+        0
+    };
     v0.wrapping_add(v2.wrapping_add(half as u32) >> tab_pos_shift_right)
 }
 
 // C: sharpyuv_gamma.c:132
 fn to_linear(v: u16, bit_depth: i32, tab: &[u32]) -> u32 {
     let shift_ = GAMMA_TO_LINEAR_TAB_BITS - bit_depth;
-    debug_assert!(u32::from(v) <= (1u32 << bit_depth) - 1);
+    debug_assert!(u32::from(v) < (1u32 << bit_depth));
     if shift_ >= 0 {
         // shift == 0 is a direct lookup, no need for interpolation
         return tab[(i32::from(v) << shift_) as usize];
@@ -333,7 +357,11 @@ fn from_linear_bt1361(linear: f32) -> f32 {
     if linear < -0.25 {
         -0.25
     } else if linear < 0. {
-        fma32(-0.27482420670236, powf(-4. * linear, 0.45), 0.02482420670236)
+        fma32(
+            -0.27482420670236,
+            powf(-4. * linear, 0.45),
+            0.02482420670236,
+        )
     } else if linear < 0.018053968510807 {
         linear * 4.5
     } else if linear < 1. {
@@ -347,7 +375,10 @@ fn to_linear_pq(gamma: f32) -> f32 {
     if gamma > 0. {
         let pow_gamma = powf(gamma, 32. / 2523.);
         let num = max(pow_gamma - 107. / 128., 0.0);
-        let den = max(fma32(-(2392. / 128.), pow_gamma, 2413. / 128.), f32::MIN_POSITIVE);
+        let den = max(
+            fma32(-(2392. / 128.), pow_gamma, 2413. / 128.),
+            f32::MIN_POSITIVE,
+        );
         return powf(num / den, 4096. / 653.);
     }
     0.
@@ -364,11 +395,11 @@ fn from_linear_pq(linear: f32) -> f32 {
 }
 
 fn to_linear_smpte428(gamma: f32) -> f32 {
-    powf(max(gamma, 0.), 2.6) / 0.916_555_3
+    powf(max(gamma, 0.), 2.6) / 0.91655527974030934
 }
 
 fn from_linear_smpte428(linear: f32) -> f32 {
-    powf(0.916_555_3 * max(linear, 0.), 1. / 2.6)
+    powf(0.91655527974030934 * max(linear, 0.), 1. / 2.6)
 }
 
 // Conversion in BT.2100 requires RGB info. Simplify to gamma correction here.
@@ -378,7 +409,10 @@ fn to_linear_hlg(gamma: f32) -> f32 {
     } else if gamma <= 0.5 {
         powf((gamma * gamma) * (1. / 3.), 1.2)
     } else {
-        powf(((((gamma - 0.55991073) / 0.17883277).exp()) + 0.28466892) / 12.0, 1.2)
+        powf(
+            ((((gamma - 0.55991073) / 0.17883277).exp()) + 0.28466892) / 12.0,
+            1.2,
+        )
     }
 }
 
@@ -402,7 +436,11 @@ fn is_709_family(t: i32) -> bool {
 }
 
 /// C: `SharpYuvGammaToLinear`. Converts a `bit_depth`-bit gamma color value to a 16-bit linear value.
-pub fn sharp_yuv_gamma_to_linear(v: u16, bit_depth: i32, transfer_type: SharpYuvTransferFunctionType) -> u32 {
+pub fn sharp_yuv_gamma_to_linear(
+    v: u16,
+    bit_depth: i32,
+    transfer_type: SharpYuvTransferFunctionType,
+) -> u32 {
     let tabs = sharp_yuv_init_gamma_tables();
     if is_709_family(transfer_type) {
         return to_linear(v, bit_depth, &tabs.gamma_to_linear_s);
@@ -432,7 +470,11 @@ pub fn sharp_yuv_gamma_to_linear(v: u16, bit_depth: i32, transfer_type: SharpYuv
 }
 
 /// C: `SharpYuvLinearToGamma`. Converts a 16-bit linear color value to a `bit_depth`-bit gamma value.
-pub fn sharp_yuv_linear_to_gamma(v: u32, bit_depth: i32, transfer_type: SharpYuvTransferFunctionType) -> u16 {
+pub fn sharp_yuv_linear_to_gamma(
+    v: u32,
+    bit_depth: i32,
+    transfer_type: SharpYuvTransferFunctionType,
+) -> u16 {
     let tabs = sharp_yuv_init_gamma_tables();
     if is_709_family(transfer_type) {
         return from_linear(v, bit_depth, &tabs.linear_to_gamma_s);

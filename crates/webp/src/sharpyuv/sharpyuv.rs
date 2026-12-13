@@ -9,7 +9,9 @@
 //! `SharpYuvInit` / `SharpYuvGetCPUInfo` (CPU dispatch) are not ported; there is only the scalar path.
 
 use crate::sharpyuv::dsp::*;
-use crate::sharpyuv::gamma::{sharp_yuv_gamma_to_linear, sharp_yuv_init_gamma_tables, sharp_yuv_linear_to_gamma};
+use crate::sharpyuv::gamma::{
+    sharp_yuv_gamma_to_linear, sharp_yuv_init_gamma_tables, sharp_yuv_linear_to_gamma,
+};
 
 /// `SHARPYUV_VERSION_MAJOR`.
 pub const SHARPYUV_VERSION_MAJOR: i32 = 0;
@@ -18,7 +20,8 @@ pub const SHARPYUV_VERSION_MINOR: i32 = 4;
 /// `SHARPYUV_VERSION_PATCH`.
 pub const SHARPYUV_VERSION_PATCH: i32 = 2;
 /// `SHARPYUV_VERSION`: major in the high 8 bits, minor in the middle 8, patch in the low 16.
-pub const SHARPYUV_VERSION: i32 = (SHARPYUV_VERSION_MAJOR << 24) | (SHARPYUV_VERSION_MINOR << 16) | SHARPYUV_VERSION_PATCH;
+pub const SHARPYUV_VERSION: i32 =
+    (SHARPYUV_VERSION_MAJOR << 24) | (SHARPYUV_VERSION_MINOR << 16) | SHARPYUV_VERSION_PATCH;
 
 /// C: `SharpYuvGetVersion`.
 // C: sharpyuv.c:29
@@ -56,16 +59,10 @@ pub const K_SHARP_YUV_TRANSFER_FUNCTION_HLG: i32 = 18;
 pub const K_SHARP_YUV_TRANSFER_FUNCTION_NUM: i32 = 19;
 
 /// C: `struct SharpYuvOptions`. `yuv_matrix` must not be `None` for a conversion to succeed.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct SharpYuvOptions<'a> {
     pub yuv_matrix: Option<&'a SharpYuvConversionMatrix>,
     pub transfer_type: SharpYuvTransferFunctionType,
-}
-
-impl Default for SharpYuvOptions<'_> {
-    fn default() -> Self {
-        SharpYuvOptions { yuv_matrix: None, transfer_type: 0 }
-    }
 }
 
 /// One source colour channel: the byte buffer and the offset of its first sample (C: the `r_ptr` etc.).
@@ -130,20 +127,37 @@ fn is_709_family(t: i32) -> bool {
 }
 
 // C: sharpyuv.c:66
-fn scale_down(a: u16, b: u16, c: u16, d: u16, bit_depth: i32, transfer_type: SharpYuvTransferFunctionType) -> u32 {
+fn scale_down(
+    a: u16,
+    b: u16,
+    c: u16,
+    d: u16,
+    bit_depth: i32,
+    transfer_type: SharpYuvTransferFunctionType,
+) -> u32 {
     let aa = sharp_yuv_gamma_to_linear(a, bit_depth, transfer_type);
     let bb = sharp_yuv_gamma_to_linear(b, bit_depth, transfer_type);
     let cc = sharp_yuv_gamma_to_linear(c, bit_depth, transfer_type);
     let dd = sharp_yuv_gamma_to_linear(d, bit_depth, transfer_type);
     u32::from(sharp_yuv_linear_to_gamma(
-        aa.wrapping_add(bb).wrapping_add(cc).wrapping_add(dd).wrapping_add(2) >> 2,
+        aa.wrapping_add(bb)
+            .wrapping_add(cc)
+            .wrapping_add(dd)
+            .wrapping_add(2)
+            >> 2,
         bit_depth,
         transfer_type,
     ))
 }
 
 // C: sharpyuv.c:77 (UpdateW)
-fn update_w(src: &[FixedYT], dst: &mut [FixedYT], w: i32, bit_depth: i32, transfer_type: SharpYuvTransferFunctionType) {
+fn update_w(
+    src: &[FixedYT],
+    dst: &mut [FixedYT],
+    w: i32,
+    bit_depth: i32,
+    transfer_type: SharpYuvTransferFunctionType,
+) {
     let w_size = w as usize;
     if is_709_family(transfer_type) {
         sharp_yuv_update_w709(src, dst, w, bit_depth);
@@ -188,7 +202,14 @@ fn update_chroma(
     let mut i = 0usize;
     loop {
         let s = 2 * i;
-        let r = scale_down(src1[s], src1[s + 1], src2[s], src2[s + 1], bit_depth, transfer_type) as i32;
+        let r = scale_down(
+            src1[s],
+            src1[s + 1],
+            src2[s],
+            src2[s + 1],
+            bit_depth,
+            transfer_type,
+        ) as i32;
         let g = scale_down(
             src1[2 * uv_w_size + s],
             src1[2 * uv_w_size + s + 1],
@@ -221,7 +242,11 @@ fn store_gray(rgb: &[FixedYT], y: &mut [FixedYT], w: i32) {
     let w_size = w as usize;
     debug_assert!(w > 0);
     for i in 0..w_size {
-        y[i] = sharp_yuv_rgb_to_gray(i64::from(rgb[i]), i64::from(rgb[w_size + i]), i64::from(rgb[2 * w_size + i])) as FixedYT;
+        y[i] = sharp_yuv_rgb_to_gray(
+            i64::from(rgb[i]),
+            i64::from(rgb[w_size + i]),
+            i64::from(rgb[2 * w_size + i]),
+        ) as FixedYT;
     }
 }
 
@@ -330,15 +355,36 @@ fn interpolate_two_rows(
     let len = (w - 1) >> 1; // length to filter
     for k in 0..3usize {
         // process each R/G/B segments in turn
-        let (prev, cur, next) = (&prev_uv[k * uv_w..], &cur_uv[k * uv_w..], &next_uv[k * uv_w..]);
+        let (prev, cur, next) = (
+            &prev_uv[k * uv_w..],
+            &cur_uv[k * uv_w..],
+            &next_uv[k * uv_w..],
+        );
         let o1 = &mut out1[k * w_size..];
         let o2 = &mut out2[k * w_size..];
         // special boundary case for i==0
-        o1[0] = filter2(i32::from(cur[0]), i32::from(prev[0]), i32::from(best_y[0]), bit_depth);
-        o2[0] = filter2(i32::from(cur[0]), i32::from(next[0]), i32::from(best_y[w_size]), bit_depth);
+        o1[0] = filter2(
+            i32::from(cur[0]),
+            i32::from(prev[0]),
+            i32::from(best_y[0]),
+            bit_depth,
+        );
+        o2[0] = filter2(
+            i32::from(cur[0]),
+            i32::from(next[0]),
+            i32::from(best_y[w_size]),
+            bit_depth,
+        );
 
         sharp_yuv_filter_row(cur, prev, len, &best_y[1..], &mut o1[1..], bit_depth);
-        sharp_yuv_filter_row(cur, next, len, &best_y[w_size + 1..], &mut o2[1..], bit_depth);
+        sharp_yuv_filter_row(
+            cur,
+            next,
+            len,
+            &best_y[w_size + 1..],
+            &mut o2[1..],
+            bit_depth,
+        );
 
         // special boundary case for i == w - 1 when w is even
         if w & 1 == 0 {
@@ -513,23 +559,40 @@ fn do_sharp_argb_to_yuv(
             total = safe_add_size(total, part)?;
         }
         safe_mul_size(total, 2)?;
-        Some((two_w, three_w, tmp_buffer_size, best_y_base_size, three_uv_w, best_uv_base_size))
+        Some((
+            two_w,
+            three_w,
+            tmp_buffer_size,
+            best_y_base_size,
+            three_uv_w,
+            best_uv_base_size,
+        ))
     })();
-    let Some((two_w, three_w, tmp_buffer_size, best_y_base_size, three_uv_w, best_uv_base_size)) = sizes else {
+    let Some((two_w, three_w, tmp_buffer_size, best_y_base_size, three_uv_w, best_uv_base_size)) =
+        sizes
+    else {
         return 0;
     };
     // DEVIATION: C carves one allocation into regions; the regions are separate typed vectors here.
-    let (Some(mut tmp_buffer), Some(mut best_y_base), Some(mut target_y_base), Some(mut best_rgb_y)) = (
+    let (
+        Some(mut tmp_buffer),
+        Some(mut best_y_base),
+        Some(mut target_y_base),
+        Some(mut best_rgb_y),
+    ) = (
         alloc::<FixedYT>(tmp_buffer_size),
         alloc::<FixedYT>(best_y_base_size),
         alloc::<FixedYT>(best_y_base_size),
         alloc::<FixedYT>(two_w),
-    ) else {
+    )
+    else {
         return 0;
     };
-    let (Some(mut best_uv_base), Some(mut target_uv_base), Some(mut best_rgb_uv)) =
-        (alloc::<FixedT>(best_uv_base_size), alloc::<FixedT>(best_uv_base_size), alloc::<FixedT>(three_uv_w))
-    else {
+    let (Some(mut best_uv_base), Some(mut target_uv_base), Some(mut best_rgb_uv)) = (
+        alloc::<FixedT>(best_uv_base_size),
+        alloc::<FixedT>(best_uv_base_size),
+        alloc::<FixedT>(three_uv_w),
+    ) else {
         return 0;
     };
     let diff_y_threshold: u64 = 3u64.wrapping_mul(w as u64).wrapping_mul(h as u64);
@@ -545,17 +608,48 @@ fn do_sharp_argb_to_yuv(
         let row = i64::from(j) * i64::from(rgb_stride);
         import_one_row(r, g, b, row, rgb_step, rgb_bit_depth, width, src1);
         if !is_last_row {
-            import_one_row(r, g, b, row + i64::from(rgb_stride), rgb_step, rgb_bit_depth, width, src2);
+            import_one_row(
+                r,
+                g,
+                b,
+                row + i64::from(rgb_stride),
+                rgb_step,
+                rgb_bit_depth,
+                width,
+                src2,
+            );
         } else {
             src2[..three_w].copy_from_slice(&src1[..three_w]);
         }
         store_gray(src1, &mut best_y_base[by..], w);
         store_gray(src2, &mut best_y_base[by + w_size..], w);
 
-        update_w(src1, &mut target_y_base[by..], w, y_bit_depth, transfer_type);
-        update_w(src2, &mut target_y_base[by + w_size..], w, y_bit_depth, transfer_type);
-        update_chroma(src1, src2, &mut target_uv_base[buv..], uv_w, y_bit_depth, transfer_type);
-        let (t, d) = (&target_uv_base[buv..buv + three_uv_w], &mut best_uv_base[buv..buv + three_uv_w]);
+        update_w(
+            src1,
+            &mut target_y_base[by..],
+            w,
+            y_bit_depth,
+            transfer_type,
+        );
+        update_w(
+            src2,
+            &mut target_y_base[by + w_size..],
+            w,
+            y_bit_depth,
+            transfer_type,
+        );
+        update_chroma(
+            src1,
+            src2,
+            &mut target_uv_base[buv..],
+            uv_w,
+            y_bit_depth,
+            transfer_type,
+        );
+        let (t, d) = (
+            &target_uv_base[buv..buv + three_uv_w],
+            &mut best_uv_base[buv..buv + three_uv_w],
+        );
         d.copy_from_slice(t);
         by += two_w;
         buv += three_uv_w;
@@ -589,8 +683,21 @@ fn do_sharp_argb_to_yuv(
             }
 
             update_w(src1, &mut best_rgb_y, w, y_bit_depth, transfer_type);
-            update_w(src2, &mut best_rgb_y[w_size..], w, y_bit_depth, transfer_type);
-            update_chroma(src1, src2, &mut best_rgb_uv, uv_w, y_bit_depth, transfer_type);
+            update_w(
+                src2,
+                &mut best_rgb_y[w_size..],
+                w,
+                y_bit_depth,
+                transfer_type,
+            );
+            update_chroma(
+                src1,
+                src2,
+                &mut best_rgb_uv,
+                uv_w,
+                y_bit_depth,
+                transfer_type,
+            );
 
             // update two rows of Y and one row of RGB
             if two_w <= i32::MAX as usize {
@@ -618,11 +725,21 @@ fn do_sharp_argb_to_yuv(
                 ));
             }
             if three_uv_w <= i32::MAX as usize {
-                sharp_yuv_update_rgb(&target_uv_base[buv..], &best_rgb_uv, &mut best_uv_base[buv..], three_uv_w as i32);
+                sharp_yuv_update_rgb(
+                    &target_uv_base[buv..],
+                    &best_rgb_uv,
+                    &mut best_uv_base[buv..],
+                    three_uv_w as i32,
+                );
             } else {
                 for k in 0..3 {
                     let o = k * uv_w_size;
-                    sharp_yuv_update_rgb(&target_uv_base[buv + o..], &best_rgb_uv[o..], &mut best_uv_base[buv + o..], uv_w);
+                    sharp_yuv_update_rgb(
+                        &target_uv_base[buv + o..],
+                        &best_rgb_uv[o..],
+                        &mut best_uv_base[buv + o..],
+                        uv_w,
+                    );
                 }
             }
 
@@ -719,7 +836,9 @@ pub fn sharp_yuv_options_init_internal<'a>(
     let (Some(options), Some(yuv_matrix)) = (options, yuv_matrix) else {
         return 0;
     };
-    if (major == SHARPYUV_VERSION_MAJOR && major == 0 && minor != SHARPYUV_VERSION_MINOR) || (major != SHARPYUV_VERSION_MAJOR) {
+    if (major == SHARPYUV_VERSION_MAJOR && major == 0 && minor != SHARPYUV_VERSION_MINOR)
+        || (major != SHARPYUV_VERSION_MAJOR)
+    {
         return 0;
     }
     options.yuv_matrix = Some(yuv_matrix);
@@ -736,7 +855,14 @@ pub fn sharp_yuv_options_init<'a>(
 }
 
 // Byte range [lo, hi) touched by a strided image of `width` x `height` samples of `esize` bytes.
-fn rgb_extent_ok(ch: &RgbChannel, step: i32, stride: i32, width: i32, height: i32, esize: i64) -> bool {
+fn rgb_extent_ok(
+    ch: &RgbChannel,
+    step: i32,
+    stride: i32,
+    width: i32,
+    height: i32,
+    esize: i64,
+) -> bool {
     let dx = (i64::from(width) - 1) * i64::from(step);
     let dy = (i64::from(height) - 1) * i64::from(stride);
     let lo = ch.start as i64 + dx.min(0) + dy.min(0);
@@ -839,7 +965,9 @@ pub fn sharp_yuv_convert_with_options(
             return 0;
         }
         let plane_ok = |len: usize, stride: i32, rows: usize, row_bytes: usize| {
-            len >= (rows - 1).saturating_mul(stride as usize).saturating_add(row_bytes)
+            len >= (rows - 1)
+                .saturating_mul(stride as usize)
+                .saturating_add(row_bytes)
         };
         if !(plane_ok(y.len(), y_stride, height as usize, min_y_stride)
             && plane_ok(u.len(), u_stride, uv_height, min_uv_stride)

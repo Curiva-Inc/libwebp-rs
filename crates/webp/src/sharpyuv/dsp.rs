@@ -7,7 +7,8 @@
 
 use crate::sharpyuv::gamma::{sharp_yuv_gamma_to_linear, sharp_yuv_linear_to_gamma};
 use crate::sharpyuv::sharpyuv::{
-    SharpYuvTransferFunctionType, K_SHARP_YUV_TRANSFER_FUNCTION_BT709, K_SHARP_YUV_TRANSFER_FUNCTION_SRGB,
+    SharpYuvTransferFunctionType, K_SHARP_YUV_TRANSFER_FUNCTION_BT709,
+    K_SHARP_YUV_TRANSFER_FUNCTION_SRGB,
 };
 
 /// Fixed-point precision for RGB->YUV.
@@ -63,7 +64,13 @@ pub fn sharp_yuv_convert_component(r: i32, g: i32, b: i32, coeffs: &[i32; 4], sf
 
 /// C: `SharpYuvUpdateY_C`. `ref_` and `src` are read, `dst` is updated; returns the sum of |ref - src|.
 // C: sharpyuv_dsp.c:23
-pub fn sharp_yuv_update_y(ref_: &[u16], src: &[u16], dst: &mut [u16], len: i32, bit_depth: i32) -> u64 {
+pub fn sharp_yuv_update_y(
+    ref_: &[u16],
+    src: &[u16],
+    dst: &mut [u16],
+    len: i32,
+    bit_depth: i32,
+) -> u64 {
     let mut diff: u64 = 0;
     let max_y = (1i32 << bit_depth) - 1;
     for i in 0..len.max(0) as usize {
@@ -86,7 +93,14 @@ pub fn sharp_yuv_update_rgb(ref_: &[i16], src: &[i16], dst: &mut [i16], len: i32
 
 /// C: `SharpYuvFilterRow_C`. Reads `len + 1` entries of `a` and `b`, writes `2 * len` of `out`.
 // C: sharpyuv_dsp.c:45
-pub fn sharp_yuv_filter_row(a: &[i16], b: &[i16], len: i32, best_y: &[u16], out: &mut [u16], bit_depth: i32) {
+pub fn sharp_yuv_filter_row(
+    a: &[i16],
+    b: &[i16],
+    len: i32,
+    best_y: &[u16],
+    out: &mut [u16],
+    bit_depth: i32,
+) {
     let max_y = (1i32 << bit_depth) - 1;
     for i in 0..len.max(0) as usize {
         let (a0, a1) = (i32::from(a[i]), i32::from(a[i + 1]));
@@ -160,7 +174,13 @@ pub fn sharp_yuv_convert_row_uv(
 }
 
 // C: sharpyuv_dsp.c:103
-fn update_w_c(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i32, transfer_type: SharpYuvTransferFunctionType) {
+fn update_w_c(
+    src: &[u16],
+    dst: &mut [u16],
+    w: i32,
+    bit_depth: i32,
+    transfer_type: SharpYuvTransferFunctionType,
+) {
     let w_size = w as usize;
     let mut i = 0usize;
     loop {
@@ -177,13 +197,24 @@ fn update_w_c(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i32, transfer_typ
 }
 
 // C: sharpyuv_dsp.c:119
-fn scale_down_c(a: u16, b: u16, c: u16, d: u16, bit_depth: i32, transfer_type: SharpYuvTransferFunctionType) -> u32 {
+fn scale_down_c(
+    a: u16,
+    b: u16,
+    c: u16,
+    d: u16,
+    bit_depth: i32,
+    transfer_type: SharpYuvTransferFunctionType,
+) -> u32 {
     let aa = sharp_yuv_gamma_to_linear(a, bit_depth, transfer_type);
     let bb = sharp_yuv_gamma_to_linear(b, bit_depth, transfer_type);
     let cc = sharp_yuv_gamma_to_linear(c, bit_depth, transfer_type);
     let dd = sharp_yuv_gamma_to_linear(d, bit_depth, transfer_type);
     u32::from(sharp_yuv_linear_to_gamma(
-        aa.wrapping_add(bb).wrapping_add(cc).wrapping_add(dd).wrapping_add(2) >> 2,
+        aa.wrapping_add(bb)
+            .wrapping_add(cc)
+            .wrapping_add(dd)
+            .wrapping_add(2)
+            >> 2,
         bit_depth,
         transfer_type,
     ))
@@ -202,7 +233,14 @@ fn update_chroma_c(
     let mut i = 0usize;
     loop {
         let s = 2 * i; // src1 / src2 advance by 2 per output
-        let r = scale_down_c(src1[s], src1[s + 1], src2[s], src2[s + 1], bit_depth, transfer_type) as i32;
+        let r = scale_down_c(
+            src1[s],
+            src1[s + 1],
+            src2[s],
+            src2[s + 1],
+            bit_depth,
+            transfer_type,
+        ) as i32;
         let g = scale_down_c(
             src1[2 * uv_w_size + s],
             src1[2 * uv_w_size + s + 1],
@@ -238,8 +276,21 @@ pub fn sharp_yuv_update_w709(src: &[u16], dst: &mut [u16], w: i32, bit_depth: i3
 
 /// C: `SharpYuvUpdateChroma709_C`.
 // C: sharpyuv_dsp.c:162
-pub fn sharp_yuv_update_chroma709(src1: &[u16], src2: &[u16], dst: &mut [i16], uv_w: i32, bit_depth: i32) {
-    update_chroma_c(src1, src2, dst, uv_w, bit_depth, K_SHARP_YUV_TRANSFER_FUNCTION_BT709);
+pub fn sharp_yuv_update_chroma709(
+    src1: &[u16],
+    src2: &[u16],
+    dst: &mut [i16],
+    uv_w: i32,
+    bit_depth: i32,
+) {
+    update_chroma_c(
+        src1,
+        src2,
+        dst,
+        uv_w,
+        bit_depth,
+        K_SHARP_YUV_TRANSFER_FUNCTION_BT709,
+    );
 }
 
 /// C: `SharpYuvUpdateWSrgb_C`.
@@ -250,6 +301,19 @@ pub fn sharp_yuv_update_w_srgb(src: &[u16], dst: &mut [u16], w: i32, bit_depth: 
 
 /// C: `SharpYuvUpdateChromaSrgb_C`.
 // C: sharpyuv_dsp.c:173
-pub fn sharp_yuv_update_chroma_srgb(src1: &[u16], src2: &[u16], dst: &mut [i16], uv_w: i32, bit_depth: i32) {
-    update_chroma_c(src1, src2, dst, uv_w, bit_depth, K_SHARP_YUV_TRANSFER_FUNCTION_SRGB);
+pub fn sharp_yuv_update_chroma_srgb(
+    src1: &[u16],
+    src2: &[u16],
+    dst: &mut [i16],
+    uv_w: i32,
+    bit_depth: i32,
+) {
+    update_chroma_c(
+        src1,
+        src2,
+        dst,
+        uv_w,
+        bit_depth,
+        K_SHARP_YUV_TRANSFER_FUNCTION_SRGB,
+    );
 }

@@ -36,7 +36,10 @@ fn to_fixed16(f: f32) -> i32 {
 
 /// C: `SharpYuvComputeConversionMatrix`. Fills in 'matrix' for the given color space.
 // C: sharpyuv_csp.c:22
-pub fn sharp_yuv_compute_conversion_matrix(yuv_color_space: &SharpYuvColorSpace, matrix: &mut SharpYuvConversionMatrix) {
+pub fn sharp_yuv_compute_conversion_matrix(
+    yuv_color_space: &SharpYuvColorSpace,
+    matrix: &mut SharpYuvConversionMatrix,
+) {
     let kr = yuv_color_space.kr;
     let kb = yuv_color_space.kb;
     let kg = 1.0f32 - kr - kb;
@@ -111,7 +114,9 @@ static K_REC709_FULL_MATRIX: SharpYuvConversionMatrix = SharpYuvConversionMatrix
 /// C: `SharpYuvGetConversionMatrix`. Returns a matrix for one of the predefined colorspaces
 /// (`K_SHARP_YUV_MATRIX_*`), or `None` (C: NULL) for any other value.
 // C: sharpyuv_csp.c:96
-pub fn sharp_yuv_get_conversion_matrix(matrix_type: i32) -> Option<&'static SharpYuvConversionMatrix> {
+pub fn sharp_yuv_get_conversion_matrix(
+    matrix_type: i32,
+) -> Option<&'static SharpYuvConversionMatrix> {
     match matrix_type {
         K_SHARP_YUV_MATRIX_WEBP => Some(&K_WEBP_MATRIX),
         K_SHARP_YUV_MATRIX_REC601_LIMITED => Some(&K_REC601_LIMITED_MATRIX),
