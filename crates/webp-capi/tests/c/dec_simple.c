@@ -1,4 +1,5 @@
-/* Simple decoding API: WebPGetInfo/GetFeatures and WebPDecode{RGBA,ARGB,BGRA,RGB,BGR,YUV}(+Into). */
+// dec_simple.c: C test program exercising the libwebp C ABI (headers from the original libwebp); output is compared between libs.
+// Uses the ORIGINAL libwebp headers; BSD-3-Clause (libwebp).
 #include "common.h"
 #include "webp/decode.h"
 

@@ -1,4 +1,5 @@
-/* Shared helpers of the C test programs: file reading and an FNV-1a hash used to print results. */
+// common.h: C test program exercising the libwebp C ABI (headers from the original libwebp); output is compared between libs.
+// Uses the ORIGINAL libwebp headers; BSD-3-Clause (libwebp).
 #ifndef CAPI_TEST_COMMON_H_
 #define CAPI_TEST_COMMON_H_
 #include <stdint.h>

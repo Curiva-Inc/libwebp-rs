@@ -176,7 +176,11 @@ pub unsafe extern "C" fn WebPMemoryWriterClear(writer: *mut WebPMemoryWriter) {
 
 // C: src/enc/picture_enc.c:WebPMemoryWrite
 #[no_mangle]
-pub unsafe extern "C" fn WebPMemoryWrite(data: *const u8, data_size: usize, picture: *const WebPPicture) -> c_int {
+pub unsafe extern "C" fn WebPMemoryWrite(
+    data: *const u8,
+    data_size: usize,
+    picture: *const WebPPicture,
+) -> c_int {
     // SAFETY: `picture` is valid; `custom_ptr` is NULL or a valid `WebPMemoryWriter` (C contract).
     let w = unsafe { (*picture).custom_ptr as *mut WebPMemoryWriter };
     if w.is_null() {
@@ -274,7 +278,14 @@ macro_rules! simple_encoder {
             let n = input_len(width, height, stride, $step);
             let f: SimpleFn = $f;
             // SAFETY: forwarded C contract.
-            unsafe { encode_simple(|px| f(px, width, height, stride, quality_factor), input, n, output) }
+            unsafe {
+                encode_simple(
+                    |px| f(px, width, height, stride, quality_factor),
+                    input,
+                    n,
+                    output,
+                )
+            }
         }
     };
 }
@@ -307,13 +318,20 @@ lossless_encoder!(WebPEncodeLosslessBGRA, rp::webp_encode_lossless_bgra, 4);
 
 // ---- WebPPicture ----
 
-unsafe extern "C" fn dummy_writer(_data: *const u8, _size: usize, _picture: *const WebPPicture) -> c_int {
+unsafe extern "C" fn dummy_writer(
+    _data: *const u8,
+    _size: usize,
+    _picture: *const WebPPicture,
+) -> c_int {
     1
 }
 
 // C: src/enc/picture_enc.c:WebPPictureInitInternal
 #[no_mangle]
-pub unsafe extern "C" fn WebPPictureInitInternal(picture: *mut WebPPicture, version: c_int) -> c_int {
+pub unsafe extern "C" fn WebPPictureInitInternal(
+    picture: *mut WebPPicture,
+    version: c_int,
+) -> c_int {
     if abi_is_incompatible(version, WEBP_ENCODER_ABI_VERSION) {
         return 0;
     }
@@ -329,7 +347,11 @@ pub unsafe extern "C" fn WebPPictureInitInternal(picture: *mut WebPPicture, vers
 }
 
 /// Copy-in, run `f` on the Rust picture, copy-out; `planes == false` for calls that replace the planes.
-unsafe fn with_picture<R>(p: *mut WebPPicture, planes: bool, f: impl FnOnce(&mut rp::WebPPicture) -> R) -> R {
+unsafe fn with_picture<R>(
+    p: *mut WebPPicture,
+    planes: bool,
+    f: impl FnOnce(&mut rp::WebPPicture) -> R,
+) -> R {
     // SAFETY: `p` is a valid, writable `WebPPicture` (C contract); results are copied back before returning.
     unsafe {
         let (mut r, e) = pic_in(p, planes);
@@ -346,7 +368,9 @@ pub unsafe extern "C" fn WebPPictureAlloc(picture: *mut WebPPicture) -> c_int {
         return 1;
     }
     // SAFETY: forwarded C contract.
-    guard(0, || unsafe { with_picture(picture, false, |r| rp::webp_picture_alloc(r) as c_int) })
+    guard(0, || unsafe {
+        with_picture(picture, false, |r| rp::webp_picture_alloc(r) as c_int)
+    })
 }
 
 // C: src/enc/picture_enc.c:WebPPictureFree
@@ -356,7 +380,9 @@ pub unsafe extern "C" fn WebPPictureFree(picture: *mut WebPPicture) {
         return;
     }
     // SAFETY: forwarded C contract.
-    guard((), || unsafe { with_picture(picture, false, rp::webp_picture_free) })
+    guard((), || unsafe {
+        with_picture(picture, false, rp::webp_picture_free)
+    })
 }
 
 // C: src/enc/picture_rescale_enc.c:WebPPictureCopy
@@ -435,7 +461,9 @@ pub unsafe extern "C" fn WebPPlaneDistortion(
         }
         // SAFETY: both planes are readable for the extent the metric touches (C contract).
         let (s, r) = unsafe { (slice_in(src, ns), slice_in(reference, nr)) };
-        match psnr::webp_plane_distortion(s, src_stride, r, ref_stride, width, height, x_step, type_) {
+        match psnr::webp_plane_distortion(
+            s, src_stride, r, ref_stride, width, height, x_step, type_,
+        ) {
             Some((d, res)) => {
                 // SAFETY: non-NULL, writable `float*` out-parameters.
                 unsafe {
@@ -476,12 +504,22 @@ pub unsafe extern "C" fn WebPPictureDistortion(
 
 // C: src/enc/picture_rescale_enc.c:WebPPictureCrop
 #[no_mangle]
-pub unsafe extern "C" fn WebPPictureCrop(picture: *mut WebPPicture, left: c_int, top: c_int, width: c_int, height: c_int) -> c_int {
+pub unsafe extern "C" fn WebPPictureCrop(
+    picture: *mut WebPPicture,
+    left: c_int,
+    top: c_int,
+    width: c_int,
+    height: c_int,
+) -> c_int {
     if picture.is_null() {
         return 0;
     }
     // SAFETY: forwarded C contract.
-    guard(0, || unsafe { with_picture(picture, true, |r| resc::webp_picture_crop(r, left, top, width, height) as c_int) })
+    guard(0, || unsafe {
+        with_picture(picture, true, |r| {
+            resc::webp_picture_crop(r, left, top, width, height) as c_int
+        })
+    })
 }
 
 // C: src/enc/picture_rescale_enc.c:WebPPictureView (pointer arithmetic on the source planes, like upstream)
@@ -515,7 +553,11 @@ pub unsafe extern "C" fn WebPPictureView(
             if left < 0 || top < 0 || width <= 0 || height <= 0 {
                 return 0;
             }
-            if width > r.width || width > r.width - left || height > r.height || height > r.height - top {
+            if width > r.width
+                || width > r.width - left
+                || height > r.height
+                || height > r.height - top
+            {
                 return 0;
             }
             let s = ptr::read(src);
@@ -534,17 +576,25 @@ pub unsafe extern "C" fn WebPPictureView(
             d.width = width;
             d.height = height;
             if s.use_argb == 0 {
-                d.y = s.y.wrapping_offset(top as isize * s.y_stride as isize + left as isize);
-                d.u = s.u.wrapping_offset((top >> 1) as isize * s.uv_stride as isize + (left >> 1) as isize);
-                d.v = s.v.wrapping_offset((top >> 1) as isize * s.uv_stride as isize + (left >> 1) as isize);
+                d.y =
+                    s.y.wrapping_offset(top as isize * s.y_stride as isize + left as isize);
+                d.u = s.u.wrapping_offset(
+                    (top >> 1) as isize * s.uv_stride as isize + (left >> 1) as isize,
+                );
+                d.v = s.v.wrapping_offset(
+                    (top >> 1) as isize * s.uv_stride as isize + (left >> 1) as isize,
+                );
                 d.y_stride = s.y_stride;
                 d.uv_stride = s.uv_stride;
                 if !s.a.is_null() {
-                    d.a = s.a.wrapping_offset(top as isize * s.a_stride as isize + left as isize);
+                    d.a =
+                        s.a.wrapping_offset(top as isize * s.a_stride as isize + left as isize);
                     d.a_stride = s.a_stride;
                 }
             } else {
-                d.argb = s.argb.wrapping_offset(top as isize * s.argb_stride as isize + left as isize);
+                d.argb = s
+                    .argb
+                    .wrapping_offset(top as isize * s.argb_stride as isize + left as isize);
                 d.argb_stride = s.argb_stride;
             }
             ptr::write(dst, d);
@@ -571,12 +621,20 @@ pub unsafe extern "C" fn WebPPictureIsView(picture: *const WebPPicture) -> c_int
 
 // C: src/enc/picture_rescale_enc.c:WebPPictureRescale
 #[no_mangle]
-pub unsafe extern "C" fn WebPPictureRescale(picture: *mut WebPPicture, width: c_int, height: c_int) -> c_int {
+pub unsafe extern "C" fn WebPPictureRescale(
+    picture: *mut WebPPicture,
+    width: c_int,
+    height: c_int,
+) -> c_int {
     if picture.is_null() {
         return 0;
     }
     // SAFETY: forwarded C contract.
-    guard(0, || unsafe { with_picture(picture, true, |r| resc::webp_picture_rescale(r, width, height) as c_int) })
+    guard(0, || unsafe {
+        with_picture(picture, true, |r| {
+            resc::webp_picture_rescale(r, width, height) as c_int
+        })
+    })
 }
 
 unsafe fn import(
@@ -602,7 +660,11 @@ unsafe fn import(
 macro_rules! importer {
     ($name:ident, $f:path, $step:expr) => {
         #[no_mangle]
-        pub unsafe extern "C" fn $name(picture: *mut WebPPicture, pixels: *const u8, stride: c_int) -> c_int {
+        pub unsafe extern "C" fn $name(
+            picture: *mut WebPPicture,
+            pixels: *const u8,
+            stride: c_int,
+        ) -> c_int {
             // SAFETY: forwarded C contract.
             unsafe { import($f, $step, picture, pixels, stride) }
         }
@@ -617,23 +679,36 @@ importer!(WebPPictureImportBGRX, csp::webp_picture_import_bgrx, 4);
 
 // C: src/enc/picture_csp_enc.c:WebPPictureARGBToYUVA
 #[no_mangle]
-pub unsafe extern "C" fn WebPPictureARGBToYUVA(picture: *mut WebPPicture, colorspace: c_int) -> c_int {
-    if picture.is_null() {
-        return 0;
-    }
-    // SAFETY: forwarded C contract.
-    guard(0, || unsafe { with_picture(picture, true, |r| csp::webp_picture_argb_to_yuva(r, colorspace) as c_int) })
-}
-
-// C: src/enc/picture_csp_enc.c:WebPPictureARGBToYUVADithered
-#[no_mangle]
-pub unsafe extern "C" fn WebPPictureARGBToYUVADithered(picture: *mut WebPPicture, colorspace: c_int, dithering: f32) -> c_int {
+pub unsafe extern "C" fn WebPPictureARGBToYUVA(
+    picture: *mut WebPPicture,
+    colorspace: c_int,
+) -> c_int {
     if picture.is_null() {
         return 0;
     }
     // SAFETY: forwarded C contract.
     guard(0, || unsafe {
-        with_picture(picture, true, |r| csp::webp_picture_argb_to_yuva_dithered(r, colorspace, dithering) as c_int)
+        with_picture(picture, true, |r| {
+            csp::webp_picture_argb_to_yuva(r, colorspace) as c_int
+        })
+    })
+}
+
+// C: src/enc/picture_csp_enc.c:WebPPictureARGBToYUVADithered
+#[no_mangle]
+pub unsafe extern "C" fn WebPPictureARGBToYUVADithered(
+    picture: *mut WebPPicture,
+    colorspace: c_int,
+    dithering: f32,
+) -> c_int {
+    if picture.is_null() {
+        return 0;
+    }
+    // SAFETY: forwarded C contract.
+    guard(0, || unsafe {
+        with_picture(picture, true, |r| {
+            csp::webp_picture_argb_to_yuva_dithered(r, colorspace, dithering) as c_int
+        })
     })
 }
 
@@ -644,7 +719,11 @@ pub unsafe extern "C" fn WebPPictureSharpARGBToYUVA(picture: *mut WebPPicture) -
         return 0;
     }
     // SAFETY: forwarded C contract.
-    guard(0, || unsafe { with_picture(picture, true, |r| csp::webp_picture_sharp_argb_to_yuva(r) as c_int) })
+    guard(0, || unsafe {
+        with_picture(picture, true, |r| {
+            csp::webp_picture_sharp_argb_to_yuva(r) as c_int
+        })
+    })
 }
 
 // C: src/enc/picture_csp_enc.c:WebPPictureSmartARGBToYUVA
@@ -654,7 +733,11 @@ pub unsafe extern "C" fn WebPPictureSmartARGBToYUVA(picture: *mut WebPPicture) -
         return 0;
     }
     // SAFETY: forwarded C contract.
-    guard(0, || unsafe { with_picture(picture, true, |r| csp::webp_picture_smart_argb_to_yuva(r) as c_int) })
+    guard(0, || unsafe {
+        with_picture(picture, true, |r| {
+            csp::webp_picture_smart_argb_to_yuva(r) as c_int
+        })
+    })
 }
 
 // C: src/enc/picture_csp_enc.c:WebPPictureYUVAToARGB
@@ -664,7 +747,11 @@ pub unsafe extern "C" fn WebPPictureYUVAToARGB(picture: *mut WebPPicture) -> c_i
         return 0;
     }
     // SAFETY: forwarded C contract.
-    guard(0, || unsafe { with_picture(picture, true, |r| csp::webp_picture_yuva_to_argb(r) as c_int) })
+    guard(0, || unsafe {
+        with_picture(picture, true, |r| {
+            csp::webp_picture_yuva_to_argb(r) as c_int
+        })
+    })
 }
 
 // C: src/enc/picture_tools_enc.c:WebPCleanupTransparentArea
@@ -674,7 +761,9 @@ pub unsafe extern "C" fn WebPCleanupTransparentArea(picture: *mut WebPPicture) {
         return;
     }
     // SAFETY: forwarded C contract.
-    guard((), || unsafe { with_picture(picture, true, |r| tools::webp_cleanup_transparent_area(r)) })
+    guard((), || unsafe {
+        with_picture(picture, true, tools::webp_cleanup_transparent_area)
+    })
 }
 
 // C: src/enc/picture_csp_enc.c:WebPPictureHasTransparency
@@ -697,7 +786,11 @@ pub unsafe extern "C" fn WebPBlendAlpha(picture: *mut WebPPicture, background_rg
         return;
     }
     // SAFETY: forwarded C contract.
-    guard((), || unsafe { with_picture(picture, true, |r| tools::webp_blend_alpha(r, background_rgb)) })
+    guard((), || unsafe {
+        with_picture(picture, true, |r| {
+            tools::webp_blend_alpha(r, background_rgb)
+        })
+    })
 }
 
 // C: src/enc/webp_enc.c:WebPEncode
@@ -716,4 +809,3 @@ pub unsafe extern "C" fn WebPEncode(config: *const WebPConfig, picture: *mut Web
         with_picture(picture, true, |r| rwebp::webp_encode(&cfg, r) as c_int)
     })
 }
-

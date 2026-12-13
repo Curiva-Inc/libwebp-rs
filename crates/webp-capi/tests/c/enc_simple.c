@@ -1,4 +1,5 @@
-/* Simple encoding API: WebPEncode{RGB,BGR,RGBA,BGRA}, WebPEncodeLossless*; input is a raw RGBA file. */
+// enc_simple.c: C test program exercising the libwebp C ABI (headers from the original libwebp); output is compared between libs.
+// Uses the ORIGINAL libwebp headers; BSD-3-Clause (libwebp).
 #include "common.h"
 #include "webp/encode.h"
 

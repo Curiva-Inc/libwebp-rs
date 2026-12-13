@@ -26,8 +26,20 @@ fn zero_buf() -> WebPDecBuffer {
 }
 
 impl IDecHandle {
-    fn new(idec: ri::WebPIDecoder, out: *mut WebPDecBuffer, base: [*mut u8; 4], external: bool) -> Box<Self> {
-        Box::new(IDecHandle { idec, out, cbuf: zero_buf(), base, own_block: ptr::null_mut(), external })
+    fn new(
+        idec: ri::WebPIDecoder,
+        out: *mut WebPDecBuffer,
+        base: [*mut u8; 4],
+        external: bool,
+    ) -> Box<Self> {
+        Box::new(IDecHandle {
+            idec,
+            out,
+            cbuf: zero_buf(),
+            base,
+            own_block: ptr::null_mut(),
+            external,
+        })
     }
 
     fn target(&mut self) -> *mut WebPDecBuffer {
@@ -43,10 +55,20 @@ impl IDecHandle {
     /// # Safety
     /// `self.out` (if any) and the external planes in `self.base` must still be valid for writes.
     unsafe fn sync(&mut self) {
-        let Some(r) = self.idec.decoded_area().0.cloned() else { return };
+        let Some(r) = self.idec.decoded_area().0.cloned() else {
+            return;
+        };
         let rgb = (0..rb::MODE_YUV).contains(&r.colorspace);
-        let planes: Vec<&Vec<u8>> = if rgb { vec![&r.rgba.rgba] } else { vec![&r.yuva.y, &r.yuva.u, &r.yuva.v, &r.yuva.a] };
-        let offs: Vec<usize> = if rgb { vec![r.rgba.offset] } else { vec![r.yuva.y_off, r.yuva.u_off, r.yuva.v_off, r.yuva.a_off] };
+        let planes: Vec<&Vec<u8>> = if rgb {
+            vec![&r.rgba.rgba]
+        } else {
+            vec![&r.yuva.y, &r.yuva.u, &r.yuva.v, &r.yuva.a]
+        };
+        let offs: Vec<usize> = if rgb {
+            vec![r.rgba.offset]
+        } else {
+            vec![r.yuva.y_off, r.yuva.u_off, r.yuva.v_off, r.yuva.a_off]
+        };
         if !self.external && self.own_block.is_null() && planes.iter().any(|p| !p.is_empty()) {
             let total: usize = planes.iter().map(|p| p.len()).sum();
             let block = c_malloc(total);
@@ -55,7 +77,11 @@ impl IDecHandle {
             }
             let mut at = 0usize;
             for (i, p) in planes.iter().enumerate() {
-                self.base[i] = if p.is_empty() { ptr::null_mut() } else { block.wrapping_add(at) };
+                self.base[i] = if p.is_empty() {
+                    ptr::null_mut()
+                } else {
+                    block.wrapping_add(at)
+                };
                 at += p.len();
             }
             self.own_block = block;
@@ -68,7 +94,13 @@ impl IDecHandle {
             }
         }
         let base = self.base;
-        let at = |i: usize| if base[i].is_null() { ptr::null_mut() } else { base[i].wrapping_add(offs[i]) };
+        let at = |i: usize| {
+            if base[i].is_null() {
+                ptr::null_mut()
+            } else {
+                base[i].wrapping_add(offs[i])
+            }
+        };
         let own = self.own_block;
         let t = self.target();
         // SAFETY: `t` is the handle's own struct or the caller's valid, writable struct.
@@ -78,7 +110,11 @@ impl IDecHandle {
             (*t).height = r.height;
             (*t).is_external_memory = r.is_external_memory;
             if rgb {
-                (*t).u.rgba = WebPRGBABuffer { rgba: at(0), stride: r.rgba.stride, size: r.rgba.size };
+                (*t).u.rgba = WebPRGBABuffer {
+                    rgba: at(0),
+                    stride: r.rgba.stride,
+                    size: r.rgba.size,
+                };
             } else {
                 let y = &r.yuva;
                 (*t).u.yuva = WebPYUVABuffer {
@@ -103,7 +139,12 @@ impl IDecHandle {
     }
 }
 
-unsafe fn wrap(idec: Option<ri::WebPIDecoder>, out: *mut WebPDecBuffer, base: [*mut u8; 4], external: bool) -> *mut IDecHandle {
+unsafe fn wrap(
+    idec: Option<ri::WebPIDecoder>,
+    out: *mut WebPDecBuffer,
+    base: [*mut u8; 4],
+    external: bool,
+) -> *mut IDecHandle {
     match idec {
         Some(i) => Box::into_raw(IDecHandle::new(i, out, base, external)),
         None => ptr::null_mut(),
@@ -116,13 +157,29 @@ pub unsafe extern "C" fn WebPINewDecoder(output_buffer: *mut WebPDecBuffer) -> *
     guard(ptr::null_mut(), || {
         if output_buffer.is_null() {
             // SAFETY: plain construction.
-            return unsafe { wrap(ri::webp_i_new_decoder(None), ptr::null_mut(), [ptr::null_mut(); 4], false) };
+            return unsafe {
+                wrap(
+                    ri::webp_i_new_decoder(None),
+                    ptr::null_mut(),
+                    [ptr::null_mut(); 4],
+                    false,
+                )
+            };
         }
         // SAFETY: `output_buffer` is a valid `WebPDecBuffer` (C contract).
         unsafe {
             let (rbuf, bases) = buffer_in(&*output_buffer);
             let ext = (*output_buffer).is_external_memory != 0;
-            let base = if rb::webp_is_rgb_mode(rbuf.colorspace) { [bases.rgba, ptr::null_mut(), ptr::null_mut(), ptr::null_mut()] } else { bases.planes };
+            let base = if rb::webp_is_rgb_mode(rbuf.colorspace) {
+                [
+                    bases.rgba,
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                ]
+            } else {
+                bases.planes
+            };
             wrap(ri::webp_i_new_decoder(Some(rbuf)), output_buffer, base, ext)
         }
     })
@@ -130,7 +187,12 @@ pub unsafe extern "C" fn WebPINewDecoder(output_buffer: *mut WebPDecBuffer) -> *
 
 // C: src/dec/idec_dec.c:WebPINewRGB
 #[no_mangle]
-pub unsafe extern "C" fn WebPINewRGB(csp: c_int, output_buffer: *mut u8, output_buffer_size: usize, output_stride: c_int) -> *mut IDecHandle {
+pub unsafe extern "C" fn WebPINewRGB(
+    csp: c_int,
+    output_buffer: *mut u8,
+    output_buffer_size: usize,
+    output_stride: c_int,
+) -> *mut IDecHandle {
     guard(ptr::null_mut(), || {
         // SAFETY: `output_buffer` is NULL or writable for `output_buffer_size` bytes (C contract).
         unsafe {
@@ -139,7 +201,12 @@ pub unsafe extern "C" fn WebPINewRGB(csp: c_int, output_buffer: *mut u8, output_
             wrap(
                 ri::webp_i_new_rgb(csp, v, output_buffer_size, output_stride),
                 ptr::null_mut(),
-                [output_buffer, ptr::null_mut(), ptr::null_mut(), ptr::null_mut()],
+                [
+                    output_buffer,
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                ],
                 ext,
             )
         }
@@ -172,7 +239,12 @@ pub unsafe extern "C" fn WebPINewYUVA(
         unsafe {
             let ext = !luma.is_null();
             wrap(
-                ri::webp_i_new_yuva(plane(luma, luma_size, luma_stride), plane(u, u_size, u_stride), plane(v, v_size, v_stride), plane(a, a_size, a_stride)),
+                ri::webp_i_new_yuva(
+                    plane(luma, luma_size, luma_stride),
+                    plane(u, u_size, u_stride),
+                    plane(v, v_size, v_stride),
+                    plane(a, a_size, a_stride),
+                ),
                 ptr::null_mut(),
                 [luma, u, v, a],
                 ext,
@@ -195,24 +267,61 @@ pub unsafe extern "C" fn WebPINewYUV(
     v_stride: c_int,
 ) -> *mut IDecHandle {
     // SAFETY: forwarded C contract.
-    unsafe { WebPINewYUVA(luma, luma_size, luma_stride, u, u_size, u_stride, v, v_size, v_stride, ptr::null_mut(), 0, 0) }
+    unsafe {
+        WebPINewYUVA(
+            luma,
+            luma_size,
+            luma_stride,
+            u,
+            u_size,
+            u_stride,
+            v,
+            v_size,
+            v_stride,
+            ptr::null_mut(),
+            0,
+            0,
+        )
+    }
 }
 
 // C: src/dec/idec_dec.c:WebPIDecode
 #[no_mangle]
-pub unsafe extern "C" fn WebPIDecode(data: *const u8, data_size: usize, config: *mut WebPDecoderConfig) -> *mut IDecHandle {
+pub unsafe extern "C" fn WebPIDecode(
+    data: *const u8,
+    data_size: usize,
+    config: *mut WebPDecoderConfig,
+) -> *mut IDecHandle {
     guard(ptr::null_mut(), || {
         // SAFETY: `data` readable for `data_size`; `config` NULL or a valid config (C contract).
         unsafe {
             let d = (!data.is_null() && data_size > 0).then(|| slice_in(data, data_size));
             if config.is_null() {
-                return wrap(ri::webp_i_decode(d, None), ptr::null_mut(), [ptr::null_mut(); 4], false);
+                return wrap(
+                    ri::webp_i_decode(d, None),
+                    ptr::null_mut(),
+                    [ptr::null_mut(); 4],
+                    false,
+                );
             }
             let c = ptr::read(config);
             let (rout, bases) = buffer_in(&c.output);
             let ext = c.output.is_external_memory != 0;
-            let base = if rb::webp_is_rgb_mode(rout.colorspace) { [bases.rgba, ptr::null_mut(), ptr::null_mut(), ptr::null_mut()] } else { bases.planes };
-            let rc = rb::WebPDecoderConfig { input: rb::WebPBitstreamFeatures::default(), output: rout, options: options_in(&c.options) };
+            let base = if rb::webp_is_rgb_mode(rout.colorspace) {
+                [
+                    bases.rgba,
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                ]
+            } else {
+                bases.planes
+            };
+            let rc = rb::WebPDecoderConfig {
+                input: rb::WebPBitstreamFeatures::default(),
+                output: rout,
+                options: options_in(&c.options),
+            };
             let idec = ri::webp_i_decode(d, Some(rc));
             if let Some(i) = &idec {
                 if let Some(cfg) = i.config() {
@@ -250,7 +359,11 @@ unsafe fn feed(idec: *mut IDecHandle, data: *const u8, data_size: usize, append:
         unsafe {
             let d = slice_in(data, data_size);
             let h = &mut *idec;
-            let st = if append { h.idec.append(d) } else { h.idec.update(d) };
+            let st = if append {
+                h.idec.append(d)
+            } else {
+                h.idec.update(d)
+            };
             h.sync();
             status_to_c(st)
         }
@@ -259,14 +372,22 @@ unsafe fn feed(idec: *mut IDecHandle, data: *const u8, data_size: usize, append:
 
 // C: src/dec/idec_dec.c:WebPIAppend
 #[no_mangle]
-pub unsafe extern "C" fn WebPIAppend(idec: *mut IDecHandle, data: *const u8, data_size: usize) -> c_int {
+pub unsafe extern "C" fn WebPIAppend(
+    idec: *mut IDecHandle,
+    data: *const u8,
+    data_size: usize,
+) -> c_int {
     // SAFETY: forwarded C contract.
     unsafe { feed(idec, data, data_size, true) }
 }
 
 // C: src/dec/idec_dec.c:WebPIUpdate
 #[no_mangle]
-pub unsafe extern "C" fn WebPIUpdate(idec: *mut IDecHandle, data: *const u8, data_size: usize) -> c_int {
+pub unsafe extern "C" fn WebPIUpdate(
+    idec: *mut IDecHandle,
+    data: *const u8,
+    data_size: usize,
+) -> c_int {
     // SAFETY: forwarded C contract.
     unsafe { feed(idec, data, data_size, false) }
 }
@@ -286,7 +407,9 @@ pub unsafe extern "C" fn WebPIDecGetRGB(
     // SAFETY: valid handle; out-parameters are optional and writable when non-NULL (C contract).
     unsafe {
         let h = &*idec;
-        let Some(v) = h.idec.dec_get_rgb() else { return ptr::null_mut() };
+        let Some(v) = h.idec.dec_get_rgb() else {
+            return ptr::null_mut();
+        };
         if !last_y.is_null() {
             *last_y = v.last_y;
         }
@@ -327,8 +450,16 @@ pub unsafe extern "C" fn WebPIDecGetYUVA(
     // SAFETY: valid handle; out-parameters are optional and writable when non-NULL (C contract).
     unsafe {
         let h = &*idec;
-        let Some(s) = h.idec.dec_get_yuva() else { return ptr::null_mut() };
-        let at = |i: usize, off: usize| if h.base[i].is_null() { ptr::null_mut() } else { h.base[i].wrapping_add(off) };
+        let Some(s) = h.idec.dec_get_yuva() else {
+            return ptr::null_mut();
+        };
+        let at = |i: usize, off: usize| {
+            if h.base[i].is_null() {
+                ptr::null_mut()
+            } else {
+                h.base[i].wrapping_add(off)
+            }
+        };
         if !last_y.is_null() {
             *last_y = s.last_y;
         }
@@ -371,7 +502,11 @@ pub unsafe extern "C" fn WebPIDecodedArea(
 ) -> *const WebPDecBuffer {
     // SAFETY: valid handle (or NULL); out-parameters optional and writable when non-NULL.
     unsafe {
-        let (buf, _, _, w, h) = if idec.is_null() { (None, 0, 0, 0, 0) } else { (*idec).idec.decoded_area() };
+        let (buf, _, _, w, h) = if idec.is_null() {
+            (None, 0, 0, 0, 0)
+        } else {
+            (*idec).idec.decoded_area()
+        };
         if !left.is_null() {
             *left = 0;
         }

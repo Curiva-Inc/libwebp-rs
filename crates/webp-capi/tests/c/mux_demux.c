@@ -1,4 +1,5 @@
-/* Mux, demux and animation decoding: argv[1..] are single-image WebP files used as frames/stills. */
+// mux_demux.c: C test program exercising the libwebp C ABI (headers from the original libwebp); output is compared between libs.
+// Uses the ORIGINAL libwebp headers; BSD-3-Clause (libwebp).
 #include "common.h"
 #include "webp/decode.h"
 #include "webp/demux.h"

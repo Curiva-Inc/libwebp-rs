@@ -1,4 +1,5 @@
-/* Advanced decoding API: WebPDecoderConfig with options, every colorspace, external memory, flip, crop, scale. */
+// dec_advanced.c: C test program exercising the libwebp C ABI (headers from the original libwebp); output is compared between libs.
+// Uses the ORIGINAL libwebp headers; BSD-3-Clause (libwebp).
 #include "common.h"
 #include "webp/decode.h"
 

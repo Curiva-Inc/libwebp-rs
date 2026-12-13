@@ -1,6 +1,6 @@
 // C-layout structs/enums of libwebp's public headers and the malloc/slice helpers of the boundary.
 // Mirrors src/webp/{types,decode,encode,mux_types,mux,demux}.h (BSD-3-Clause, libwebp authors).
-use std::os::raw::{c_char, c_int, c_void};
+use std::os::raw::{c_int, c_void};
 
 extern "C" {
     fn malloc(size: usize) -> *mut c_void;
@@ -219,9 +219,11 @@ pub struct WebPAuxStats {
     pub pad: [u32; 1],
 }
 
-pub type WebPWriterFunction =
-    Option<unsafe extern "C" fn(data: *const u8, data_size: usize, picture: *const WebPPicture) -> c_int>;
-pub type WebPProgressHook = Option<unsafe extern "C" fn(percent: c_int, picture: *const WebPPicture) -> c_int>;
+pub type WebPWriterFunction = Option<
+    unsafe extern "C" fn(data: *const u8, data_size: usize, picture: *const WebPPicture) -> c_int,
+>;
+pub type WebPProgressHook =
+    Option<unsafe extern "C" fn(percent: c_int, picture: *const WebPPicture) -> c_int>;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -355,5 +357,3 @@ pub struct WebPAnimEncoderOptions {
     pub verbose: c_int,
     pub padding: [u32; 4],
 }
-
-pub type CStr4 = *const c_char;

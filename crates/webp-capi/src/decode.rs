@@ -25,7 +25,12 @@ pub extern "C" fn WebPGetDecoderVersion() -> c_int {
 
 // C: src/dec/webp_dec.c:WebPGetInfo
 #[no_mangle]
-pub unsafe extern "C" fn WebPGetInfo(data: *const u8, data_size: usize, width: *mut c_int, height: *mut c_int) -> c_int {
+pub unsafe extern "C" fn WebPGetInfo(
+    data: *const u8,
+    data_size: usize,
+    width: *mut c_int,
+    height: *mut c_int,
+) -> c_int {
     guard(0, || {
         // SAFETY: the caller guarantees `data` is readable for `data_size` bytes (C contract).
         let d = unsafe { slice_in(data, data_size) };
@@ -106,7 +111,9 @@ unsafe fn decode_simple(
     guard(ptr::null_mut(), || {
         // SAFETY: `data` readable for `data_size` bytes (C contract).
         let d = unsafe { slice_in(data, data_size) };
-        let Some((w, h)) = rw::webp_get_info(d) else { return ptr::null_mut() };
+        let Some((w, h)) = rw::webp_get_info(d) else {
+            return ptr::null_mut();
+        };
         if data.is_null() {
             return ptr::null_mut();
         }
@@ -153,12 +160,16 @@ pub unsafe extern "C" fn WebPDecodeYUV(
     guard(ptr::null_mut(), || {
         // SAFETY: `data` readable for `data_size` bytes (C contract).
         let d = unsafe { slice_in(data, data_size) };
-        let Some((w, h)) = rw::webp_get_info(d) else { return ptr::null_mut() };
+        let Some((w, h)) = rw::webp_get_info(d) else {
+            return ptr::null_mut();
+        };
         if data.is_null() {
             return ptr::null_mut();
         }
         write_wh(width, height, w, h);
-        let Some(img) = rw::decode_yuv(d) else { return ptr::null_mut() };
+        let Some(img) = rw::decode_yuv(d) else {
+            return ptr::null_mut();
+        };
         // One block, planes in the C order Y | U | V (as WebPAllocateDecBuffer lays them out).
         let (ys, us) = (img.y.len(), img.u.len());
         let block = c_malloc(ys + us + img.v.len());
@@ -224,7 +235,11 @@ macro_rules! into_decoder {
                     height: 0,
                     is_external_memory: 1,
                     u: WebPDecBufferU {
-                        rgba: WebPRGBABuffer { rgba: output_buffer, stride: output_stride, size: output_buffer_size },
+                        rgba: WebPRGBABuffer {
+                            rgba: output_buffer,
+                            stride: output_stride,
+                            size: output_buffer_size,
+                        },
                     },
                     pad: [0; 4],
                     private_memory: ptr::null_mut(),
@@ -303,7 +318,10 @@ pub unsafe extern "C" fn WebPDecodeYUVInto(
 
 // C: src/dec/buffer_dec.c:WebPInitDecBufferInternal
 #[no_mangle]
-pub unsafe extern "C" fn WebPInitDecBufferInternal(buffer: *mut WebPDecBuffer, version: c_int) -> c_int {
+pub unsafe extern "C" fn WebPInitDecBufferInternal(
+    buffer: *mut WebPDecBuffer,
+    version: c_int,
+) -> c_int {
     if abi_is_incompatible(version, WEBP_DECODER_ABI_VERSION) || buffer.is_null() {
         return 0;
     }
@@ -330,7 +348,10 @@ pub unsafe extern "C" fn WebPFreeDecBuffer(buffer: *mut WebPDecBuffer) {
 
 // C: src/dec/webp_dec.c:WebPInitDecoderConfigInternal
 #[no_mangle]
-pub unsafe extern "C" fn WebPInitDecoderConfigInternal(config: *mut WebPDecoderConfig, version: c_int) -> c_int {
+pub unsafe extern "C" fn WebPInitDecoderConfigInternal(
+    config: *mut WebPDecoderConfig,
+    version: c_int,
+) -> c_int {
     if abi_is_incompatible(version, WEBP_DECODER_ABI_VERSION) || config.is_null() {
         return 0;
     }
@@ -361,7 +382,11 @@ pub(crate) fn buffer_in(b: &WebPDecBuffer) -> (rb::WebPDecBuffer, OutBases) {
         private_memory: !b.private_memory.is_null(),
         ..Default::default()
     };
-    let mut bases = OutBases { rgba: ptr::null_mut(), planes: [ptr::null_mut(); 4], private_memory: b.private_memory };
+    let mut bases = OutBases {
+        rgba: ptr::null_mut(),
+        planes: [ptr::null_mut(); 4],
+        private_memory: b.private_memory,
+    };
     let existing = b.is_external_memory != 0 || !b.private_memory.is_null();
     if existing && (0..rb::MODE_LAST).contains(&b.colorspace) {
         if is_rgb(b.colorspace) {
@@ -370,7 +395,12 @@ pub(crate) fn buffer_in(b: &WebPDecBuffer) -> (rb::WebPDecBuffer, OutBases) {
             bases.rgba = s.rgba;
             // SAFETY: `s.rgba` is NULL or valid for `s.size` bytes (WebPRGBABuffer contract).
             let v = unsafe { slice_in(s.rgba, s.size) }.to_vec();
-            r.rgba = rb::WebPRGBABuffer { rgba: v, offset: 0, stride: s.stride, size: s.size };
+            r.rgba = rb::WebPRGBABuffer {
+                rgba: v,
+                offset: 0,
+                stride: s.stride,
+                size: s.size,
+            };
         } else {
             // SAFETY: as above for the YUVA member.
             let s = unsafe { b.u.yuva };
@@ -439,7 +469,11 @@ pub(crate) fn buffer_out(r: &rb::WebPDecBuffer, bases: &OutBases, b: &mut WebPDe
         for (i, p) in planes.iter().enumerate() {
             // SAFETY: `at + p.len() <= total`, inside the fresh block.
             unsafe { ptr::copy_nonoverlapping(p.as_ptr(), block.add(at), p.len()) };
-            base[i] = if p.is_empty() { ptr::null_mut() } else { block.wrapping_add(at) };
+            base[i] = if p.is_empty() {
+                ptr::null_mut()
+            } else {
+                block.wrapping_add(at)
+            };
             at += p.len();
         }
         // SAFETY: the previous private block (if any) was allocated by this library and is replaced.
@@ -448,13 +482,23 @@ pub(crate) fn buffer_out(r: &rb::WebPDecBuffer, bases: &OutBases, b: &mut WebPDe
     }
     if rgb {
         b.u.rgba = WebPRGBABuffer {
-            rgba: if base[0].is_null() { ptr::null_mut() } else { base[0].wrapping_add(offs[0]) },
+            rgba: if base[0].is_null() {
+                ptr::null_mut()
+            } else {
+                base[0].wrapping_add(offs[0])
+            },
             stride: r.rgba.stride,
             size: r.rgba.size,
         };
     } else {
         let y = &r.yuva;
-        let at = |i: usize| if base[i].is_null() { ptr::null_mut() } else { base[i].wrapping_add(offs[i]) };
+        let at = |i: usize| {
+            if base[i].is_null() {
+                ptr::null_mut()
+            } else {
+                base[i].wrapping_add(offs[i])
+            }
+        };
         b.u.yuva = WebPYUVABuffer {
             y: at(0),
             u: at(1),
@@ -521,7 +565,10 @@ pub unsafe extern "C" fn WebPValidateDecoderConfig(config: *const WebPDecoderCon
             has_animation: c.input.has_animation,
             format: c.input.format,
         },
-        output: rb::WebPDecBuffer { colorspace: c.output.colorspace, ..Default::default() },
+        output: rb::WebPDecBuffer {
+            colorspace: c.output.colorspace,
+            ..Default::default()
+        },
         options: options_in(&c.options),
     };
     rw::webp_validate_decoder_config(&r) as c_int
@@ -529,7 +576,11 @@ pub unsafe extern "C" fn WebPValidateDecoderConfig(config: *const WebPDecoderCon
 
 // C: src/dec/webp_dec.c:WebPDecode
 #[no_mangle]
-pub unsafe extern "C" fn WebPDecode(data: *const u8, data_size: usize, config: *mut WebPDecoderConfig) -> c_int {
+pub unsafe extern "C" fn WebPDecode(
+    data: *const u8,
+    data_size: usize,
+    config: *mut WebPDecoderConfig,
+) -> c_int {
     guard(ST_OOM, || {
         if data.is_null() || config.is_null() {
             return ST_INVALID_PARAM;

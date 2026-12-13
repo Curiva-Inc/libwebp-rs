@@ -92,7 +92,10 @@ fn frame_out(it: &dm::WebPIterator<'_>, out: &mut WebPIterator) {
     out.duration = it.duration;
     out.dispose_method = it.dispose_method as c_int;
     out.complete = it.complete;
-    out.fragment = WebPData { bytes: it.fragment.as_ptr(), size: it.fragment.len() };
+    out.fragment = WebPData {
+        bytes: it.fragment.as_ptr(),
+        size: it.fragment.len(),
+    };
     out.has_alpha = it.has_alpha;
     out.blend_method = it.blend_method as c_int;
 }
@@ -107,7 +110,10 @@ const ZERO_ITER: WebPIterator = WebPIterator {
     duration: 0,
     dispose_method: 0,
     complete: 0,
-    fragment: WebPData { bytes: ptr::null(), size: 0 },
+    fragment: WebPData {
+        bytes: ptr::null(),
+        size: 0,
+    },
     has_alpha: 0,
     blend_method: 0,
     pad: [0; 2],
@@ -116,7 +122,11 @@ const ZERO_ITER: WebPIterator = WebPIterator {
 
 // C: src/demux/demux.c:WebPDemuxGetFrame
 #[no_mangle]
-pub unsafe extern "C" fn WebPDemuxGetFrame(dmux: *const dm::Demuxer<'static>, frame: c_int, iter: *mut WebPIterator) -> c_int {
+pub unsafe extern "C" fn WebPDemuxGetFrame(
+    dmux: *const dm::Demuxer<'static>,
+    frame: c_int,
+    iter: *mut WebPIterator,
+) -> c_int {
     if iter.is_null() {
         return 0;
     }
@@ -184,9 +194,15 @@ fn chunk_out(it: &dm::WebPChunkIterator<'_>, out: &mut WebPChunkIterator) {
     out.chunk_num = it.chunk_num;
     out.num_chunks = it.num_chunks;
     out.chunk = if it.has_chunk() {
-        WebPData { bytes: it.chunk.as_ptr(), size: it.chunk.len() }
+        WebPData {
+            bytes: it.chunk.as_ptr(),
+            size: it.chunk.len(),
+        }
     } else {
-        WebPData { bytes: ptr::null(), size: 0 }
+        WebPData {
+            bytes: ptr::null(),
+            size: 0,
+        }
     };
 }
 
@@ -203,11 +219,20 @@ pub unsafe extern "C" fn WebPDemuxGetChunk(
     }
     // SAFETY: `iter` writable; `dmux` NULL or valid; `fourcc` 4 readable bytes (C contract).
     unsafe {
-        *iter = WebPChunkIterator { chunk_num: 0, num_chunks: 0, chunk: WebPData { bytes: ptr::null(), size: 0 }, pad: [0; 6], private_: dmux as *mut c_void };
+        *iter = WebPChunkIterator {
+            chunk_num: 0,
+            num_chunks: 0,
+            chunk: WebPData {
+                bytes: ptr::null(),
+                size: 0,
+            },
+            pad: [0; 6],
+            private_: dmux as *mut c_void,
+        };
         if dmux.is_null() || fourcc.is_null() {
             return 0;
         }
-        let s = slice_in(fourcc as *const u8, 4);
+        let s = slice_in(fourcc.cast::<u8>(), 4);
         let cc = [s[0], s[1], s[2], s[3]];
         let mut it = dm::WebPChunkIterator::default();
         if dm::webp_demux_get_chunk(&*dmux, &cc, chunk_number, &mut it) {
@@ -269,7 +294,10 @@ pub unsafe extern "C" fn WebPDemuxReleaseChunkIterator(_iter: *mut WebPChunkIter
 
 // C: src/demux/anim_decode.c:WebPAnimDecoderOptionsInitInternal
 #[no_mangle]
-pub unsafe extern "C" fn WebPAnimDecoderOptionsInitInternal(opts: *mut WebPAnimDecoderOptions, version: c_int) -> c_int {
+pub unsafe extern "C" fn WebPAnimDecoderOptionsInitInternal(
+    opts: *mut WebPAnimDecoderOptions,
+    version: c_int,
+) -> c_int {
     if opts.is_null() {
         return 0;
     }
@@ -300,7 +328,10 @@ pub unsafe extern "C" fn WebPAnimDecoderNewInternal(
         let bytes = unsafe { static_bytes(&*webp_data) };
         // SAFETY: `opts` is NULL or a valid options struct.
         let o = (!opts.is_null()).then(|| unsafe {
-            ad::WebPAnimDecoderOptions { color_mode: (*opts).color_mode, use_threads: (*opts).use_threads }
+            ad::WebPAnimDecoderOptions {
+                color_mode: (*opts).color_mode,
+                use_threads: (*opts).use_threads,
+            }
         });
         match ad::webp_anim_decoder_new_internal(bytes, o.as_ref(), version) {
             Some(d) => Box::into_raw(Box::new(d)),
@@ -311,7 +342,10 @@ pub unsafe extern "C" fn WebPAnimDecoderNewInternal(
 
 // C: src/demux/anim_decode.c:WebPAnimDecoderGetInfo
 #[no_mangle]
-pub unsafe extern "C" fn WebPAnimDecoderGetInfo(dec: *const ad::WebPAnimDecoder<'static>, info: *mut WebPAnimInfo) -> c_int {
+pub unsafe extern "C" fn WebPAnimDecoderGetInfo(
+    dec: *const ad::WebPAnimDecoder<'static>,
+    info: *mut WebPAnimInfo,
+) -> c_int {
     if dec.is_null() || info.is_null() {
         return 0;
     }
@@ -329,7 +363,11 @@ pub unsafe extern "C" fn WebPAnimDecoderGetInfo(dec: *const ad::WebPAnimDecoder<
 
 // C: src/demux/anim_decode.c:WebPAnimDecoderGetNext
 #[no_mangle]
-pub unsafe extern "C" fn WebPAnimDecoderGetNext(dec: *mut ad::WebPAnimDecoder<'static>, buf: *mut *mut u8, timestamp: *mut c_int) -> c_int {
+pub unsafe extern "C" fn WebPAnimDecoderGetNext(
+    dec: *mut ad::WebPAnimDecoder<'static>,
+    buf: *mut *mut u8,
+    timestamp: *mut c_int,
+) -> c_int {
     guard(0, || {
         if dec.is_null() || buf.is_null() || timestamp.is_null() {
             return 0;
@@ -351,7 +389,9 @@ pub unsafe extern "C" fn WebPAnimDecoderGetNext(dec: *mut ad::WebPAnimDecoder<'s
 
 // C: src/demux/anim_decode.c:WebPAnimDecoderHasMoreFrames
 #[no_mangle]
-pub unsafe extern "C" fn WebPAnimDecoderHasMoreFrames(dec: *const ad::WebPAnimDecoder<'static>) -> c_int {
+pub unsafe extern "C" fn WebPAnimDecoderHasMoreFrames(
+    dec: *const ad::WebPAnimDecoder<'static>,
+) -> c_int {
     if dec.is_null() {
         return 0;
     }
@@ -370,7 +410,9 @@ pub unsafe extern "C" fn WebPAnimDecoderReset(dec: *mut ad::WebPAnimDecoder<'sta
 
 // C: src/demux/anim_decode.c:WebPAnimDecoderGetDemuxer
 #[no_mangle]
-pub unsafe extern "C" fn WebPAnimDecoderGetDemuxer(dec: *const ad::WebPAnimDecoder<'static>) -> *const dm::Demuxer<'static> {
+pub unsafe extern "C" fn WebPAnimDecoderGetDemuxer(
+    dec: *const ad::WebPAnimDecoder<'static>,
+) -> *const dm::Demuxer<'static> {
     if dec.is_null() {
         return ptr::null();
     }

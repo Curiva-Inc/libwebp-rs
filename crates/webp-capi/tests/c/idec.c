@@ -1,5 +1,5 @@
-/* Incremental decoding API: WebPINewDecoder/RGB/YUV/YUVA, WebPIDecode(config), Append, Update, DecGetRGB/YUVA,
-   DecodedArea, with internal and external output memory. */
+// idec.c: C test program exercising the libwebp C ABI (headers from the original libwebp); output is compared between libs.
+// Uses the ORIGINAL libwebp headers; BSD-3-Clause (libwebp).
 #include "common.h"
 #include "webp/decode.h"
 

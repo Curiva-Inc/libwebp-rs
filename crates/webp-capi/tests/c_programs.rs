@@ -30,7 +30,11 @@ fn run_corpus_with(prog: &str, stride: usize, extra: &[&str]) {
         args.extend(extra.iter().map(|s| s.to_string()));
         compare(prog, name, &args)
     });
-    println!("{prog}: {} program runs produced matching output ({} output lines compared)", files.len(), lines.iter().sum::<usize>());
+    println!(
+        "{prog}: {} program runs produced matching output ({} output lines compared)",
+        files.len(),
+        lines.iter().sum::<usize>()
+    );
 }
 
 #[test]
@@ -87,9 +91,21 @@ fn run_raw(prog: &str) {
     libs();
     let lines: Vec<usize> = par_map(inputs.len(), |i| {
         let (name, w, h, p) = &inputs[i];
-        compare(prog, name, &[w.to_string(), h.to_string(), p.to_string_lossy().into_owned()])
+        compare(
+            prog,
+            name,
+            &[
+                w.to_string(),
+                h.to_string(),
+                p.to_string_lossy().into_owned(),
+            ],
+        )
     });
-    println!("{prog}: {} program runs produced matching output ({} output lines compared)", inputs.len(), lines.iter().sum::<usize>());
+    println!(
+        "{prog}: {} program runs produced matching output ({} output lines compared)",
+        inputs.len(),
+        lines.iter().sum::<usize>()
+    );
 }
 
 #[test]
@@ -111,20 +127,47 @@ fn mux_demux_anim_c_programs_match() {
     let groups: Vec<Vec<String>> = files
         .chunks(3)
         .filter(|c| c.len() == 3)
-        .map(|c| c.iter().map(|(_, p)| p.to_string_lossy().into_owned()).collect())
+        .map(|c| {
+            c.iter()
+                .map(|(_, p)| p.to_string_lossy().into_owned())
+                .collect()
+        })
         .collect();
-    let mut singles: Vec<Vec<String>> = files.iter().take(4).map(|(_, p)| vec![p.to_string_lossy().into_owned()]).collect();
+    let mut singles: Vec<Vec<String>> = files
+        .iter()
+        .take(4)
+        .map(|(_, p)| vec![p.to_string_lossy().into_owned()])
+        .collect();
     singles.extend(groups);
-    let lines: Vec<usize> = par_map(singles.len(), |i| compare("mux_demux", &format!("group{i}"), &singles[i]));
-    println!("mux_demux: {} program runs produced matching output ({} output lines compared)", singles.len(), lines.iter().sum::<usize>());
+    let lines: Vec<usize> = par_map(singles.len(), |i| {
+        compare("mux_demux", &format!("group{i}"), &singles[i])
+    });
+    println!(
+        "mux_demux: {} program runs produced matching output ({} output lines compared)",
+        singles.len(),
+        lines.iter().sum::<usize>()
+    );
 }
 
 #[test]
 fn anim_encoder_c_programs_match() {
     // Frames are synthesised from the first image of each input (small sizes keep the encoder quick).
-    let files: Vec<_> = files_from_corpus(2500, "anim").into_iter().filter(|(n, _)| !n.ends_with("320x240") && !n.ends_with("257x131")).collect();
+    let files: Vec<_> = files_from_corpus(2500, "anim")
+        .into_iter()
+        .filter(|(n, _)| !n.ends_with("320x240") && !n.ends_with("257x131"))
+        .collect();
     assert!(files.len() >= 4, "corpus too small");
     libs();
-    let lines: Vec<usize> = par_map(files.len(), |i| compare("anim_enc", &files[i].0, &[files[i].1.to_string_lossy().into_owned()]));
-    println!("anim_enc: {} program runs produced matching output ({} output lines compared)", files.len(), lines.iter().sum::<usize>());
+    let lines: Vec<usize> = par_map(files.len(), |i| {
+        compare(
+            "anim_enc",
+            &files[i].0,
+            &[files[i].1.to_string_lossy().into_owned()],
+        )
+    });
+    println!(
+        "anim_enc: {} program runs produced matching output ({} output lines compared)",
+        files.len(),
+        lines.iter().sum::<usize>()
+    );
 }

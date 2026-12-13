@@ -154,10 +154,26 @@ pub unsafe fn pic_in(p: *const WebPPicture, with_planes: bool) -> (rp::WebPPictu
         let (w, h) = (c.width, c.height);
         let (uw, uh) = ((w.wrapping_add(1)) >> 1, (h.wrapping_add(1)) >> 1);
         let lens = [
-            if c.y.is_null() { 0 } else { plane_len(w, h, c.y_stride) },
-            if c.u.is_null() { 0 } else { plane_len(uw, uh, c.uv_stride) },
-            if c.v.is_null() { 0 } else { plane_len(uw, uh, c.uv_stride) },
-            if c.a.is_null() { 0 } else { plane_len(w, h, c.a_stride) },
+            if c.y.is_null() {
+                0
+            } else {
+                plane_len(w, h, c.y_stride)
+            },
+            if c.u.is_null() {
+                0
+            } else {
+                plane_len(uw, uh, c.uv_stride)
+            },
+            if c.v.is_null() {
+                0
+            } else {
+                plane_len(uw, uh, c.uv_stride)
+            },
+            if c.a.is_null() {
+                0
+            } else {
+                plane_len(w, h, c.a_stride)
+            },
         ];
         // SAFETY: each non-NULL plane is valid for the extent computed from the picture geometry.
         let cp = |p: *mut u8, n: usize| unsafe { slice_in(p, n) }.to_vec();
@@ -241,7 +257,9 @@ pub unsafe fn pic_out(p: *mut WebPPicture, r: &rp::WebPPicture, entry: &Entry) {
     }
     if !c.extra_info.is_null() && !r.extra_info.is_empty() {
         // SAFETY: `extra_info` holds `r.extra_info.len()` bytes (copied in with the same length).
-        unsafe { ptr::copy_nonoverlapping(r.extra_info.as_ptr(), c.extra_info, r.extra_info.len()) };
+        unsafe {
+            ptr::copy_nonoverlapping(r.extra_info.as_ptr(), c.extra_info, r.extra_info.len())
+        };
     }
 
     // ---- YUVA group ----
@@ -273,8 +291,15 @@ pub unsafe fn pic_out(p: *mut WebPPicture, r: &rp::WebPPicture, entry: &Entry) {
     } else {
         let reuse = !entry.memory.is_null()
             && entry.memory as *mut u8 == entry.y
-            && planes.iter().enumerate().all(|(i, pl)| pl.len() == entry.lens[i]);
-        let block = if reuse { entry.memory as *mut u8 } else { c_malloc(planes.iter().map(|p| p.len()).sum()) };
+            && planes
+                .iter()
+                .enumerate()
+                .all(|(i, pl)| pl.len() == entry.lens[i]);
+        let block = if reuse {
+            entry.memory as *mut u8
+        } else {
+            c_malloc(planes.iter().map(|p| p.len()).sum())
+        };
         if block.is_null() {
             c.error_code = EncodingError::OutOfMemory as c_int;
             return;
@@ -284,7 +309,11 @@ pub unsafe fn pic_out(p: *mut WebPPicture, r: &rp::WebPPicture, entry: &Entry) {
         for (i, pl) in planes.iter().enumerate() {
             // SAFETY: `at + pl.len()` stays inside the block (sized from the same lengths).
             unsafe { ptr::copy_nonoverlapping(pl.as_ptr(), block.add(at), pl.len()) };
-            out[i] = if pl.is_empty() { ptr::null_mut() } else { block.wrapping_add(at) };
+            out[i] = if pl.is_empty() {
+                ptr::null_mut()
+            } else {
+                block.wrapping_add(at)
+            };
             at += pl.len();
         }
         if !reuse && !entry.memory.is_null() {
@@ -314,7 +343,8 @@ pub unsafe fn pic_out(p: *mut WebPPicture, r: &rp::WebPPicture, entry: &Entry) {
         c.argb = entry.argb;
         c.memory_argb_ = entry.memory_argb;
     } else {
-        let reuse = !entry.memory_argb.is_null() && entry.argb_len == r.argb.len() && !entry.argb.is_null();
+        let reuse =
+            !entry.memory_argb.is_null() && entry.argb_len == r.argb.len() && !entry.argb.is_null();
         let (block, argb) = if reuse {
             (entry.memory_argb as *mut u8, entry.argb)
         } else {

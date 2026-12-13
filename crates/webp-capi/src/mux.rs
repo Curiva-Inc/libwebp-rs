@@ -8,7 +8,10 @@ use std::ptr;
 use webp::mux::muxedit as me;
 use webp::mux::muxinternal as mi;
 use webp::mux::muxread as mr;
-use webp::mux::{WebPChunkId, WebPData as RData, WebPMux as RMux, WebPMuxAnimBlend, WebPMuxAnimDispose, WebPMuxAnimParams as RAnim, WebPMuxError, WebPMuxFrameInfo as RFrame};
+use webp::mux::{
+    WebPChunkId, WebPData as RData, WebPMux as RMux, WebPMuxAnimBlend, WebPMuxAnimDispose,
+    WebPMuxAnimParams as RAnim, WebPMuxError, WebPMuxFrameInfo as RFrame,
+};
 
 /// The mux plus the copies of data handed out through `Get*` (kept alive until the mux is deleted).
 pub struct MuxHandle {
@@ -24,12 +27,18 @@ impl Keep {
     /// A stable `WebPData` view of `d` (NULL data stays NULL).
     pub(crate) fn expose(&self, d: &RData) -> WebPData {
         match &d.bytes {
-            None => WebPData { bytes: ptr::null(), size: 0 },
+            None => WebPData {
+                bytes: ptr::null(),
+                size: 0,
+            },
             Some(v) => {
                 let b: Box<[u8]> = v.clone().into_boxed_slice();
                 let p = b.as_ptr();
                 self.0.borrow_mut().push(b);
-                WebPData { bytes: p, size: v.len() }
+                WebPData {
+                    bytes: p,
+                    size: v.len(),
+                }
             }
         }
     }
@@ -37,7 +46,10 @@ impl Keep {
 
 impl MuxHandle {
     pub(crate) fn new(mux: RMux) -> Self {
-        MuxHandle { mux, keep: Keep::default() }
+        MuxHandle {
+            mux,
+            keep: Keep::default(),
+        }
     }
     pub(crate) fn expose(&self, d: &RData) -> WebPData {
         self.keep.expose(d)
@@ -58,7 +70,9 @@ pub(crate) unsafe fn data_in(d: &WebPData) -> RData {
         RData { bytes: None }
     } else {
         // SAFETY: forwarded caller contract.
-        RData { bytes: Some(unsafe { slice_in(d.bytes, d.size) }.to_vec()) }
+        RData {
+            bytes: Some(unsafe { slice_in(d.bytes, d.size) }.to_vec()),
+        }
     }
 }
 
@@ -69,7 +83,7 @@ unsafe fn fourcc_in(p: *const std::os::raw::c_char) -> Option<[u8; 4]> {
         return None;
     }
     // SAFETY: `fourcc[4]` parameters are 4 readable bytes (C contract).
-    let s = unsafe { slice_in(p as *const u8, 4) };
+    let s = unsafe { slice_in(p.cast::<u8>(), 4) };
     Some([s[0], s[1], s[2], s[3]])
 }
 
@@ -99,7 +113,11 @@ pub unsafe extern "C" fn WebPMuxDelete(mux: *mut MuxHandle) {
 
 // C: src/mux/muxread.c:WebPMuxCreateInternal
 #[no_mangle]
-pub unsafe extern "C" fn WebPMuxCreateInternal(bitstream: *const WebPData, copy_data: c_int, version: c_int) -> *mut MuxHandle {
+pub unsafe extern "C" fn WebPMuxCreateInternal(
+    bitstream: *const WebPData,
+    copy_data: c_int,
+    version: c_int,
+) -> *mut MuxHandle {
     guard(ptr::null_mut(), || {
         if bitstream.is_null() {
             return ptr::null_mut();
@@ -124,21 +142,32 @@ pub unsafe extern "C" fn WebPMuxSetChunk(
     guard(err(WebPMuxError::MemoryError), || {
         // SAFETY: valid handle / 4-byte fourcc / WebPData (C contract).
         unsafe {
-            let (Some(cc), false, false) = (fourcc_in(fourcc), mux.is_null(), chunk_data.is_null()) else {
+            let (Some(cc), false, false) = (fourcc_in(fourcc), mux.is_null(), chunk_data.is_null())
+            else {
                 return INVALID;
             };
-            err(me::webp_mux_set_chunk(&mut (*mux).mux, &cc, &data_in(&*chunk_data), copy_data != 0))
+            err(me::webp_mux_set_chunk(
+                &mut (*mux).mux,
+                &cc,
+                &data_in(&*chunk_data),
+                copy_data != 0,
+            ))
         }
     })
 }
 
 // C: src/mux/muxread.c:WebPMuxGetChunk
 #[no_mangle]
-pub unsafe extern "C" fn WebPMuxGetChunk(mux: *const MuxHandle, fourcc: *const std::os::raw::c_char, chunk_data: *mut WebPData) -> c_int {
+pub unsafe extern "C" fn WebPMuxGetChunk(
+    mux: *const MuxHandle,
+    fourcc: *const std::os::raw::c_char,
+    chunk_data: *mut WebPData,
+) -> c_int {
     guard(err(WebPMuxError::MemoryError), || {
         // SAFETY: valid handle / fourcc / out-parameter (C contract).
         unsafe {
-            let (Some(cc), false, false) = (fourcc_in(fourcc), mux.is_null(), chunk_data.is_null()) else {
+            let (Some(cc), false, false) = (fourcc_in(fourcc), mux.is_null(), chunk_data.is_null())
+            else {
                 return INVALID;
             };
             let h = &*mux;
@@ -152,23 +181,38 @@ pub unsafe extern "C" fn WebPMuxGetChunk(mux: *const MuxHandle, fourcc: *const s
 
 // C: src/mux/muxedit.c:WebPMuxDeleteChunk
 #[no_mangle]
-pub unsafe extern "C" fn WebPMuxDeleteChunk(mux: *mut MuxHandle, fourcc: *const std::os::raw::c_char) -> c_int {
+pub unsafe extern "C" fn WebPMuxDeleteChunk(
+    mux: *mut MuxHandle,
+    fourcc: *const std::os::raw::c_char,
+) -> c_int {
     // SAFETY: valid handle / fourcc (C contract).
     unsafe {
-        let (Some(cc), false) = (fourcc_in(fourcc), mux.is_null()) else { return INVALID };
+        let (Some(cc), false) = (fourcc_in(fourcc), mux.is_null()) else {
+            return INVALID;
+        };
         err(me::webp_mux_delete_chunk(&mut (*mux).mux, &cc))
     }
 }
 
 // C: src/mux/muxedit.c:WebPMuxSetImage
 #[no_mangle]
-pub unsafe extern "C" fn WebPMuxSetImage(mux: *mut MuxHandle, bitstream: *const WebPData, copy_data: c_int) -> c_int {
+pub unsafe extern "C" fn WebPMuxSetImage(
+    mux: *mut MuxHandle,
+    bitstream: *const WebPData,
+    copy_data: c_int,
+) -> c_int {
     guard(err(WebPMuxError::MemoryError), || {
         if mux.is_null() || bitstream.is_null() {
             return INVALID;
         }
         // SAFETY: valid handle / WebPData (C contract).
-        unsafe { err(me::webp_mux_set_image(&mut (*mux).mux, &data_in(&*bitstream), copy_data != 0)) }
+        unsafe {
+            err(me::webp_mux_set_image(
+                &mut (*mux).mux,
+                &data_in(&*bitstream),
+                copy_data != 0,
+            ))
+        }
     })
 }
 
@@ -187,19 +231,33 @@ fn frame_in(f: &WebPMuxFrameInfo) -> RFrame {
 
 // C: src/mux/muxedit.c:WebPMuxPushFrame
 #[no_mangle]
-pub unsafe extern "C" fn WebPMuxPushFrame(mux: *mut MuxHandle, frame: *const WebPMuxFrameInfo, copy_data: c_int) -> c_int {
+pub unsafe extern "C" fn WebPMuxPushFrame(
+    mux: *mut MuxHandle,
+    frame: *const WebPMuxFrameInfo,
+    copy_data: c_int,
+) -> c_int {
     guard(err(WebPMuxError::MemoryError), || {
         if mux.is_null() || frame.is_null() {
             return INVALID;
         }
         // SAFETY: valid handle / frame (C contract).
-        unsafe { err(me::webp_mux_push_frame(&mut (*mux).mux, &frame_in(&*frame), copy_data != 0)) }
+        unsafe {
+            err(me::webp_mux_push_frame(
+                &mut (*mux).mux,
+                &frame_in(&*frame),
+                copy_data != 0,
+            ))
+        }
     })
 }
 
 // C: src/mux/muxread.c:WebPMuxGetFrame
 #[no_mangle]
-pub unsafe extern "C" fn WebPMuxGetFrame(mux: *const MuxHandle, nth: u32, frame: *mut WebPMuxFrameInfo) -> c_int {
+pub unsafe extern "C" fn WebPMuxGetFrame(
+    mux: *const MuxHandle,
+    nth: u32,
+    frame: *mut WebPMuxFrameInfo,
+) -> c_int {
     guard(err(WebPMuxError::MemoryError), || {
         if mux.is_null() || frame.is_null() {
             return INVALID;
@@ -238,20 +296,29 @@ pub unsafe extern "C" fn WebPMuxDeleteFrame(mux: *mut MuxHandle, nth: u32) -> c_
 
 // C: src/mux/muxedit.c:WebPMuxSetAnimationParams
 #[no_mangle]
-pub unsafe extern "C" fn WebPMuxSetAnimationParams(mux: *mut MuxHandle, params: *const WebPMuxAnimParams) -> c_int {
+pub unsafe extern "C" fn WebPMuxSetAnimationParams(
+    mux: *mut MuxHandle,
+    params: *const WebPMuxAnimParams,
+) -> c_int {
     if mux.is_null() || params.is_null() {
         return INVALID;
     }
     // SAFETY: valid handle / params (C contract).
     unsafe {
-        let p = RAnim { bgcolor: (*params).bgcolor, loop_count: (*params).loop_count };
+        let p = RAnim {
+            bgcolor: (*params).bgcolor,
+            loop_count: (*params).loop_count,
+        };
         err(me::webp_mux_set_animation_params(&mut (*mux).mux, &p))
     }
 }
 
 // C: src/mux/muxread.c:WebPMuxGetAnimationParams
 #[no_mangle]
-pub unsafe extern "C" fn WebPMuxGetAnimationParams(mux: *const MuxHandle, params: *mut WebPMuxAnimParams) -> c_int {
+pub unsafe extern "C" fn WebPMuxGetAnimationParams(
+    mux: *const MuxHandle,
+    params: *mut WebPMuxAnimParams,
+) -> c_int {
     if mux.is_null() || params.is_null() {
         return INVALID;
     }
@@ -260,7 +327,10 @@ pub unsafe extern "C" fn WebPMuxGetAnimationParams(mux: *const MuxHandle, params
         let mut p = RAnim::default();
         let e = mr::webp_mux_get_animation_params(&(*mux).mux, &mut p);
         if e == WebPMuxError::Ok {
-            *params = WebPMuxAnimParams { bgcolor: p.bgcolor, loop_count: p.loop_count };
+            *params = WebPMuxAnimParams {
+                bgcolor: p.bgcolor,
+                loop_count: p.loop_count,
+            };
         }
         err(e)
     }
@@ -268,7 +338,11 @@ pub unsafe extern "C" fn WebPMuxGetAnimationParams(mux: *const MuxHandle, params
 
 // C: src/mux/muxedit.c:WebPMuxSetCanvasSize
 #[no_mangle]
-pub unsafe extern "C" fn WebPMuxSetCanvasSize(mux: *mut MuxHandle, width: c_int, height: c_int) -> c_int {
+pub unsafe extern "C" fn WebPMuxSetCanvasSize(
+    mux: *mut MuxHandle,
+    width: c_int,
+    height: c_int,
+) -> c_int {
     if mux.is_null() {
         return INVALID;
     }
@@ -278,7 +352,11 @@ pub unsafe extern "C" fn WebPMuxSetCanvasSize(mux: *mut MuxHandle, width: c_int,
 
 // C: src/mux/muxread.c:WebPMuxGetCanvasSize
 #[no_mangle]
-pub unsafe extern "C" fn WebPMuxGetCanvasSize(mux: *const MuxHandle, width: *mut c_int, height: *mut c_int) -> c_int {
+pub unsafe extern "C" fn WebPMuxGetCanvasSize(
+    mux: *const MuxHandle,
+    width: *mut c_int,
+    height: *mut c_int,
+) -> c_int {
     if mux.is_null() || width.is_null() || height.is_null() {
         return INVALID;
     }
@@ -313,7 +391,11 @@ pub unsafe extern "C" fn WebPMuxGetFeatures(mux: *const MuxHandle, flags: *mut u
 
 // C: src/mux/muxread.c:WebPMuxNumChunks
 #[no_mangle]
-pub unsafe extern "C" fn WebPMuxNumChunks(mux: *const MuxHandle, id: c_int, num_elements: *mut c_int) -> c_int {
+pub unsafe extern "C" fn WebPMuxNumChunks(
+    mux: *const MuxHandle,
+    id: c_int,
+    num_elements: *mut c_int,
+) -> c_int {
     if mux.is_null() || num_elements.is_null() {
         return INVALID;
     }
@@ -331,7 +413,10 @@ pub unsafe extern "C" fn WebPMuxNumChunks(mux: *const MuxHandle, id: c_int, num_
 
 // C: src/mux/muxedit.c:WebPMuxAssemble
 #[no_mangle]
-pub unsafe extern "C" fn WebPMuxAssemble(mux: *mut MuxHandle, assembled_data: *mut WebPData) -> c_int {
+pub unsafe extern "C" fn WebPMuxAssemble(
+    mux: *mut MuxHandle,
+    assembled_data: *mut WebPData,
+) -> c_int {
     guard(err(WebPMuxError::MemoryError), || {
         if mux.is_null() || assembled_data.is_null() {
             return INVALID;
@@ -340,14 +425,20 @@ pub unsafe extern "C" fn WebPMuxAssemble(mux: *mut MuxHandle, assembled_data: *m
         unsafe {
             let mut d = RData::default();
             let e = me::webp_mux_assemble(&mut (*mux).mux, &mut d);
-            *assembled_data = WebPData { bytes: ptr::null(), size: 0 };
+            *assembled_data = WebPData {
+                bytes: ptr::null(),
+                size: 0,
+            };
             if e == WebPMuxError::Ok {
                 if let Some(v) = &d.bytes {
                     let p = malloc_copy(v);
                     if p.is_null() {
                         return err(WebPMuxError::MemoryError);
                     }
-                    *assembled_data = WebPData { bytes: p, size: v.len() };
+                    *assembled_data = WebPData {
+                        bytes: p,
+                        size: v.len(),
+                    };
                 }
             }
             err(e)

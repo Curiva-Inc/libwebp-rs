@@ -11,10 +11,10 @@
 #![allow(non_snake_case, non_camel_case_types, clippy::missing_safety_doc)]
 
 pub mod abi;
+pub mod anim_enc;
 pub mod decode;
 pub mod demux;
 pub mod encode;
-pub mod anim_enc;
 pub mod idec;
 pub mod mux;
 pub mod pic;

@@ -18,7 +18,10 @@ pub struct AnimEncHandle {
 
 fn opts_in(o: &WebPAnimEncoderOptions) -> ae::WebPAnimEncoderOptions {
     ae::WebPAnimEncoderOptions {
-        anim_params: RAnim { bgcolor: o.anim_params.bgcolor, loop_count: o.anim_params.loop_count },
+        anim_params: RAnim {
+            bgcolor: o.anim_params.bgcolor,
+            loop_count: o.anim_params.loop_count,
+        },
         minimize_size: o.minimize_size,
         kmin: o.kmin,
         kmax: o.kmax,
@@ -29,7 +32,10 @@ fn opts_in(o: &WebPAnimEncoderOptions) -> ae::WebPAnimEncoderOptions {
 
 // C: src/mux/anim_encode.c:WebPAnimEncoderOptionsInitInternal
 #[no_mangle]
-pub unsafe extern "C" fn WebPAnimEncoderOptionsInitInternal(opts: *mut WebPAnimEncoderOptions, version: c_int) -> c_int {
+pub unsafe extern "C" fn WebPAnimEncoderOptionsInitInternal(
+    opts: *mut WebPAnimEncoderOptions,
+    version: c_int,
+) -> c_int {
     if opts.is_null() {
         return 0;
     }
@@ -62,7 +68,11 @@ pub unsafe extern "C" fn WebPAnimEncoderNewInternal(
         // SAFETY: `opts` is NULL or a valid options struct.
         let o = (!opts.is_null()).then(|| opts_in(unsafe { &*opts }));
         match ae::webp_anim_encoder_new_internal(width, height, o.as_ref(), version) {
-            Some(enc) => Box::into_raw(Box::new(AnimEncHandle { enc, keep: Keep::default(), error: CString::default() })),
+            Some(enc) => Box::into_raw(Box::new(AnimEncHandle {
+                enc,
+                keep: Keep::default(),
+                error: CString::default(),
+            })),
             None => ptr::null_mut(),
         }
     })
@@ -82,7 +92,8 @@ pub unsafe extern "C" fn WebPAnimEncoderAdd(
         }
         // SAFETY: valid encoder handle; `frame`/`config` are NULL or valid structs (C contract).
         unsafe {
-            let cfg: Option<rc::WebPConfig> = (!config.is_null()).then(|| crate::encode::config_from_c(&*config));
+            let cfg: Option<rc::WebPConfig> =
+                (!config.is_null()).then(|| crate::encode::config_from_c(&*config));
             if frame.is_null() {
                 return (*enc).enc.add(None, timestamp_ms, cfg.as_ref()) as c_int;
             }
@@ -96,7 +107,10 @@ pub unsafe extern "C" fn WebPAnimEncoderAdd(
 
 // C: src/mux/anim_encode.c:WebPAnimEncoderAssemble
 #[no_mangle]
-pub unsafe extern "C" fn WebPAnimEncoderAssemble(enc: *mut AnimEncHandle, webp_data: *mut WebPData) -> c_int {
+pub unsafe extern "C" fn WebPAnimEncoderAssemble(
+    enc: *mut AnimEncHandle,
+    webp_data: *mut WebPData,
+) -> c_int {
     guard(0, || {
         if enc.is_null() {
             return 0;
@@ -111,14 +125,20 @@ pub unsafe extern "C" fn WebPAnimEncoderAssemble(enc: *mut AnimEncHandle, webp_d
         unsafe {
             let mut d = RData::default();
             let ok = (*enc).enc.assemble(&mut d);
-            *webp_data = WebPData { bytes: ptr::null(), size: 0 };
+            *webp_data = WebPData {
+                bytes: ptr::null(),
+                size: 0,
+            };
             if ok {
                 if let Some(v) = &d.bytes {
                     let p = malloc_copy(v);
                     if p.is_null() {
                         return 0;
                     }
-                    *webp_data = WebPData { bytes: p, size: v.len() };
+                    *webp_data = WebPData {
+                        bytes: p,
+                        size: v.len(),
+                    };
                 }
             }
             ok as c_int
@@ -156,7 +176,7 @@ unsafe fn fourcc(p: *const c_char) -> Option<[u8; 4]> {
         return None;
     }
     // SAFETY: forwarded.
-    let s = unsafe { slice_in(p as *const u8, 4) };
+    let s = unsafe { slice_in(p.cast::<u8>(), 4) };
     Some([s[0], s[1], s[2], s[3]])
 }
 
@@ -173,21 +193,29 @@ pub unsafe extern "C" fn WebPAnimEncoderSetChunk(
     guard(WebPMuxError::MemoryError as c_int, || {
         // SAFETY: valid handle / fourcc / chunk (C contract).
         unsafe {
-            let (Some(cc), false, false) = (fourcc(fourcc_), enc.is_null(), chunk_data.is_null()) else {
+            let (Some(cc), false, false) = (fourcc(fourcc_), enc.is_null(), chunk_data.is_null())
+            else {
                 return INVALID;
             };
-            (*enc).enc.set_chunk(&cc, &data_in(&*chunk_data), copy_data != 0) as c_int
+            (*enc)
+                .enc
+                .set_chunk(&cc, &data_in(&*chunk_data), copy_data != 0) as c_int
         }
     })
 }
 
 // C: src/mux/anim_encode.c:WebPAnimEncoderGetChunk
 #[no_mangle]
-pub unsafe extern "C" fn WebPAnimEncoderGetChunk(enc: *const AnimEncHandle, fourcc_: *const c_char, chunk_data: *mut WebPData) -> c_int {
+pub unsafe extern "C" fn WebPAnimEncoderGetChunk(
+    enc: *const AnimEncHandle,
+    fourcc_: *const c_char,
+    chunk_data: *mut WebPData,
+) -> c_int {
     guard(WebPMuxError::MemoryError as c_int, || {
         // SAFETY: valid handle / fourcc / out-parameter (C contract).
         unsafe {
-            let (Some(cc), false, false) = (fourcc(fourcc_), enc.is_null(), chunk_data.is_null()) else {
+            let (Some(cc), false, false) = (fourcc(fourcc_), enc.is_null(), chunk_data.is_null())
+            else {
                 return INVALID;
             };
             let mut d = RData::default();
@@ -200,10 +228,15 @@ pub unsafe extern "C" fn WebPAnimEncoderGetChunk(enc: *const AnimEncHandle, four
 
 // C: src/mux/anim_encode.c:WebPAnimEncoderDeleteChunk
 #[no_mangle]
-pub unsafe extern "C" fn WebPAnimEncoderDeleteChunk(enc: *mut AnimEncHandle, fourcc_: *const c_char) -> c_int {
+pub unsafe extern "C" fn WebPAnimEncoderDeleteChunk(
+    enc: *mut AnimEncHandle,
+    fourcc_: *const c_char,
+) -> c_int {
     // SAFETY: valid handle / fourcc (C contract).
     unsafe {
-        let (Some(cc), false) = (fourcc(fourcc_), enc.is_null()) else { return INVALID };
+        let (Some(cc), false) = (fourcc(fourcc_), enc.is_null()) else {
+            return INVALID;
+        };
         (*enc).enc.delete_chunk(&cc) as c_int
     }
 }
