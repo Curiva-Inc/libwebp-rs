@@ -29,6 +29,14 @@ name = "webp"
 version = "0.1.0"
 
 [[package]]
+name = "webp-capi"
+version = "0.1.0"
+dependencies = [
+ "webp",
+ "webp-difftest",
+]
+
+[[package]]
 name = "webp-difftest"
 version = "0.1.0"
 dependencies = [
