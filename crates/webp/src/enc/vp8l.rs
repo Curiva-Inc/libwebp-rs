@@ -2147,7 +2147,7 @@ struct SideJob {
 struct SideStream {
     bw: VP8LBitWriter,
     stats: Option<WebPAuxStats>,
-    error_code: i32,
+    error_code: EncodingError,
 }
 
 impl Default for SideStream {
@@ -2155,7 +2155,7 @@ impl Default for SideStream {
         SideStream {
             bw: VP8LBitWriter::init(0).0,
             stats: None,
-            error_code: 0,
+            error_code: EncodingError::Ok,
         }
     }
 }
@@ -2182,7 +2182,7 @@ fn run_side_job(slot: &Mutex<SideStream>, job: &SideJob) -> bool {
     let mut stats = job.stats;
     let mut enc_side = vp8l_encoder_new(&job.config, &side_pic);
     let ok = if !encoder_init(&mut enc_side) {
-        prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+        prog.set_error(EncodingError::OutOfMemory);
         false
     } else {
         // Copy the values that were computed for the main encoder.
@@ -2207,7 +2207,7 @@ fn run_side_job(slot: &Mutex<SideStream>, job: &SideJob) -> bool {
     let mut s = slot.lock().unwrap_or_else(|e| e.into_inner());
     s.bw = bw;
     s.stats = stats;
-    s.error_code = prog.error_code;
+    s.error_code = prog.error_code();
     ok
 }
 
@@ -2257,7 +2257,7 @@ pub fn vp8l_encode_stream(
                     // bit writer (a clone of the main one) and, in the job, a side encoder.
                     let (mut bw_side, ok) = VP8LBitWriter::init(0);
                     if !ok || !bw_main.clone_into_writer(&mut bw_side) {
-                        prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+                        prog.set_error(EncodingError::OutOfMemory);
                         side_ok = false;
                         break 'launch;
                     }
@@ -2285,7 +2285,7 @@ pub fn vp8l_encode_stream(
                     worker_side.hook = Some(Box::new(move || run_side_job(&slot, &side)));
                     // Start the second thread if needed.
                     if !wi.reset(&mut worker_side) {
-                        prog.set_error(ENC_ERROR_OUT_OF_MEMORY);
+                        prog.set_error(EncodingError::OutOfMemory);
                         side_ok = false;
                         break 'launch;
                     }
@@ -2319,7 +2319,7 @@ pub fn vp8l_encode_stream(
                     wi.end(&mut worker_side);
                     let mut side = side_slot.lock().unwrap_or_else(|e| e.into_inner());
                     if !ok_main || !ok_side {
-                        if prog.error_code == 0 {
+                        if prog.is_ok() {
                             prog.set_error(side.error_code);
                         }
                     } else if side.bw.num_bytes() < bw_main.num_bytes() {

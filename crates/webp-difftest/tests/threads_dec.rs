@@ -92,7 +92,7 @@ fn c_decode(data: &[u8], mode: i32, params: &[i32; 15]) -> (i32, i32, i32, Vec<u
 /// Wide lossy images (filtering on/off, simple/strong, segments, partitions, alpha) made by the original encoder.
 fn wide_corpus() -> Vec<(String, Vec<u8>)> {
     let mut v = Vec::new();
-    let mut rng = Rng(0x7a11_ed5e_ed);
+    let mut rng = Rng(0x007a_11ed_5eed);
     let sizes = [
         (512usize, 48usize),
         (513, 33),
