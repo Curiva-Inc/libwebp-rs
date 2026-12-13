@@ -101,23 +101,43 @@ pub fn random_img(w: usize, h: usize, ncolors: u32, run: u32, seed: u64) -> Img 
             }
         }
     }
-    Img { name: format!("random/{w}x{h}/c{ncolors}/r{run}/s{seed}"), w: w as i32, h: h as i32, argb: v }
+    Img {
+        name: format!("random/{w}x{h}/c{ncolors}/r{run}/s{seed}"),
+        w: w as i32,
+        h: h as i32,
+        argb: v,
+    }
 }
 
 /// Small images (<= ~64x64): every kind x alpha at a few shapes, plus degenerate / random shapes.
 pub fn small_corpus() -> Vec<Img> {
     let mut v = Vec::new();
-    let shapes = [(1usize, 1usize), (2, 1), (1, 7), (9, 1), (1, 40), (3, 3), (17, 13), (37, 19), (48, 48)];
+    let shapes = [
+        (1usize, 1usize),
+        (2, 1),
+        (1, 7),
+        (9, 1),
+        (1, 40),
+        (3, 3),
+        (17, 13),
+        (37, 19),
+        (48, 48),
+    ];
     for (si, &(w, h)) in shapes.iter().enumerate() {
         for (ki, &k) in KINDS.iter().enumerate() {
             let a = ALPHAS[(si + ki) % 4];
             v.push(corpus_img(k, a, w, h, (si * 16 + ki) as u64 + 1));
         }
     }
-    for (i, &(w, h, nc, run)) in
-        [(64usize, 64usize, 3u32, 9u32), (100, 5, 2, 40), (5, 100, 4, 3), (33, 33, 50, 2), (61, 29, 6, 300)]
-            .iter()
-            .enumerate()
+    for (i, &(w, h, nc, run)) in [
+        (64usize, 64usize, 3u32, 9u32),
+        (100, 5, 2, 40),
+        (5, 100, 4, 3),
+        (33, 33, 50, 2),
+        (61, 29, 6, 300),
+    ]
+    .iter()
+    .enumerate()
     {
         v.push(random_img(w, h, nc, run, 100 + i as u64));
     }

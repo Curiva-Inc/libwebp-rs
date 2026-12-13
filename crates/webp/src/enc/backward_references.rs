@@ -6,10 +6,12 @@
 //!
 //! DEVIATION: the `(const WebPPicture* pic, int* percent)` pair threaded through the C functions is replaced by
 //! [`EncProgress`] (the picture's `error_code` and `progress_hook`, plus the percent store).
+#![allow(clippy::needless_range_loop)] // C-shaped index loops are kept so the port stays diffable against the C
 
 use super::backward_references_cost::vp8l_backward_references_trace_backwards;
 use super::histogram::{
-    vp8l_allocate_histogram, vp8l_histogram_create, vp8l_histogram_estimate_bits, vp8l_histogram_init,
+    vp8l_allocate_histogram, vp8l_histogram_create, vp8l_histogram_estimate_bits,
+    vp8l_histogram_init,
 };
 use crate::dsp::lossless_enc::{vp8l_prefix_encode, vp8l_vector_mismatch};
 use crate::types::{
@@ -88,18 +90,30 @@ impl PixOrCopy {
     /// C: `PixOrCopyCreateCopy`.
     #[inline]
     pub fn create_copy(distance: u32, len: u16) -> PixOrCopy {
-        PixOrCopy { mode: K_COPY, argb_or_distance: distance, len }
+        PixOrCopy {
+            mode: K_COPY,
+            argb_or_distance: distance,
+            len,
+        }
     }
     /// C: `PixOrCopyCreateCacheIdx`.
     #[inline]
     pub fn create_cache_idx(idx: i32) -> PixOrCopy {
-        debug_assert!(idx >= 0 && idx < (1 << MAX_COLOR_CACHE_BITS));
-        PixOrCopy { mode: K_CACHE_IDX, argb_or_distance: idx as u32, len: 1 }
+        debug_assert!((0..(1 << MAX_COLOR_CACHE_BITS)).contains(&idx));
+        PixOrCopy {
+            mode: K_CACHE_IDX,
+            argb_or_distance: idx as u32,
+            len: 1,
+        }
     }
     /// C: `PixOrCopyCreateLiteral`.
     #[inline]
     pub fn create_literal(argb: u32) -> PixOrCopy {
-        PixOrCopy { mode: K_LITERAL, argb_or_distance: argb, len: 1 }
+        PixOrCopy {
+            mode: K_LITERAL,
+            argb_or_distance: argb,
+            len: 1,
+        }
     }
     #[inline]
     pub fn is_literal(&self) -> bool {
@@ -158,7 +172,10 @@ impl VP8LHashChain {
     /// C: `VP8LHashChainFindCopy`: (offset, length).
     #[inline]
     pub fn find_copy(&self, base_position: i32) -> (i32, i32) {
-        (self.find_offset(base_position), self.find_length(base_position))
+        (
+            self.find_offset(base_position),
+            self.find_length(base_position),
+        )
     }
 }
 
@@ -191,7 +208,11 @@ pub struct VP8LRefsCursor<'a> {
 impl<'a> VP8LRefsCursor<'a> {
     /// C: `VP8LRefsCursorInit`.
     pub fn init(refs: &'a VP8LBackwardRefs) -> Self {
-        VP8LRefsCursor { refs, cur_block: 0, cur_pos: 0 }
+        VP8LRefsCursor {
+            refs,
+            cur_block: 0,
+            cur_pos: 0,
+        }
     }
     /// C: `VP8LRefsCursorOk`.
     #[inline]
@@ -222,7 +243,6 @@ impl VP8LBackwardRefs {
     }
 }
 
-
 // ---------------------------------------------------------------------------------------------------------------
 
 /// C: `MIN_BLOCK_SIZE`.
@@ -232,12 +252,12 @@ const MIN_LENGTH: i32 = 4;
 
 // C: backward_references_enc.c:37 (`plane_to_code_lut`)
 static PLANE_TO_CODE_LUT: [u8; 128] = [
-    96, 73, 55, 39, 23, 13, 5, 1, 255, 255, 255, 255, 255, 255, 255, 255, 101, 78, 58, 42, 26, 16, 8,
-    2, 0, 3, 9, 17, 27, 43, 59, 79, 102, 86, 62, 46, 32, 20, 10, 6, 4, 7, 11, 21, 33, 47, 63, 87, 105,
-    90, 70, 52, 37, 28, 18, 14, 12, 15, 19, 29, 38, 53, 71, 91, 110, 99, 82, 66, 48, 35, 30, 24, 22,
-    25, 31, 36, 49, 67, 83, 100, 115, 108, 94, 76, 64, 50, 44, 40, 34, 41, 45, 51, 65, 77, 95, 109,
-    118, 113, 103, 92, 80, 68, 60, 56, 54, 57, 61, 69, 81, 93, 104, 114, 119, 116, 111, 106, 97, 88,
-    84, 74, 72, 75, 85, 89, 98, 107, 112, 117,
+    96, 73, 55, 39, 23, 13, 5, 1, 255, 255, 255, 255, 255, 255, 255, 255, 101, 78, 58, 42, 26, 16,
+    8, 2, 0, 3, 9, 17, 27, 43, 59, 79, 102, 86, 62, 46, 32, 20, 10, 6, 4, 7, 11, 21, 33, 47, 63,
+    87, 105, 90, 70, 52, 37, 28, 18, 14, 12, 15, 19, 29, 38, 53, 71, 91, 110, 99, 82, 66, 48, 35,
+    30, 24, 22, 25, 31, 36, 49, 67, 83, 100, 115, 108, 94, 76, 64, 50, 44, 40, 34, 41, 45, 51, 65,
+    77, 95, 109, 118, 113, 103, 92, 80, 68, 60, 56, 54, 57, 61, 69, 81, 93, 104, 114, 119, 116,
+    111, 106, 97, 88, 84, 74, 72, 75, 85, 89, 98, 107, 112, 117,
 ];
 
 // C: backward_references_enc.c:49 (`VP8LDistanceToPlaneCode`)
@@ -285,7 +305,11 @@ pub fn vp8l_backward_refs_clear(refs: &mut VP8LBackwardRefs) {
 // C: backward_references_enc.c:122 (`VP8LBackwardRefsInit`)
 pub fn vp8l_backward_refs_init(refs: &mut VP8LBackwardRefs, block_size: i32) {
     *refs = VP8LBackwardRefs::default();
-    refs.block_size = if block_size < MIN_BLOCK_SIZE { MIN_BLOCK_SIZE } else { block_size };
+    refs.block_size = if block_size < MIN_BLOCK_SIZE {
+        MIN_BLOCK_SIZE
+    } else {
+        block_size
+    };
 }
 
 impl VP8LBackwardRefs {
@@ -303,7 +327,9 @@ impl VP8LBackwardRefs {
 fn backward_refs_new_block(refs: &mut VP8LBackwardRefs) {
     let b = match refs.free_blocks.pop() {
         Some(b) => b,
-        None => PixOrCopyBlock { start: Vec::with_capacity(refs.block_size as usize) },
+        None => PixOrCopyBlock {
+            start: Vec::with_capacity(refs.block_size as usize),
+        },
     };
     refs.refs.push(b);
 }
@@ -441,7 +467,9 @@ pub fn vp8l_hash_chain_fill(
             let mut tmp = [argb[pos as usize], 0u32];
             let mut len: u32 = 1;
             // Figure out how far the pixels are the same.
-            while pos + (len as i32) + 2 < size && argb[(pos as u32 + len + 2) as usize] == argb[pos as usize] {
+            while pos + (len as i32) + 2 < size
+                && argb[(pos as u32 + len + 2) as usize] == argb[pos as usize]
+            {
                 len += 1;
             }
             if len > MAX_LENGTH as u32 {
@@ -479,7 +507,8 @@ pub fn vp8l_hash_chain_fill(
         }
     }
     // Process the penultimate pixel.
-    chain[pos as usize] = hash_to_first_index[get_pix_pair_hash64(&argb[pos as usize..]) as usize] as u32;
+    chain[pos as usize] =
+        hash_to_first_index[get_pix_pair_hash64(&argb[pos as usize..]) as usize] as u32;
 
     drop(hash_to_first_index);
 
@@ -500,8 +529,11 @@ pub fn vp8l_hash_chain_fill(
         let mut iter = iter_max;
         let mut best_length = 0i32;
         let mut best_distance = 0u32;
-        let min_pos: i32 =
-            if base_position > window_size { (base_position - window_size) as i32 } else { 0 };
+        let min_pos: i32 = if base_position > window_size {
+            (base_position - window_size) as i32
+        } else {
+            0
+        };
         let length_max = if max_len < 256 { max_len } else { 256 };
 
         let mut pos: i32 = chain[base_position as usize] as i32;
@@ -521,8 +553,12 @@ pub fn vp8l_hash_chain_fill(
                 iter -= 1;
             }
             // Heuristic: compare to the previous pixel.
-            let curr_length =
-                find_match_length(&argb[base_position as usize - 1..], argb_start, best_length, max_len);
+            let curr_length = find_match_length(
+                &argb[base_position as usize - 1..],
+                argb_start,
+                best_length,
+                max_len,
+            );
             if curr_length > best_length {
                 best_length = curr_length;
                 best_distance = 1;
@@ -542,7 +578,9 @@ pub fn vp8l_hash_chain_fill(
             }
             // (loop body; `continue` must still run `pos = chain[pos]`)
             if argb[(pos + best_length) as usize] == best_argb {
-                let curr_length = vp8l_vector_mismatch(&argb[pos as usize..], argb_start, max_len as usize) as i32;
+                let curr_length =
+                    vp8l_vector_mismatch(&argb[pos as usize..], argb_start, max_len as usize)
+                        as i32;
                 if best_length < curr_length {
                     best_length = curr_length;
                     best_distance = base_position - pos as u32;
@@ -561,7 +599,8 @@ pub fn vp8l_hash_chain_fill(
         loop {
             debug_assert!(best_length <= MAX_LENGTH);
             debug_assert!(best_distance <= LZ77_WINDOW_SIZE as u32);
-            chain[base_position as usize] = (best_distance << MAX_LENGTH_BITS) | (best_length as u32);
+            chain[base_position as usize] =
+                (best_distance << MAX_LENGTH_BITS) | (best_length as u32);
             base_position -= 1;
             // Stop if we don't have a match or if we are out of bounds.
             if best_distance == 0 || base_position == 0 {
@@ -587,9 +626,11 @@ pub fn vp8l_hash_chain_fill(
             }
         }
 
-        if !pic.report_progress(percent_start.wrapping_add(
-            percent_range.wrapping_mul(size - 2 - base_position as i32) / (size - 2),
-        )) {
+        if !pic.report_progress(
+            percent_start.wrapping_add(
+                percent_range.wrapping_mul(size - 2 - base_position as i32) / (size - 2),
+            ),
+        ) {
             return false;
         }
     }
@@ -657,9 +698,15 @@ pub fn backward_references_rle(
             // We don't need to update the color cache here since it is always the same pixel being copied.
             i += rle_len;
         } else if prev_row_len >= MIN_LENGTH {
-            vp8l_backward_refs_cursor_add(refs, PixOrCopy::create_copy(xsize as u32, prev_row_len as u16));
+            vp8l_backward_refs_cursor_add(
+                refs,
+                PixOrCopy::create_copy(xsize as u32, prev_row_len as u16),
+            );
             if use_color_cache {
-                hashers.as_mut().unwrap().insert(&argb[iu..iu + prev_row_len as usize]);
+                hashers
+                    .as_mut()
+                    .unwrap()
+                    .insert(&argb[iu..iu + prev_row_len as usize]);
             }
             i += prev_row_len;
         } else {
@@ -700,7 +747,11 @@ pub fn backward_references_lz77(
         if len >= MIN_LENGTH {
             let len_ini = len;
             let mut max_reach = 0;
-            let j_max = if i + len_ini >= pix_count { pix_count - 1 } else { i + len_ini };
+            let j_max = if i + len_ini >= pix_count {
+                pix_count - 1
+            } else {
+                i + len_ini
+            };
             // Only start from what we have not checked already.
             i_last_check = if i > i_last_check { i } else { i_last_check };
             // We know the best match for the current pixel but we try to find the best matches for the
@@ -728,7 +779,10 @@ pub fn backward_references_lz77(
         } else {
             vp8l_backward_refs_cursor_add(refs, PixOrCopy::create_copy(offset as u32, len as u16));
             if use_color_cache {
-                hashers.as_mut().unwrap().insert(&argb[i as usize..(i + len) as usize]);
+                hashers
+                    .as_mut()
+                    .unwrap()
+                    .insert(&argb[i as usize..(i + len) as usize]);
             }
         }
         i += len;
@@ -766,7 +820,8 @@ pub fn backward_references_lz77_box(
         let iu = i as usize;
         if argb[iu] == argb[iu + 1] {
             // Max out the counts to MAX_LENGTH.
-            counts[iu] = (counts[iu + 1] as i32 + i32::from(counts[iu + 1] as i32 != MAX_LENGTH)) as u16;
+            counts[iu] =
+                (counts[iu + 1] as i32 + i32::from(counts[iu + 1] as i32 != MAX_LENGTH)) as u16;
         } else {
             counts[iu] = 1;
         }
@@ -833,15 +888,22 @@ pub fn backward_references_lz77_box(
             // Figure out if we should use the offset/length from the previous pixel as an initial guess and
             // therefore only inspect the offsets in window_offsets_new[].
             let use_prev = best_length_prev > 1 && best_length_prev < MAX_LENGTH;
-            let num_ind = if use_prev { window_offsets_new_size } else { window_offsets_size };
+            let num_ind = if use_prev {
+                window_offsets_new_size
+            } else {
+                window_offsets_size
+            };
             best_length = if use_prev { best_length_prev - 1 } else { 0 };
             best_offset = if use_prev { best_offset_prev } else { 0 };
             // Find the longest match in a window around the pixel.
             for ind in 0..num_ind {
                 let mut curr_length = 0i32;
                 let mut j = i;
-                let mut j_offset =
-                    if use_prev { i - window_offsets_new[ind] } else { i - window_offsets[ind] };
+                let mut j_offset = if use_prev {
+                    i - window_offsets_new[ind]
+                } else {
+                    i - window_offsets[ind]
+                };
                 if j_offset < 0 || argb[j_offset as usize] != argb[i as usize] {
                     continue;
                 }
@@ -850,7 +912,11 @@ pub fn backward_references_lz77_box(
                     let counts_j_offset = counts[j_offset as usize] as i32;
                     let counts_j = counts[j as usize] as i32;
                     if counts_j_offset != counts_j {
-                        curr_length += if counts_j_offset < counts_j { counts_j_offset } else { counts_j };
+                        curr_length += if counts_j_offset < counts_j {
+                            counts_j_offset
+                        } else {
+                            counts_j
+                        };
                         break;
                     }
                     // The same color is repeated counts_pos times at j_offset and j.
@@ -865,7 +931,11 @@ pub fn backward_references_lz77_box(
                     }
                 }
                 if best_length < curr_length {
-                    best_offset = if use_prev { window_offsets_new[ind] } else { window_offsets[ind] };
+                    best_offset = if use_prev {
+                        window_offsets_new[ind]
+                    } else {
+                        window_offsets[ind]
+                    };
                     if curr_length >= MAX_LENGTH {
                         best_length = MAX_LENGTH;
                         break;
@@ -966,7 +1036,8 @@ pub fn calculate_best_cache_size(
             while i >= 1 {
                 let hc = hashers[i as usize].as_mut().unwrap();
                 if hc.lookup(key as u32) == pix {
-                    histos[i as usize].literal[NUM_LITERAL_CODES + NUM_LENGTH_CODES + key as usize] += 1;
+                    histos[i as usize].literal
+                        [NUM_LITERAL_CODES + NUM_LENGTH_CODES + key as usize] += 1;
                 } else {
                     hc.set(key as u32, pix);
                     histos[i as usize].blue[b] += 1;
@@ -1021,7 +1092,11 @@ pub fn calculate_best_cache_size(
 }
 
 // C: backward_references_enc.c:915 (`BackwardRefsWithLocalCache`)
-pub fn backward_refs_with_local_cache(argb: &[u32], cache_bits: i32, refs: &mut VP8LBackwardRefs) -> bool {
+pub fn backward_refs_with_local_cache(
+    argb: &[u32],
+    cache_bits: i32,
+    refs: &mut VP8LBackwardRefs,
+) -> bool {
     let mut pixel_index = 0usize;
     let mut hashers = match VP8LColorCache::init(cache_bits) {
         Some(h) => h,
@@ -1068,7 +1143,11 @@ fn get_backward_references_low_effort(
     true
 }
 
-fn two_mut_refs(v: &mut [VP8LBackwardRefs], i: usize, j: usize) -> (&mut VP8LBackwardRefs, &mut VP8LBackwardRefs) {
+fn two_mut_refs(
+    v: &mut [VP8LBackwardRefs],
+    i: usize,
+    j: usize,
+) -> (&mut VP8LBackwardRefs, &mut VP8LBackwardRefs) {
     assert!(i != j);
     if i < j {
         let (a, b) = v.split_at_mut(j);
@@ -1192,9 +1271,14 @@ fn get_backward_references(
         if i == 1 && !do_no_cache {
             continue;
         }
-        if (lz77_types_best[i] == K_LZ77_STANDARD || lz77_types_best[i] == K_LZ77_BOX) && quality >= 25 {
-            let hash_chain_tmp =
-                if lz77_types_best[i] == K_LZ77_STANDARD { hash_chain } else { &hash_chain_box };
+        if (lz77_types_best[i] == K_LZ77_STANDARD || lz77_types_best[i] == K_LZ77_BOX)
+            && quality >= 25
+        {
+            let hash_chain_tmp = if lz77_types_best[i] == K_LZ77_STANDARD {
+                hash_chain
+            } else {
+                &hash_chain_box
+            };
             let cache_bits = if i == 1 { 0 } else { *cache_bits_best };
             {
                 let (src, dst) = two_mut_refs(refs, i, tmp_idx);
@@ -1252,7 +1336,14 @@ pub fn vp8l_get_backward_references(
 ) -> bool {
     if low_effort {
         *cache_bits_best = cache_bits_max;
-        if !get_backward_references_low_effort(width, height, argb, cache_bits_best, hash_chain, &mut refs[0]) {
+        if !get_backward_references_low_effort(
+            width,
+            height,
+            argb,
+            cache_bits_best,
+            hash_chain,
+            &mut refs[0],
+        ) {
             return pic.set_error(ENC_ERROR_OUT_OF_MEMORY);
         }
     } else if !get_backward_references(

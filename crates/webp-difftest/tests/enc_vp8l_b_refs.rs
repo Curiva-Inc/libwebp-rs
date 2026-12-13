@@ -10,7 +10,9 @@ fn rust_hash_chain(img: &Img, quality: i32, low_effort: bool) -> (VP8LHashChain,
     let mut hc = VP8LHashChain::default();
     assert!(vp8l_hash_chain_init(&mut hc, img.w * img.h));
     let mut pic = EncProgress::default();
-    assert!(vp8l_hash_chain_fill(&mut hc, quality, &img.argb, img.w, img.h, low_effort, &mut pic, 100));
+    assert!(vp8l_hash_chain_fill(
+        &mut hc, quality, &img.argb, img.w, img.h, low_effort, &mut pic, 100
+    ));
     (hc, pic)
 }
 
@@ -24,7 +26,15 @@ fn enc_vp8l_b_hash_chain() {
                 let mut c = vec![0u32; n];
                 let mut cp = 0;
                 let ok = unsafe {
-                    shim_b_hash_chain(img.argb.as_ptr(), img.w, img.h, q, le, c.as_mut_ptr(), &mut cp)
+                    shim_b_hash_chain(
+                        img.argb.as_ptr(),
+                        img.w,
+                        img.h,
+                        q,
+                        le,
+                        c.as_mut_ptr(),
+                        &mut cp,
+                    )
                 };
                 assert_eq!(ok, 1);
                 let (hc, pic) = rust_hash_chain(&img, q, le == 1);
@@ -54,7 +64,9 @@ fn rust_refs(kind: i32, img: &Img, quality: i32, le: bool, cache_bits: i32) -> (
         }
         3 => {
             backward_references_lz77(w, h, &img.argb, 0, &hc, &mut r1)
-                && vp8l_backward_references_trace_backwards(w, h, &img.argb, cache_bits, &hc, &r1, &mut r0)
+                && vp8l_backward_references_trace_backwards(
+                    w, h, &img.argb, cache_bits, &hc, &r1, &mut r0,
+                )
         }
         4 => {
             let mut best = cache_bits;
@@ -67,7 +79,9 @@ fn rust_refs(kind: i32, img: &Img, quality: i32, le: bool, cache_bits: i32) -> (
         _ => {
             vp8l_hash_chain_init(&mut hcb, w * h)
                 && backward_references_lz77_box(w, h, &img.argb, 0, &hc, &mut hcb, &mut r1)
-                && vp8l_backward_references_trace_backwards(w, h, &img.argb, cache_bits, &hcb, &r1, &mut r0)
+                && vp8l_backward_references_trace_backwards(
+                    w, h, &img.argb, cache_bits, &hcb, &r1, &mut r0,
+                )
         }
     };
     assert!(ok);
@@ -77,6 +91,7 @@ fn rust_refs(kind: i32, img: &Img, quality: i32, le: bool, cache_bits: i32) -> (
 #[test]
 fn enc_vp8l_b_refs_stages() {
     let mut cases = 0;
+    let (mut copies, mut cache_idx, mut lits) = (0usize, 0usize, 0usize);
     for img in small_corpus() {
         if img.w * img.h < 2 {
             continue;
@@ -104,15 +119,27 @@ fn enc_vp8l_b_refs_stages() {
                     out.truncate(3 * cn as usize);
                     let (r, rextra) = rust_refs(kind, &img, q, le == 1, cb);
                     assert_eq!(r, out, "{} kind={kind} q={q} le={le} cb={cb}", img.name);
+                    for t in r.chunks_exact(3) {
+                        match t[0] as u8 {
+                            K_COPY => copies += 1,
+                            K_CACHE_IDX => cache_idx += 1,
+                            _ => lits += 1,
+                        }
+                    }
                     if kind == 4 {
-                        assert_eq!(rextra, extra, "{} kind=4 best cache bits q={q} cb={cb}", img.name);
+                        assert_eq!(
+                            rextra, extra,
+                            "{} kind=4 best cache bits q={q} cb={cb}",
+                            img.name
+                        );
                     }
                     cases += 1;
                 }
             }
         }
     }
-    println!("enc_vp8l_b_refs_stages: {cases} differential cases matched");
+    println!("enc_vp8l_b_refs_stages: {cases} differential cases matched ({copies} copies, {cache_idx} cache refs, {lits} literals compared)");
+    assert!(copies > 10_000 && cache_idx > 1_000);
 }
 
 #[test]
@@ -160,14 +187,21 @@ fn enc_vp8l_b_get_backward_references() {
                 let mut hc = VP8LHashChain::default();
                 vp8l_hash_chain_init(&mut hc, img.w * img.h);
                 let mut pic = EncProgress::default();
-                assert!(vp8l_hash_chain_fill(&mut hc, q, &img.argb, img.w, img.h, le, &mut pic, 20));
+                assert!(vp8l_hash_chain_fill(
+                    &mut hc, q, &img.argb, img.w, img.h, le, &mut pic, 20
+                ));
                 (hc, pic)
             };
             let bs = (img.w * img.h - 1) / MAX_REFS_BLOCK_PER_IMAGE + 1;
-            let mut refs = vec![VP8LBackwardRefs::new(bs), VP8LBackwardRefs::new(bs), VP8LBackwardRefs::new(bs)];
+            let mut refs = vec![
+                VP8LBackwardRefs::new(bs),
+                VP8LBackwardRefs::new(bs),
+                VP8LBackwardRefs::new(bs),
+            ];
             let mut best = -123;
             assert!(vp8l_get_backward_references(
-                img.w, img.h, &img.argb, q, le, t, cbm, dnc, &hc, &mut refs, &mut best, &mut pic, 30
+                img.w, img.h, &img.argb, q, le, t, cbm, dnc, &hc, &mut refs, &mut best, &mut pic,
+                30
             ));
             let tag = format!("{} q={q} le={le} t={t} cbm={cbm} dnc={dnc}", img.name);
             assert_eq!(dump_refs(&refs[0]), o0, "{tag} refs[0]");

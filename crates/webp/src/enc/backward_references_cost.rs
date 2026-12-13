@@ -9,13 +9,15 @@
 //! and a recycled list; here the intervals live in an arena (`Vec`) addressed by index (`NIL` is NULL). The
 //! live/free bookkeeping (`count`, the `COST_CACHE_INTERVAL_SIZE_MAX` cap) is the same, only node identity is
 //! not observable.
+#![allow(clippy::needless_range_loop)] // C-shaped index loops are kept so the port stays diffable against the C
 
 use super::backward_references::{
-    vp8l_backward_refs_cursor_add, vp8l_clear_backward_refs, vp8l_distance_to_plane_code, PixOrCopy,
-    VP8LBackwardRefs, VP8LHashChain,
+    vp8l_backward_refs_cursor_add, vp8l_clear_backward_refs, vp8l_distance_to_plane_code,
+    PixOrCopy, VP8LBackwardRefs, VP8LHashChain,
 };
 use super::histogram::{
-    vp8l_allocate_histogram, vp8l_histogram_init, vp8l_histogram_num_codes, vp8l_histogram_store_refs,
+    vp8l_allocate_histogram, vp8l_histogram_init, vp8l_histogram_num_codes,
+    vp8l_histogram_store_refs,
 };
 use crate::dsp::lossless::div_round;
 use crate::dsp::lossless_enc::{vp8l_fast_log2, vp8l_prefix_encode_bits, LOG_2_PRECISION_BITS};
@@ -58,7 +60,12 @@ fn convert_population_count_table_to_bit_estimates(
 }
 
 // C: backward_references_cost_enc.c:64 (`CostModelBuild`)
-fn cost_model_build(m: &mut CostModel, xsize: i32, cache_bits: i32, refs: &VP8LBackwardRefs) -> bool {
+fn cost_model_build(
+    m: &mut CostModel,
+    xsize: i32,
+    cache_bits: i32,
+    refs: &VP8LBackwardRefs,
+) -> bool {
     let mut histo = vp8l_allocate_histogram(cache_bits);
 
     // The following code is similar to VP8LHistogramCreate but converts the distance to plane code.
@@ -73,7 +80,11 @@ fn cost_model_build(m: &mut CostModel, xsize: i32, cache_bits: i32, refs: &VP8LB
     convert_population_count_table_to_bit_estimates(VALUES_IN_BYTE, &histo.red, &mut m.red);
     convert_population_count_table_to_bit_estimates(VALUES_IN_BYTE, &histo.blue, &mut m.blue);
     convert_population_count_table_to_bit_estimates(VALUES_IN_BYTE, &histo.alpha, &mut m.alpha);
-    convert_population_count_table_to_bit_estimates(NUM_DISTANCE_CODES, &histo.distance, &mut m.distance);
+    convert_population_count_table_to_bit_estimates(
+        NUM_DISTANCE_CODES,
+        &histo.distance,
+        &mut m.distance,
+    );
     true
 }
 
@@ -122,7 +133,11 @@ fn add_single_literal_with_cost_model(
 ) {
     let mut cost_val = prev_cost;
     let color = argb[idx];
-    let ix = if use_color_cache { hashers.as_ref().unwrap().contains(color) } else { -1 };
+    let ix = if use_color_cache {
+        hashers.as_ref().unwrap().contains(color)
+    } else {
+        -1
+    };
     if ix >= 0 {
         // use_color_cache is true and hashers contains color
         cost_val += div_round(get_cache_cost(cost_model, ix as u32) * 68, 100);
@@ -183,7 +198,11 @@ struct CostManager<'a> {
 impl<'a> CostManager<'a> {
     // C: backward_references_cost_enc.c:218 (`CostManagerInit`)
     fn new(dist_array: &'a mut [u16], pix_count: i32, cost_model: &CostModel) -> CostManager<'a> {
-        let cost_cache_size = if pix_count > MAX_LENGTH { MAX_LENGTH } else { pix_count } as usize;
+        let cost_cache_size = if pix_count > MAX_LENGTH {
+            MAX_LENGTH
+        } else {
+            pix_count
+        } as usize;
         let mut cost_cache = [0i64; MAX_LENGTH as usize];
 
         // Fill in the 'cost_cache'.
@@ -240,7 +259,7 @@ impl<'a> CostManager<'a> {
     #[inline]
     fn update_cost(&mut self, i: i32, position: i32, cost: i64) {
         let k = i - position;
-        debug_assert!(k >= 0 && k < MAX_LENGTH);
+        debug_assert!((0..MAX_LENGTH).contains(&k));
         if self.costs[i as usize] > cost {
             self.costs[i as usize] = cost;
             self.dist_array[i as usize] = (k + 1) as u16;
@@ -329,7 +348,14 @@ impl<'a> CostManager<'a> {
 
     // C: backward_references_cost_enc.c:425 (`InsertInterval`)
     #[inline]
-    fn insert_interval(&mut self, interval_in: usize, cost: i64, position: i32, start: i32, end: i32) {
+    fn insert_interval(
+        &mut self,
+        interval_in: usize,
+        cost: i64,
+        position: i32,
+        start: i32,
+        end: i32,
+    ) {
         if start >= end {
             return;
         }
@@ -338,7 +364,14 @@ impl<'a> CostManager<'a> {
             self.update_cost_per_interval(start, end, position, cost);
             return;
         }
-        let new_node = CostInterval { cost, start, end, index: position, previous: NIL, next: NIL };
+        let new_node = CostInterval {
+            cost,
+            start,
+            end,
+            index: position,
+            previous: NIL,
+            next: NIL,
+        };
         let interval_new = match self.free_nodes.pop() {
             Some(i) => {
                 self.nodes[i] = new_node;
@@ -363,7 +396,7 @@ impl<'a> CostManager<'a> {
         if len < k_skip_distance {
             for j in position..position + len {
                 let k = j - position;
-                debug_assert!(k >= 0 && k < MAX_LENGTH);
+                debug_assert!((0..MAX_LENGTH).contains(&k));
                 let cost_tmp = distance_cost + self.cost_cache[k as usize];
                 if self.costs[j as usize] > cost_tmp {
                     self.costs[j as usize] = cost_tmp;
@@ -378,7 +411,11 @@ impl<'a> CostManager<'a> {
             // Define the intersection of the ith interval with the new one.
             let mut start = position + self.cache_intervals[i].start;
             let end = position
-                + if self.cache_intervals[i].end > len { len } else { self.cache_intervals[i].end };
+                + if self.cache_intervals[i].end > len {
+                    len
+                } else {
+                    self.cache_intervals[i].end
+                };
             let cost = distance_cost + self.cache_intervals[i].cost;
 
             while interval != NIL && self.nodes[interval].start < end {
@@ -600,7 +637,11 @@ fn backward_references_hash_chain_follow_chosen_path(
             }
             i += len;
         } else {
-            let idx = if use_color_cache { hashers.as_ref().unwrap().contains(argb[i]) } else { -1 };
+            let idx = if use_color_cache {
+                hashers.as_ref().unwrap().contains(argb[i])
+            } else {
+                -1
+            };
             let v = if idx >= 0 {
                 // use_color_cache is true and hashers contains argb[i]: push pixel as a color cache index
                 PixOrCopy::create_cache_idx(idx)
