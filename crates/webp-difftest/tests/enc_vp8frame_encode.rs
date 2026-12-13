@@ -287,10 +287,12 @@ fn report(what: &str, n: usize, fails: Vec<String>) {
     for f in fails.iter().take(25) {
         eprintln!("FAIL {f}");
     }
+    let panics = fails.iter().filter(|f| f.contains("Rust panicked")).count();
     assert!(
         fails.is_empty(),
-        "{what}: {} of {n} cases differ",
-        fails.len()
+        "{what}: {} of {n} cases differ ({panics} Rust panics, {} byte/status mismatches)",
+        fails.len(),
+        fails.len() - panics
     );
     println!("{n} differential cases matched ({what})");
 }
