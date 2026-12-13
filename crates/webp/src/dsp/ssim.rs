@@ -126,6 +126,16 @@ pub fn vp8_ssim_get_clipped(
 // C: src/dsp/ssim.c:93 SSIMGet_C (VP8SSIMGet)
 /// `src1` / `src2` start at the top-left of the 7x7 window.
 pub fn vp8_ssim_get(src1: &[u8], stride1: usize, src2: &[u8], stride2: usize) -> f64 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::ssim_sse2::vp8_ssim_get(src1, stride1, src2, stride2);
+        }
+    }
+    vp8_ssim_get_c(src1, stride1, src2, stride2)
+}
+
+pub fn vp8_ssim_get_c(src1: &[u8], stride1: usize, src2: &[u8], stride2: usize) -> f64 {
     let mut stats = VP8DistoStats::default();
     for y in 0..=(2 * VP8_SSIM_KERNEL) as usize {
         for x in 0..=(2 * VP8_SSIM_KERNEL) as usize {
@@ -145,6 +155,16 @@ pub fn vp8_ssim_get(src1: &[u8], stride1: usize, src2: &[u8], stride2: usize) ->
 // C: src/dsp/ssim.c:117 AccumulateSSE_C (VP8AccumulateSSE)
 /// `len` must be <= 65535 so the accumulation fits in `uint32_t` (C asserts it).
 pub fn vp8_accumulate_sse(src1: &[u8], src2: &[u8], len: usize) -> u32 {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if super::cpu::have_sse2() {
+            return super::ssim_sse2::vp8_accumulate_sse(src1, src2, len);
+        }
+    }
+    vp8_accumulate_sse_c(src1, src2, len)
+}
+
+pub fn vp8_accumulate_sse_c(src1: &[u8], src2: &[u8], len: usize) -> u32 {
     let mut sse2 = 0u32;
     debug_assert!(len <= 65535);
     for i in 0..len {

@@ -4,3 +4,5 @@ pub mod sharpyuv;
 pub mod csp;
 pub mod dsp;
 pub mod gamma;
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub mod avx2;
