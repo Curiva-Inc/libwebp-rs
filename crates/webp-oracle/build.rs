@@ -5,7 +5,7 @@ fn c_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let mut v: Vec<_> = rd.flatten().map(|e| e.path()).collect();
     v.sort();
     for p in v {
-        if p.extension().map_or(false, |e| e == "c") {
+        if p.extension().is_some_and(|e| e == "c") {
             out.push(p);
         }
     }

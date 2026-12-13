@@ -112,7 +112,7 @@ pub fn read_image(
             img.argb = vec![0u32; wu * hu];
             shim_get_argb(s, img.argb.as_mut_ptr());
         } else {
-            let (uw, uh) = ((wu + 1) / 2, (hu + 1) / 2);
+            let (uw, uh) = (wu.div_ceil(2), hu.div_ceil(2));
             img.y = vec![0; wu * hu];
             img.u = vec![0; uw * uh];
             img.v = vec![0; uw * uh];

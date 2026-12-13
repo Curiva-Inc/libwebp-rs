@@ -1,4 +1,10 @@
 //! Differential-test support: deterministic synthetic corpus + comparison helpers.
+#![allow(
+    clippy::should_implement_trait,
+    clippy::approx_constant,
+    clippy::unnecessary_cast,
+    clippy::manual_is_multiple_of
+)]
 use webp_oracle as oracle;
 
 /// xorshift64*: deterministic, dependency-free.
