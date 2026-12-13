@@ -9,7 +9,13 @@ use webp_imageio::oracle::CImage;
 pub fn rust_read(data: &[u8], keep_alpha: bool, use_argb: bool, want_meta: bool) -> Option<CImage> {
     let mut pic = webp::enc::picture::webp_picture_init();
     let mut meta = Metadata::default();
-    let ok = webp_read_image(data, &mut pic, keep_alpha, use_argb, if want_meta { Some(&mut meta) } else { None });
+    let ok = webp_read_image(
+        data,
+        &mut pic,
+        keep_alpha,
+        use_argb,
+        if want_meta { Some(&mut meta) } else { None },
+    );
     if !ok {
         return None;
     }
@@ -19,26 +25,40 @@ pub fn rust_read(data: &[u8], keep_alpha: bool, use_argb: bool, want_meta: bool)
 pub fn flatten(pic: &WebPPicture, meta: &Metadata) -> CImage {
     let (w, h) = (pic.width as usize, pic.height as usize);
     let mut img = CImage {
-        width: pic.width, height: pic.height, use_argb: pic.use_argb != 0, colorspace: pic.colorspace,
-        argb: vec![], y: vec![], u: vec![], v: vec![], a: vec![],
-        exif: meta.exif.bytes.clone(), iccp: meta.iccp.bytes.clone(), xmp: meta.xmp.bytes.clone(),
+        width: pic.width,
+        height: pic.height,
+        use_argb: pic.use_argb != 0,
+        colorspace: pic.colorspace,
+        argb: vec![],
+        y: vec![],
+        u: vec![],
+        v: vec![],
+        a: vec![],
+        exif: meta.exif.bytes.clone(),
+        iccp: meta.iccp.bytes.clone(),
+        xmp: meta.xmp.bytes.clone(),
     };
     if pic.use_argb != 0 {
         for y in 0..h {
-            img.argb.extend_from_slice(&pic.argb[y * pic.argb_stride as usize..][..w]);
+            img.argb
+                .extend_from_slice(&pic.argb[y * pic.argb_stride as usize..][..w]);
         }
     } else {
         let (uw, uh) = ((w + 1) / 2, (h + 1) / 2);
         for y in 0..h {
-            img.y.extend_from_slice(&pic.y[y * pic.y_stride as usize..][..w]);
+            img.y
+                .extend_from_slice(&pic.y[y * pic.y_stride as usize..][..w]);
         }
         for y in 0..uh {
-            img.u.extend_from_slice(&pic.u[y * pic.uv_stride as usize..][..uw]);
-            img.v.extend_from_slice(&pic.v[y * pic.uv_stride as usize..][..uw]);
+            img.u
+                .extend_from_slice(&pic.u[y * pic.uv_stride as usize..][..uw]);
+            img.v
+                .extend_from_slice(&pic.v[y * pic.uv_stride as usize..][..uw]);
         }
         if !pic.a.is_empty() {
             for y in 0..h {
-                img.a.extend_from_slice(&pic.a[y * pic.a_stride as usize..][..w]);
+                img.a
+                    .extend_from_slice(&pic.a[y * pic.a_stride as usize..][..w]);
             }
         }
     }
@@ -54,7 +74,10 @@ pub fn compare_readers(what: &str, data: &[u8]) -> usize {
             let c = webp_imageio::oracle::read_image(data, keep_alpha, use_argb, true);
             let r = rust_read(data, keep_alpha, use_argb, true);
             if c != r {
-                panic!("{what}: keep_alpha={keep_alpha} use_argb={use_argb}: {}", describe_diff(&c, &r));
+                panic!(
+                    "{what}: keep_alpha={keep_alpha} use_argb={use_argb}: {}",
+                    describe_diff(&c, &r)
+                );
             }
             n += 1;
         }
@@ -74,7 +97,11 @@ pub fn crc32(data: &[u8]) -> u32 {
     for &b in data {
         c ^= b as u32;
         for _ in 0..8 {
-            c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 != 0 {
+                0xedb8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
         }
     }
     !c
@@ -134,7 +161,12 @@ pub struct PngSpec {
 
 impl PngSpec {
     pub fn channels(&self) -> usize {
-        match self.color { 0 | 3 => 1, 2 => 3, 4 => 2, _ => 4 }
+        match self.color {
+            0 | 3 => 1,
+            2 => 3,
+            4 => 2,
+            _ => 4,
+        }
     }
 }
 
@@ -161,13 +193,21 @@ fn pack_row(samples: &[u16], bits: u8) -> Vec<u8> {
 /// Builds a PNG with random pixel data (deterministic from `rng`).
 pub fn make_png(spec: &PngSpec, rng: &mut Rng) -> Vec<u8> {
     let (w, h, ch) = (spec.w, spec.h, spec.channels());
-    let maxv = if spec.depth == 16 { 65535u32 } else { (1u32 << spec.depth) - 1 };
+    let maxv = if spec.depth == 16 {
+        65535u32
+    } else {
+        (1u32 << spec.depth) - 1
+    };
     let px: Vec<u16> = (0..w * h * ch)
         .map(|_| {
             if spec.color == 3 {
                 (rng.next() as u32 % spec.palette.len() as u32) as u16
             } else if rng.range(6) == 0 {
-                if rng.range(2) == 0 { 0 } else { maxv as u16 }
+                if rng.range(2) == 0 {
+                    0
+                } else {
+                    maxv as u16
+                }
             } else {
                 (rng.next() as u32 % (maxv + 1)) as u16
             }
@@ -180,7 +220,15 @@ pub fn make_png(spec: &PngSpec, rng: &mut Rng) -> Vec<u8> {
             raw.extend(pack_row(&px[y * w * ch..(y + 1) * w * ch], spec.depth));
         }
     } else {
-        for (x0, y0, dx, dy) in [(0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)] {
+        for (x0, y0, dx, dy) in [
+            (0, 0, 8, 8),
+            (4, 0, 8, 8),
+            (0, 4, 4, 8),
+            (2, 0, 4, 4),
+            (0, 2, 2, 4),
+            (1, 0, 2, 2),
+            (0, 1, 1, 2),
+        ] {
             let xs: Vec<usize> = (x0..w).step_by(dx).collect();
             if xs.is_empty() {
                 continue;
@@ -278,21 +326,53 @@ pub fn describe_diff(c: &Option<CImage>, r: &Option<CImage>) -> String {
         (Some(_), None) => "C accepts, Rust rejects".into(),
         (Some(c), Some(r)) => {
             let mut d = vec![];
-            if (c.width, c.height) != (r.width, r.height) { d.push(format!("dims C {}x{} Rust {}x{}", c.width, c.height, r.width, r.height)); }
-            if c.use_argb != r.use_argb || c.colorspace != r.colorspace { d.push("colorspace/use_argb".into()); }
+            if (c.width, c.height) != (r.width, r.height) {
+                d.push(format!(
+                    "dims C {}x{} Rust {}x{}",
+                    c.width, c.height, r.width, r.height
+                ));
+            }
+            if c.use_argb != r.use_argb || c.colorspace != r.colorspace {
+                d.push("colorspace/use_argb".into());
+            }
             if c.argb != r.argb {
                 let n = c.argb.iter().zip(&r.argb).filter(|(a, b)| a != b).count();
-                let i = c.argb.iter().zip(&r.argb).position(|(a, b)| a != b).unwrap_or(0);
-                d.push(format!("argb differs in {n}/{} px, first #{i}: C {:08x} Rust {:08x}", c.argb.len(), c.argb.get(i).copied().unwrap_or(0), r.argb.get(i).copied().unwrap_or(0)));
+                let i = c
+                    .argb
+                    .iter()
+                    .zip(&r.argb)
+                    .position(|(a, b)| a != b)
+                    .unwrap_or(0);
+                d.push(format!(
+                    "argb differs in {n}/{} px, first #{i}: C {:08x} Rust {:08x}",
+                    c.argb.len(),
+                    c.argb.get(i).copied().unwrap_or(0),
+                    r.argb.get(i).copied().unwrap_or(0)
+                ));
             }
-            for (name, a, b) in [("y", &c.y, &r.y), ("u", &c.u, &r.u), ("v", &c.v, &r.v), ("a", &c.a, &r.a)] {
+            for (name, a, b) in [
+                ("y", &c.y, &r.y),
+                ("u", &c.u, &r.u),
+                ("v", &c.v, &r.v),
+                ("a", &c.a, &r.a),
+            ] {
                 if a != b {
                     let n = a.iter().zip(b.iter()).filter(|(x, y)| x != y).count();
                     d.push(format!("{name} differs ({n} of {} / {})", a.len(), b.len()));
                 }
             }
-            for (name, a, b) in [("exif", &c.exif, &r.exif), ("iccp", &c.iccp, &r.iccp), ("xmp", &c.xmp, &r.xmp)] {
-                if a != b { d.push(format!("{name}: C {} bytes, Rust {} bytes", a.len(), b.len())); }
+            for (name, a, b) in [
+                ("exif", &c.exif, &r.exif),
+                ("iccp", &c.iccp, &r.iccp),
+                ("xmp", &c.xmp, &r.xmp),
+            ] {
+                if a != b {
+                    d.push(format!(
+                        "{name}: C {} bytes, Rust {} bytes",
+                        a.len(),
+                        b.len()
+                    ));
+                }
             }
             d.join("; ")
         }

@@ -17,7 +17,10 @@ fn hex_string_to_bytes(hexstring: &[u8], expected_length: usize) -> Option<Vec<u
     let mut raw = Vec::with_capacity(expected_length);
     let mut i = 0;
     // C treats the string as NUL-terminated.
-    let end = hexstring.iter().position(|&c| c == 0).unwrap_or(hexstring.len());
+    let end = hexstring
+        .iter()
+        .position(|&c| c == 0)
+        .unwrap_or(hexstring.len());
     let s = &hexstring[..end];
     while raw.len() < expected_length && i < s.len() {
         if s[i] == b'\n' {
@@ -31,7 +34,9 @@ fn hex_string_to_bytes(hexstring: &[u8], expected_length: usize) -> Option<Vec<u
         // strtol(val, &end, 16) must consume both characters: "dd", " d", "+d" or "-d" (negated, as uint8_t).
         let v = match ((a as char).to_digit(16), (b as char).to_digit(16)) {
             (Some(h), Some(l)) => (h * 16 + l) as u8,
-            (None, Some(l)) if matches!(a, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r' | b'+') => l as u8,
+            (None, Some(l)) if matches!(a, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r' | b'+') => {
+                l as u8
+            }
             (None, Some(l)) if a == b'-' => (l as u8).wrapping_neg(),
             _ => break,
         };
@@ -51,7 +56,10 @@ fn process_raw_profile(profile: &[u8], payload: &mut MetadataPayload) -> bool {
     let mut src = 0usize;
     // ImageMagick formats 'raw profiles' as '\n<name>\n<length>(%8lu)\n<hex payload>\n'.
     if p[src] != b'\n' {
-        eprintln!("Malformed raw profile, expected '\\n' got '\\x{:02X}'", p[src]);
+        eprintln!(
+            "Malformed raw profile, expected '\\n' got '\\x{:02X}'",
+            p[src]
+        );
         return false;
     }
     src += 1;
@@ -79,13 +87,23 @@ fn process_raw_profile(profile: &[u8], payload: &mut MetadataPayload) -> bool {
         v = v.saturating_mul(10).saturating_add((p[q] - b'0') as i64);
         q += 1;
     }
-    let (expected_length, end) = if q == digits { (0i64, src) } else { (if neg { -v } else { v }, q) };
+    let (expected_length, end) = if q == digits {
+        (0i64, src)
+    } else {
+        (if neg { -v } else { v }, q)
+    };
     if p[end] != b'\n' {
-        eprintln!("Malformed raw profile, expected '\\n' got '\\x{:02X}'", p[end]);
+        eprintln!(
+            "Malformed raw profile, expected '\\n' got '\\x{:02X}'",
+            p[end]
+        );
         return false;
     }
     let end = end + 1;
-    if expected_length <= 0 || expected_length > i32::MAX as i64 || (expected_length as usize) > profile.len() / 2 {
+    if expected_length <= 0
+        || expected_length > i32::MAX as i64
+        || (expected_length as usize) > profile.len() / 2
+    {
         eprintln!("Malformed raw profile, invalid length {expected_length}");
         return false;
     }
@@ -139,7 +157,15 @@ struct MetaBlock {
 }
 
 fn latin1_bytes(s: &str) -> Vec<u8> {
-    s.chars().map(|c| if (c as u32) < 256 { c as u32 as u8 } else { b'?' }).collect()
+    s.chars()
+        .map(|c| {
+            if (c as u32) < 256 {
+                c as u32 as u8
+            } else {
+                b'?'
+            }
+        })
+        .collect()
 }
 
 fn collect_texts(info: &png::Info, skip: (usize, usize, usize)) -> Vec<(String, Vec<u8>)> {
@@ -205,13 +231,18 @@ fn extract_metadata_from_png(blocks: [&MetaBlock; 2], metadata: &mut Metadata) -
 
 // libpng 1.6.50 png_handle_eXIf(): the chunk must start with a TIFF header ("II*\0" or "MM\0*").
 fn exif_header_valid(exif: &[u8]) -> bool {
-    exif.len() >= 4 && matches!(&exif[..4], [0x49, 0x49, 0x2A, 0x00] | [0x4D, 0x4D, 0x00, 0x2A])
+    exif.len() >= 4
+        && matches!(
+            &exif[..4],
+            [0x49, 0x49, 0x2A, 0x00] | [0x4D, 0x4D, 0x00, 0x2A]
+        )
 }
 
 // libpng png_icc_check_length/header/tag_table: only the checks that reject the profile (the warnings in
 // libpng do not drop it). `has_color` is `(color_type & PNG_COLOR_MASK_COLOR) != 0`.
 fn icc_profile_valid(profile: &[u8], has_color: bool) -> bool {
-    let be32 = |o: usize| u32::from_be_bytes([profile[o], profile[o + 1], profile[o + 2], profile[o + 3]]);
+    let be32 =
+        |o: usize| u32::from_be_bytes([profile[o], profile[o + 1], profile[o + 2], profile[o + 3]]);
     let len = profile.len();
     if len < 132 {
         return false;
@@ -257,7 +288,7 @@ fn icc_profile_valid(profile: &[u8], has_color: bool) -> bool {
 
 // libpng png_gamma_significant(): outside [0.95, 1.05] (fixed point 1e5).
 fn gamma_significant(g: i64) -> bool {
-    g < 100000 - 5000 || g > 100000 + 5000
+    !(100000 - 5000..=100000 + 5000).contains(&g)
 }
 
 /// The libpng 1.6 gamma `correction` (fixed point, 1e5 = 1.0) the read pipeline applies for
@@ -274,7 +305,7 @@ fn gamma_exponent(info: &png::Info) -> Option<i64> {
         return None;
     }
     let screen: i64 = 220000; // png_fixed(2.2)
-    // png_gamma_threshold(): file * screen / 1e5
+                              // png_gamma_threshold(): file * screen / 1e5
     let gtest = (file_gamma as f64 * screen as f64 / 100000.0).round() as i64;
     if !gamma_significant(gtest) {
         return None;
@@ -308,7 +339,13 @@ fn gamma_16bit(value: u32, exponent: i64) -> u16 {
 /// libpng's 8-bit gamma table (`png_build_8bit_table`): identity when the correction is insignificant.
 fn build_gamma_table8(correction: i64) -> Vec<u8> {
     (0..256u32)
-        .map(|i| if gamma_significant(correction) { gamma_8bit(i, correction) } else { i as u8 })
+        .map(|i| {
+            if gamma_significant(correction) {
+                gamma_8bit(i, correction)
+            } else {
+                i as u8
+            }
+        })
         .collect()
 }
 
@@ -343,7 +380,11 @@ fn crc32(data: &[u8]) -> u32 {
     for &b in data {
         c ^= b as u32;
         for _ in 0..8 {
-            c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 != 0 {
+                0xedb8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
         }
     }
     !c
@@ -360,7 +401,10 @@ fn precheck_chunks(data: &[u8]) -> Option<std::borrow::Cow<'_, [u8]>> {
         let len = u32::from_be_bytes([data[p], data[p + 1], data[p + 2], data[p + 3]]) as usize;
         let ty = &data[p + 4..p + 8];
         // the third letter is the reserved bit: it must be upper case
-        if len > 0x7fff_ffff || !ty.iter().all(|c| c.is_ascii_alphabetic()) || ty[2].is_ascii_lowercase() {
+        if len > 0x7fff_ffff
+            || !ty.iter().all(|c| c.is_ascii_alphabetic())
+            || ty[2].is_ascii_lowercase()
+        {
             return None;
         }
         // an unknown critical chunk (upper-case first letter) is an error in libpng
@@ -369,9 +413,14 @@ fn precheck_chunks(data: &[u8]) -> Option<std::borrow::Cow<'_, [u8]>> {
         }
         let next = p.checked_add(12)?.checked_add(len)?;
         if next <= data.len() && (ty == b"IEND" || ty == b"iCCP") {
-            let want = if ty == b"IEND" { 0xAE42_6082 } else { crc32(&data[p + 4..next - 4]) };
+            let want = if ty == b"IEND" {
+                0xAE42_6082
+            } else {
+                crc32(&data[p + 4..next - 4])
+            };
             if data[next - 4..next] != want.to_be_bytes() {
-                fixed.get_or_insert_with(|| data.to_vec())[next - 4..next].copy_from_slice(&want.to_be_bytes());
+                fixed.get_or_insert_with(|| data.to_vec())[next - 4..next]
+                    .copy_from_slice(&want.to_be_bytes());
             }
         }
         if ty == b"IEND" {
@@ -416,9 +465,12 @@ fn read_png_internal(
         return false;
     }
     let mut metadata = metadata;
-    let Some(data) = precheck_chunks(data) else { return false };
+    let Some(data) = precheck_chunks(data) else {
+        return false;
+    };
     let zero_gamma = first_gama_is_zero(&data);
-    let mut decoder = png::Decoder::new_with_limits(Cursor::new(&data[..]), png::Limits { bytes: 1 << 32 });
+    let mut decoder =
+        png::Decoder::new_with_limits(Cursor::new(&data[..]), png::Limits { bytes: 1 << 32 });
     // Keep 16-bit samples: gamma (when present) must run before they are stripped.
     decoder.set_transformations(png::Transformations::EXPAND);
     decoder.ignore_checksums(false); // libpng verifies CRCs and the zlib Adler-32
@@ -439,7 +491,8 @@ fn read_png_internal(
         height = info.height;
         bit_depth = info.bit_depth as u8;
         color_type = info.color_type;
-        has_color = color_type != png::ColorType::Grayscale && color_type != png::ColorType::GrayscaleAlpha;
+        has_color =
+            color_type != png::ColorType::Grayscale && color_type != png::ColorType::GrayscaleAlpha;
         // C: png_get_gAMA() succeeds with a zero gamma, which libpng's png_set_gamma() then rejects.
         if info.srgb.is_none() && zero_gamma {
             if let Some(m) = metadata.as_deref_mut() {
@@ -448,10 +501,22 @@ fn read_png_internal(
             return false;
         }
         gamma = gamma_exponent(info);
-        counts = (info.uncompressed_latin1_text.len(), info.compressed_latin1_text.len(), info.utf8_text.len());
+        counts = (
+            info.uncompressed_latin1_text.len(),
+            info.compressed_latin1_text.len(),
+            info.utf8_text.len(),
+        );
         head = MetaBlock {
-            exif: info.exif_metadata.as_ref().map(|c| c.to_vec()).filter(|e| exif_header_valid(e)),
-            iccp: info.icc_profile.as_ref().map(|c| c.to_vec()).filter(|p| icc_profile_valid(p, has_color)),
+            exif: info
+                .exif_metadata
+                .as_ref()
+                .map(|c| c.to_vec())
+                .filter(|e| exif_header_valid(e)),
+            iccp: info
+                .icc_profile
+                .as_ref()
+                .map(|c| c.to_vec())
+                .filter(|p| icc_profile_valid(p, has_color)),
             texts: collect_texts(info, (0, 0, 0)),
         };
     }
@@ -468,13 +533,17 @@ fn read_png_internal(
     };
 
     let _ = (bit_depth, color_type);
-    let Some(out_size) = reader.output_buffer_size() else { return fail(metadata) };
+    let Some(out_size) = reader.output_buffer_size() else {
+        return fail(metadata);
+    };
     let mut buf = Vec::new();
     if buf.try_reserve_exact(out_size).is_err() {
         return fail(metadata);
     }
     buf.resize(out_size, 0);
-    let Ok(frame) = reader.next_frame(&mut buf) else { return fail(metadata) };
+    let Ok(frame) = reader.next_frame(&mut buf) else {
+        return fail(metadata);
+    };
     let end_info_ok = reader.finish().is_ok();
     // libpng's png_read_end() raises errors only for critical problems; a broken trailer after the image
     // data is reported but (in the `png` crate) surfaces as an Err here.
@@ -493,7 +562,9 @@ fn read_png_internal(
     let has_src_alpha = src_channels == 2 || src_channels == 4;
     let num_channels = if has_src_alpha && keep_alpha { 4 } else { 3 };
     let stride = num_channels as i64 * width as i64;
-    if stride != stride as i32 as i64 || !img_io_util_check_size_arguments_overflow(stride as u64, height as usize) {
+    if stride != stride as i32 as i64
+        || !img_io_util_check_size_arguments_overflow(stride as u64, height as usize)
+    {
         return fail(metadata);
     }
     let stride = stride as usize;
@@ -560,12 +631,18 @@ fn read_png_internal(
         let info = reader.info();
         let end = MetaBlock {
             exif: if head.exif.is_none() {
-                info.exif_metadata.as_ref().map(|c| c.to_vec()).filter(|e| exif_header_valid(e))
+                info.exif_metadata
+                    .as_ref()
+                    .map(|c| c.to_vec())
+                    .filter(|e| exif_header_valid(e))
             } else {
                 None
             },
             iccp: if head.iccp.is_none() {
-                info.icc_profile.as_ref().map(|c| c.to_vec()).filter(|p| icc_profile_valid(p, has_color))
+                info.icc_profile
+                    .as_ref()
+                    .map(|c| c.to_vec())
+                    .filter(|p| icc_profile_valid(p, has_color))
             } else {
                 None
             },

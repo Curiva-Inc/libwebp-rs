@@ -5,10 +5,18 @@ use webp_difftest::Rng;
 use webp_imageio::pngdec::read_png_dimensions;
 
 fn spec(w: usize, h: usize, color: u8, depth: u8, rng: &mut Rng) -> PngSpec {
-    let mut s = PngSpec { w, h, color, depth, ..Default::default() };
+    let mut s = PngSpec {
+        w,
+        h,
+        color,
+        depth,
+        ..Default::default()
+    };
     if color == 3 {
         let n = 1usize << depth.min(8);
-        s.palette = (0..n).map(|_| [rng.byte(), rng.byte(), rng.byte()]).collect();
+        s.palette = (0..n)
+            .map(|_| [rng.byte(), rng.byte(), rng.byte()])
+            .collect();
     }
     s
 }
@@ -56,8 +64,17 @@ fn imageio_png_pixels() {
                         if trns {
                             s.trns = match color {
                                 0 => Some(vec![0, (rng.byte() as u16 % (1 << depth.min(8))) as u8]),
-                                2 => Some(vec![0, rng.byte() % 4, 0, rng.byte() % 4, 0, rng.byte() % 4]),
-                                3 => Some((0..(1usize << depth) / 2 + 1).map(|_| rng.byte()).collect()),
+                                2 => Some(vec![
+                                    0,
+                                    rng.byte() % 4,
+                                    0,
+                                    rng.byte() % 4,
+                                    0,
+                                    rng.byte() % 4,
+                                ]),
+                                3 => Some(
+                                    (0..(1usize << depth) / 2 + 1).map(|_| rng.byte()).collect(),
+                                ),
                                 _ => None,
                             };
                             if s.trns.is_none() {
@@ -66,7 +83,10 @@ fn imageio_png_pixels() {
                         }
                         let data = make_png(&s, &mut rng);
                         let what = format!("{w}x{h} color={color} depth={depth} interlaced={interlaced} trns={trns}");
-                        assert!(webp_imageio::oracle::read_image(&data, true, true, false).is_some(), "C rejects {what}");
+                        assert!(
+                            webp_imageio::oracle::read_image(&data, true, true, false).is_some(),
+                            "C rejects {what}"
+                        );
                         n += compare_readers(&what, &data);
                         assert_eq!(
                             read_png_dimensions(&data),
@@ -87,13 +107,24 @@ fn imageio_png_gamma() {
     let mut n = 0;
     for color in [0u8, 2, 3, 4, 6] {
         for &depth in valid_depths(color) {
-            for gama in [None, Some(100000u32), Some(45455), Some(45000), Some(50000), Some(35000), Some(22222), Some(1), Some(220000)] {
+            for gama in [
+                None,
+                Some(100000u32),
+                Some(45455),
+                Some(45000),
+                Some(50000),
+                Some(35000),
+                Some(22222),
+                Some(1),
+                Some(220000),
+            ] {
                 for srgb in [None, Some(0u8)] {
                     let mut s = spec(37, 11, color, depth, &mut rng);
                     s.gama = gama;
                     s.srgb = srgb;
                     let data = make_png(&s, &mut rng);
-                    let what = format!("gamma color={color} depth={depth} gama={gama:?} srgb={srgb:?}");
+                    let what =
+                        format!("gamma color={color} depth={depth} gama={gama:?} srgb={srgb:?}");
                     n += compare_readers(&what, &data);
                 }
             }
@@ -136,15 +167,33 @@ fn imageio_png_metadata() {
         if variant % 7 == 3 {
             s.srgb = Some(0);
         }
-        if variant & 1 != 0 { s.exif = Some(exif.clone()); }
-        if variant & 2 != 0 { s.iccp = Some(icc.clone()); }
-        if variant & 4 != 0 { s.text_head.push(("Raw profile type exif".into(), raw_profile("exif", &exif))); }
-        if variant & 8 != 0 { s.text_end.push(("Raw profile type xmp".into(), raw_profile("xmp", &xmp))); }
-        if variant & 16 != 0 { s.itxt.push(("XML:com.adobe.xmp".into(), xmp.clone())); }
+        if variant & 1 != 0 {
+            s.exif = Some(exif.clone());
+        }
+        if variant & 2 != 0 {
+            s.iccp = Some(icc.clone());
+        }
+        if variant & 4 != 0 {
+            s.text_head
+                .push(("Raw profile type exif".into(), raw_profile("exif", &exif)));
+        }
+        if variant & 8 != 0 {
+            s.text_end
+                .push(("Raw profile type xmp".into(), raw_profile("xmp", &xmp)));
+        }
+        if variant & 16 != 0 {
+            s.itxt.push(("XML:com.adobe.xmp".into(), xmp.clone()));
+        }
         match variant % 5 {
-            1 => s.text_head.push(("Raw profile type APP1".into(), raw_profile("APP1", &exif))),
-            2 => s.ztxt.push(("Raw profile type app1".into(), raw_profile("app1", &exif))),
-            3 => s.itxt_compressed.push(("XML:com.adobe.xmp".into(), xmp.clone())),
+            1 => s
+                .text_head
+                .push(("Raw profile type APP1".into(), raw_profile("APP1", &exif))),
+            2 => s
+                .ztxt
+                .push(("Raw profile type app1".into(), raw_profile("app1", &exif))),
+            3 => s
+                .itxt_compressed
+                .push(("XML:com.adobe.xmp".into(), xmp.clone())),
             4 => s.text_end.push(("XML:com.adobe.xmp".into(), xmp.clone())),
             _ => {}
         }
@@ -158,12 +207,24 @@ fn imageio_png_metadata() {
     let good = raw_profile("exif", &payload);
     let mut bad: Vec<(&str, Vec<u8>)> = vec![
         ("no leading newline", good[1..].to_vec()),
-        ("length mismatch", raw_profile("exif", &payload).iter().map(|&c| if c == b'8' { b'9' } else { c }).collect()),
+        (
+            "length mismatch",
+            raw_profile("exif", &payload)
+                .iter()
+                .map(|&c| if c == b'8' { b'9' } else { c })
+                .collect(),
+        ),
         ("truncated hex", good[..good.len() - 8].to_vec()),
-        ("non-hex", b"\nexif\n       8\nzz0102030405060708\n".to_vec()),
+        (
+            "non-hex",
+            b"\nexif\n       8\nzz0102030405060708\n".to_vec(),
+        ),
         ("zero length", b"\nexif\n       0\n00\n".to_vec()),
         ("sign hex pairs", b"\nexif\n       4\n+1-1 1ab\n".to_vec()),
-        ("no length newline", b"\nexif\n8 \n0102030405060708\n".to_vec()),
+        (
+            "no length newline",
+            b"\nexif\n8 \n0102030405060708\n".to_vec(),
+        ),
         ("empty", b"".to_vec()),
     ];
     bad.push(("only newline", b"\n".to_vec()));
@@ -181,7 +242,10 @@ fn imageio_png_bad_inputs() {
     let mut rng = Rng(0xbad);
     let mut n = 0;
     let mut s = spec(21, 13, 6, 8, &mut rng);
-    s.text_head.push(("Raw profile type exif".into(), raw_profile("exif", &[9, 8, 7, 6])));
+    s.text_head.push((
+        "Raw profile type exif".into(),
+        raw_profile("exif", &[9, 8, 7, 6]),
+    ));
     s.iccp = Some(valid_icc(false, &mut rng));
     s.exif = Some(b"II*\0abcdefgh".to_vec());
     s.gama = Some(45000);

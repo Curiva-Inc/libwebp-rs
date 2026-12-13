@@ -17,7 +17,7 @@ fn strtoul(s: &[u8], base: i32) -> (u64, usize) {
         p += 1;
     }
     let mut base = base as u32;
-    let has_hex_prefix = p + 2 < s.len() + 0
+    let has_hex_prefix = p + 2 < s.len()
         && s[p] == b'0'
         && (s[p + 1] | 0x20) == b'x'
         && s[p + 2].is_ascii_hexdigit();

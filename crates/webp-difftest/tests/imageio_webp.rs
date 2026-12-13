@@ -18,27 +18,49 @@ fn chunk(tag: &[u8; 4], payload: &[u8]) -> Vec<u8> {
 }
 
 /// Wraps a simple (non-VP8X) WebP file into a VP8X container with the given metadata chunks.
-fn with_metadata(simple: &[u8], w: u32, h: u32, iccp: Option<&[u8]>, exif: Option<&[u8]>, xmp: Option<&[u8]>) -> Vec<u8> {
+fn with_metadata(
+    simple: &[u8],
+    w: u32,
+    h: u32,
+    iccp: Option<&[u8]>,
+    exif: Option<&[u8]>,
+    xmp: Option<&[u8]>,
+) -> Vec<u8> {
     assert_eq!(&simple[8..12], b"WEBP");
     let (image_chunks, mut flags) = if &simple[12..16] == b"VP8X" {
         (&simple[12 + 18..], simple[20] & 0x10)
     } else {
         (&simple[12..], 0u8)
     };
-    let has_alpha = (&image_chunks[0..4] == b"VP8L" && (image_chunks[8 + 4] & 0x10) != 0) || flags & 0x10 != 0;
-    if iccp.is_some() { flags |= 0x20; }
-    if exif.is_some() { flags |= 0x08; }
-    if xmp.is_some() { flags |= 0x04; }
-    if has_alpha { flags |= 0x10; }
+    let has_alpha =
+        (&image_chunks[0..4] == b"VP8L" && (image_chunks[8 + 4] & 0x10) != 0) || flags & 0x10 != 0;
+    if iccp.is_some() {
+        flags |= 0x20;
+    }
+    if exif.is_some() {
+        flags |= 0x08;
+    }
+    if xmp.is_some() {
+        flags |= 0x04;
+    }
+    if has_alpha {
+        flags |= 0x10;
+    }
     let mut vp8x = vec![flags, 0, 0, 0];
     vp8x.extend_from_slice(&(w - 1).to_le_bytes()[..3]);
     vp8x.extend_from_slice(&(h - 1).to_le_bytes()[..3]);
     let mut body = b"WEBP".to_vec();
     body.extend(chunk(b"VP8X", &vp8x));
-    if let Some(i) = iccp { body.extend(chunk(b"ICCP", i)); }
+    if let Some(i) = iccp {
+        body.extend(chunk(b"ICCP", i));
+    }
     body.extend_from_slice(image_chunks);
-    if let Some(e) = exif { body.extend(chunk(b"EXIF", e)); }
-    if let Some(x) = xmp { body.extend(chunk(b"XMP ", x)); }
+    if let Some(e) = exif {
+        body.extend(chunk(b"EXIF", e));
+    }
+    if let Some(x) = xmp {
+        body.extend(chunk(b"XMP ", x));
+    }
     let mut out = b"RIFF".to_vec();
     out.extend_from_slice(&le32(body.len() as u32));
     out.extend(body);
@@ -55,8 +77,15 @@ fn imageio_webp_corpus() {
         n += compare_readers(name, data);
         ok_cases += webp_imageio::oracle::read_image(data, true, false, false).is_some() as usize;
     }
-    assert!(ok_cases * 10 > corpus.len() * 9, "too few decodable files: {ok_cases}/{}", corpus.len());
-    eprintln!("imageio_webp_corpus: {n} differential cases matched over {} files", corpus.len());
+    assert!(
+        ok_cases * 10 > corpus.len() * 9,
+        "too few decodable files: {ok_cases}/{}",
+        corpus.len()
+    );
+    eprintln!(
+        "imageio_webp_corpus: {n} differential cases matched over {} files",
+        corpus.len()
+    );
 }
 
 #[test]
@@ -79,7 +108,9 @@ fn imageio_webp_metadata() {
             let len = 1 + rng.range(500) as usize;
             let xmp = random_bytes(&mut rng, len);
             let data = with_metadata(
-                &simple, w as u32, h as u32,
+                &simple,
+                w as u32,
+                h as u32,
                 (sel & 1 != 0).then_some(&icc[..]),
                 (sel & 2 != 0).then_some(&exif[..]),
                 (sel & 4 != 0).then_some(&xmp[..]),

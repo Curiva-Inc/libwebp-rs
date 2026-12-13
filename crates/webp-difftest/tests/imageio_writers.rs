@@ -39,11 +39,21 @@ fn imageio_writers_bytes() {
     let mut rng = Rng(0xBEEF);
     let mut n = 0usize;
     let mut ok_count = 0usize;
-    for &(w, h) in &[(1usize, 1usize), (2, 1), (3, 2), (5, 7), (8, 8), (13, 6), (31, 9), (64, 3)] {
+    for &(w, h) in &[
+        (1usize, 1usize),
+        (2, 1),
+        (3, 2),
+        (5, 7),
+        (8, 8),
+        (13, 6),
+        (31, 9),
+        (64, 3),
+    ] {
         for mode in 0..=12i32 {
             for pad in [0usize, 1, 3, 8] {
                 for with_a in [true, false] {
-                    let (mut rgba, mut y, mut u, mut v, mut a) = (vec![], vec![], vec![], vec![], vec![]);
+                    let (mut rgba, mut y, mut u, mut v, mut a) =
+                        (vec![], vec![], vec![], vec![], vec![]);
                     let (mut stride, mut y_stride, mut uv_stride, mut a_stride) = (0, 0, 0, 0);
                     let (uw, uh) = ((w + 1) / 2, (h + 1) / 2);
                     if mode < 11 {
@@ -65,36 +75,63 @@ fn imageio_writers_bytes() {
                         width: w as i32,
                         height: h as i32,
                         is_external_memory: 1,
-                        rgba: WebPRGBABuffer { rgba: rgba.clone(), offset: 0, stride: stride as i32, size: rgba.len() },
+                        rgba: WebPRGBABuffer {
+                            rgba: rgba.clone(),
+                            offset: 0,
+                            stride: stride as i32,
+                            size: rgba.len(),
+                        },
                         yuva: WebPYUVABuffer {
-                            y: y.clone(), u: u.clone(), v: v.clone(), a: a.clone(),
-                            y_stride: y_stride as i32, u_stride: uv_stride as i32, v_stride: uv_stride as i32,
-                            a_stride: a_stride as i32, ..Default::default()
+                            y: y.clone(),
+                            u: u.clone(),
+                            v: v.clone(),
+                            a: a.clone(),
+                            y_stride: y_stride as i32,
+                            u_stride: uv_stride as i32,
+                            v_stride: uv_stride as i32,
+                            a_stride: a_stride as i32,
+                            ..Default::default()
                         },
                         private_memory: false,
                     };
                     let cin = WriterInput {
-                        colorspace: mode, width: w as i32, height: h as i32,
-                        rgba: &rgba, stride: stride as i32,
-                        y: &y, y_stride: y_stride as i32, u: &u, v: &v, uv_stride: uv_stride as i32,
-                        a: &a, a_stride: a_stride as i32,
+                        colorspace: mode,
+                        width: w as i32,
+                        height: h as i32,
+                        rgba: &rgba,
+                        stride: stride as i32,
+                        y: &y,
+                        y_stride: y_stride as i32,
+                        u: &u,
+                        v: &v,
+                        uv_stride: uv_stride as i32,
+                        a: &a,
+                        a_stride: a_stride as i32,
                     };
                     for (fmt, name) in FORMATS {
                         // The C `WebPDecBuffer` is a union: an RGBA writer handed a YUV buffer (or vice versa)
                         // reads aliased garbage (UB), so only matching writer/buffer classes are compared.
                         let yuv_writer = matches!(
                             fmt,
-                            WebPOutputFileFormat::Pgm | WebPOutputFileFormat::RawYuv | WebPOutputFileFormat::AlphaPlaneOnly
+                            WebPOutputFileFormat::Pgm
+                                | WebPOutputFileFormat::RawYuv
+                                | WebPOutputFileFormat::AlphaPlaneOnly
                         );
                         if yuv_writer != (mode >= 11) {
                             continue;
                         }
                         let (cok, cbytes) = write(fmt as i32, &cin);
                         let (rok, rbytes) = rust_write(fmt, &rbuf);
-                        assert_eq!(cok, rok, "{name} ok mode={mode} {w}x{h} pad={pad} a={with_a}");
+                        assert_eq!(
+                            cok, rok,
+                            "{name} ok mode={mode} {w}x{h} pad={pad} a={with_a}"
+                        );
                         if cok {
                             ok_count += 1;
-                            assert_eq!(cbytes, rbytes, "{name} bytes mode={mode} {w}x{h} pad={pad} a={with_a}");
+                            assert_eq!(
+                                cbytes, rbytes,
+                                "{name} bytes mode={mode} {w}x{h} pad={pad} a={with_a}"
+                            );
                         }
                         n += 1;
                     }
@@ -103,5 +140,7 @@ fn imageio_writers_bytes() {
         }
     }
     assert!(ok_count > 900, "only {ok_count} successful writes compared");
-    eprintln!("imageio_writers_bytes: {n} differential cases matched ({ok_count} with output bytes)");
+    eprintln!(
+        "imageio_writers_bytes: {n} differential cases matched ({ok_count} with output bytes)"
+    );
 }

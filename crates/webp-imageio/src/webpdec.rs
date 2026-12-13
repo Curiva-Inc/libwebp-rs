@@ -118,7 +118,7 @@ pub fn read_webp(
 
     let bitstream = config.input;
     let mut ok;
-    let mut status;
+    let status;
     'decode: {
         let has_alpha = keep_alpha && bitstream.has_alpha != 0;
         pic.width = bitstream.width;
@@ -164,7 +164,7 @@ pub fn read_webp(
             yuva.v_stride = pic.uv_stride;
             yuva.a_stride = if has_alpha { pic.a_stride } else { 0 };
             yuva.y_size = pic.height as usize * pic.y_stride as usize;
-            yuva.u_size = (pic.height as usize + 1) / 2 * pic.uv_stride as usize;
+            yuva.u_size = (pic.height as usize).div_ceil(2) * pic.uv_stride as usize;
             yuva.v_size = yuva.u_size;
             yuva.a_size = pic.height as usize * pic.a_stride as usize;
         }
@@ -180,8 +180,8 @@ pub fn read_webp(
                 for y in 0..pic.height as usize {
                     let src = &out.rgba.rgba[y * bs..y * bs + w * 4];
                     let dst = &mut pic.argb[y * pic.argb_stride as usize..][..w];
-                    for (d, s) in dst.iter_mut().zip(src.chunks_exact(4)) {
-                        *d = u32::from_le_bytes([s[0], s[1], s[2], s[3]]);
+                    for (d, s) in dst.iter_mut().zip(src.as_chunks::<4>().0) {
+                        *d = u32::from_le_bytes(*s);
                     }
                 }
             }
