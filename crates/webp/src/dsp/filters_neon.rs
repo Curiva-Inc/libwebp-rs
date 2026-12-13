@@ -15,7 +15,10 @@ fn predict_line(src: &[u8], pred: &[u8], dst: &mut [u8], length: usize) {
         let (a, b, d) = (&src[i..i + 16], &pred[i..i + 16], &mut dst[i..i + 16]);
         // SAFETY: a, b, d are exactly 16 bytes (bounds-checked slices).
         unsafe {
-            vst1q_u8(d.as_mut_ptr(), vsubq_u8(vld1q_u8(a.as_ptr()), vld1q_u8(b.as_ptr())));
+            vst1q_u8(
+                d.as_mut_ptr(),
+                vsubq_u8(vld1q_u8(a.as_ptr()), vld1q_u8(b.as_ptr())),
+            );
         }
         i += 16;
     }
@@ -68,7 +71,14 @@ fn gradient_predictor(a: u8, b: u8, c: u8) -> i32 {
 
 // C: src/dsp/filters_neon.c:150 (GradientPredictDirect_NEON). `row`/`top` are indices of element 0 of the
 // C pointers into `in_` (so `row - 1` and `top - 1` are readable); `out_row` the index into `out`.
-fn gradient_predict_direct(in_: &[u8], row: usize, top: usize, out: &mut [u8], out_row: usize, length: usize) {
+fn gradient_predict_direct(
+    in_: &[u8],
+    row: usize,
+    top: usize,
+    out: &mut [u8],
+    out_row: usize,
+    length: usize,
+) {
     let mut i = 0;
     while i + 8 <= length {
         let a = &in_[row + i - 1..row + i + 7];
@@ -89,8 +99,11 @@ fn gradient_predict_direct(in_: &[u8], row: usize, top: usize, out: &mut [u8], o
         i += 8;
     }
     while i < length {
-        out[out_row + i] =
-            in_[row + i].wrapping_sub(gradient_predictor(in_[row + i - 1], in_[top + i], in_[top + i - 1]) as u8);
+        out[out_row + i] = in_[row + i].wrapping_sub(gradient_predictor(
+            in_[row + i - 1],
+            in_[top + i],
+            in_[top + i - 1],
+        ) as u8);
         i += 1;
     }
 }
@@ -183,7 +196,10 @@ pub fn vertical_unfilter_in_place(prev: Option<&[u8]>, buf: &mut [u8], width: us
                 let (a, b) = (&mut buf[i..i + 16], &prev[i..i + 16]);
                 // SAFETY: a and b are exactly 16 bytes (bounds-checked slices).
                 unsafe {
-                    vst1q_u8(a.as_mut_ptr(), vaddq_u8(vld1q_u8(a.as_ptr()), vld1q_u8(b.as_ptr())));
+                    vst1q_u8(
+                        a.as_mut_ptr(),
+                        vaddq_u8(vld1q_u8(a.as_ptr()), vld1q_u8(b.as_ptr())),
+                    );
                 }
                 i += 16;
             }
@@ -202,7 +218,10 @@ fn predict_add(input: &[u8], prev: &[u8], out: &mut [u8], width: usize) {
         let (a, b, d) = (&input[i..i + 16], &prev[i..i + 16], &mut out[i..i + 16]);
         // SAFETY: a, b, d are exactly 16 bytes (bounds-checked slices).
         unsafe {
-            vst1q_u8(d.as_mut_ptr(), vaddq_u8(vld1q_u8(a.as_ptr()), vld1q_u8(b.as_ptr())));
+            vst1q_u8(
+                d.as_mut_ptr(),
+                vaddq_u8(vld1q_u8(a.as_ptr()), vld1q_u8(b.as_ptr())),
+            );
         }
         i += 16;
     }

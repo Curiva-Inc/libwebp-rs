@@ -79,15 +79,27 @@ pub fn webp_rescaler_export_row_expand(wrk: &mut Rescaler, dst: &mut [u8]) {
             let d = &mut dst[x_out..x_out + 8];
             // SAFETY: frow/irow slices are 4 u32 each (bounds-checked inside `interpolate`'s callers below), d is 8 bytes.
             unsafe {
-                let c0 = interpolate(&wrk.frow[x_out..x_out + 4], &wrk.irow[x_out..x_out + 4], a, b);
-                let c1 = interpolate(&wrk.frow[x_out + 4..x_out + 8], &wrk.irow[x_out + 4..x_out + 8], a, b);
+                let c0 = interpolate(
+                    &wrk.frow[x_out..x_out + 4],
+                    &wrk.irow[x_out..x_out + 4],
+                    a,
+                    b,
+                );
+                let c1 = interpolate(
+                    &wrk.frow[x_out + 4..x_out + 8],
+                    &wrk.irow[x_out + 4..x_out + 8],
+                    a,
+                    b,
+                );
                 let r = narrow8(mult_fix_neon(c0, fy_scale), mult_fix_neon(c1, fy_scale));
                 vst1_u8(d.as_mut_ptr(), r);
             }
             x_out += 8;
         }
         while x_out < x_out_max {
-            let i = (a as u64).wrapping_mul(wrk.frow[x_out] as u64).wrapping_add((b as u64).wrapping_mul(wrk.irow[x_out] as u64));
+            let i = (a as u64)
+                .wrapping_mul(wrk.frow[x_out] as u64)
+                .wrapping_add((b as u64).wrapping_mul(wrk.irow[x_out] as u64));
             let j = (i.wrapping_add(ROUNDER) >> 32) as u32;
             dst[x_out] = clip_out(mult_fix(j as u64, fy_scale as u64));
             x_out += 1;

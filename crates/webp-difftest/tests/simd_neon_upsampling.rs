@@ -30,12 +30,27 @@ fn neon_upsampling_matches_scalar() {
             let f = webp_upsampler(mode).unwrap();
             let top_y = rng.bytes(len + 2);
             let bot_y = rng.bytes(len + 2);
-            let (tu, tv, cu, cv) = (rng.bytes(uvn), rng.bytes(uvn), rng.bytes(uvn), rng.bytes(uvn));
+            let (tu, tv, cu, cv) = (
+                rng.bytes(uvn),
+                rng.bytes(uvn),
+                rng.bytes(uvn),
+                rng.bytes(uvn),
+            );
             let with_bottom = iter % 3 != 0;
             both("upsample", || {
                 let mut td = vec![0x5Au8; len * xs + 8];
                 let mut bd = vec![0xA5u8; len * xs + 8];
-                f(&top_y, with_bottom.then_some(&bot_y[..]), &tu, &tv, &cu, &cv, &mut td, with_bottom.then_some(&mut bd[..]), len);
+                f(
+                    &top_y,
+                    with_bottom.then_some(&bot_y[..]),
+                    &tu,
+                    &tv,
+                    &cu,
+                    &cv,
+                    &mut td,
+                    with_bottom.then_some(&mut bd[..]),
+                    len,
+                );
                 (td, bd)
             });
             cases += 1;

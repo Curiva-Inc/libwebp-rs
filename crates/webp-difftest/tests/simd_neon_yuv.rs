@@ -31,7 +31,15 @@ fn neon_yuv_matches_scalar() {
             });
             cases += 2;
         }
-        let acc: Vec<u16> = (0..4 * width + off).map(|_| if rng.below(4) == 0 { 1020 } else { (rng.next() % 1021) as u16 }).collect();
+        let acc: Vec<u16> = (0..4 * width + off)
+            .map(|_| {
+                if rng.below(4) == 0 {
+                    1020
+                } else {
+                    (rng.next() % 1021) as u16
+                }
+            })
+            .collect();
         both("rgba32_to_uv", || {
             let (mut u, mut v) = (vec![0x5Au8; width + 3], vec![0x5Au8; width + 3]);
             webp_convert_rgba32_to_uv(&acc[off..], &mut u, &mut v, width);

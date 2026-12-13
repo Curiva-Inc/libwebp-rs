@@ -29,7 +29,8 @@ pub fn vp8l_convert_bgra_to_rgba(src: &[u32], num_pixels: usize, dst: &mut [u8])
         }
         i += 16;
     }
-    vp8l_convert_bgra_to_rgba_c(&src[n16..], num_pixels & 15, &mut dst[4 * n16..]); // left-overs
+    vp8l_convert_bgra_to_rgba_c(&src[n16..], num_pixels & 15, &mut dst[4 * n16..]);
+    // left-overs
 }
 
 // C: src/dsp/lossless_neon.c:42 (ConvertBGRAToBGR_NEON)
@@ -210,7 +211,15 @@ fn predictor_add1(inp: &[u32], out: &mut [u32], out_pos: usize, upper_pos: usize
 }
 
 // C: GENERATE_PREDICTOR_1 (predictors 2, 3, 4): adds the pixels at `upper[i + delta]`.
-fn predictor_add_other(mode: usize, delta: isize, inp: &[u32], out: &mut [u32], out_pos: usize, upper_pos: usize, n: usize) {
+fn predictor_add_other(
+    mode: usize,
+    delta: isize,
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    n: usize,
+) {
     let mut i = 0;
     while i + 4 <= n {
         let up = (upper_pos as isize + i as isize + delta) as usize;
@@ -259,14 +268,25 @@ fn predictor_add5(inp: &[u32], out: &mut [u32], out_pos: usize, upper_pos: usize
 }
 
 // C: src/dsp/lossless_neon.c:330 (PredictorAdd6_NEON, PredictorAdd7_NEON): average(left, TL) / average(left, T)
-fn predictor_add67(mode: usize, inp: &[u32], out: &mut [u32], out_pos: usize, upper_pos: usize, n: usize) {
+fn predictor_add67(
+    mode: usize,
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    n: usize,
+) {
     let mut i = 0;
     // SAFETY: loads/stores go through bounds-checked 4-pixel slices of `inp`/`out`.
     unsafe {
         let mut l = dupq(out[out_pos - 1]);
         while i + 4 <= n {
             let src = ldq(inp, i);
-            let top = if mode == 6 { ldq(out, upper_pos + i - 1) } else { ldq(out, upper_pos + i) };
+            let top = if mode == 6 {
+                ldq(out, upper_pos + i - 1)
+            } else {
+                ldq(out, upper_pos + i)
+            };
             macro_rules! step {
                 ($lane:literal) => {{
                     let avg = vhaddq_u8(l, top);
@@ -286,13 +306,24 @@ fn predictor_add67(mode: usize, inp: &[u32], out: &mut [u32], out_pos: usize, up
 }
 
 // C: GENERATE_PREDICTOR_2 (predictors 8, 9): average(T, Tother).
-fn predictor_add89(mode: usize, inp: &[u32], out: &mut [u32], out_pos: usize, upper_pos: usize, n: usize) {
+fn predictor_add89(
+    mode: usize,
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    n: usize,
+) {
     let mut i = 0;
     while i + 4 <= n {
         // SAFETY: loads/stores go through bounds-checked 4-pixel slices of `inp`/`out`.
         unsafe {
             let src = ldq(inp, i);
-            let tother = if mode == 8 { ldq(out, upper_pos + i - 1) } else { ldq(out, upper_pos + i + 1) };
+            let tother = if mode == 8 {
+                ldq(out, upper_pos + i - 1)
+            } else {
+                ldq(out, upper_pos + i + 1)
+            };
             let t = ldq(out, upper_pos + i);
             let avg = vhaddq_u8(t, tother);
             let res = vaddq_u8(avg, src);
@@ -444,7 +475,14 @@ fn predictor_add13(inp: &[u32], out: &mut [u32], out_pos: usize, upper_pos: usiz
 }
 
 /// `VP8LPredictorsAdd[mode]` for the NEON-implemented modes (all of 0..=13; 14/15 are predictor 0).
-pub fn vp8l_predictor_add(mode: usize, inp: &[u32], out: &mut [u32], out_pos: usize, upper_pos: usize, n: usize) {
+pub fn vp8l_predictor_add(
+    mode: usize,
+    inp: &[u32],
+    out: &mut [u32],
+    out_pos: usize,
+    upper_pos: usize,
+    n: usize,
+) {
     match mode {
         1 => predictor_add1(inp, out, out_pos, upper_pos, n),
         2 => predictor_add_other(2, 0, inp, out, out_pos, upper_pos, n),
@@ -476,7 +514,10 @@ pub fn vp8l_add_green_to_blue_and_red(src: &[u32], num_pixels: usize, dst: &mut 
         unsafe {
             let shuffle = vld1_u8(GREEN_SHUFFLE.as_ptr());
             let argb = vld1q_u8(s.as_ptr() as *const u8);
-            let greens = vcombine_u8(vtbl1_u8(vget_low_u8(argb), shuffle), vtbl1_u8(vget_high_u8(argb), shuffle));
+            let greens = vcombine_u8(
+                vtbl1_u8(vget_low_u8(argb), shuffle),
+                vtbl1_u8(vget_high_u8(argb), shuffle),
+            );
             vst1q_u8(d.as_mut_ptr() as *mut u8, vaddq_u8(argb, greens));
         }
         i += 4;
@@ -488,7 +529,12 @@ pub fn vp8l_add_green_to_blue_and_red(src: &[u32], num_pixels: usize, dst: &mut 
 // ---- Color Transform ----
 
 // C: src/dsp/lossless_neon.c:590 (TransformColorInverse_NEON)
-pub fn vp8l_transform_color_inverse(m: &Multipliers, src: &[u32], num_pixels: usize, dst: &mut [u32]) {
+pub fn vp8l_transform_color_inverse(
+    m: &Multipliers,
+    src: &[u32],
+    num_pixels: usize,
+    dst: &mut [u32],
+) {
     // sign-extended multiplying constants, pre-shifted by 6.
     let cst = |x: u8| -> i16 { (((x as i32) << 8) as i16) >> 6 };
     let rb: [i16; 8] = [
@@ -501,7 +547,16 @@ pub fn vp8l_transform_color_inverse(m: &Multipliers, src: &[u32], num_pixels: us
         cst(m.green_to_blue),
         cst(m.green_to_red),
     ];
-    let b2: [i16; 8] = [0, cst(m.red_to_blue), 0, cst(m.red_to_blue), 0, cst(m.red_to_blue), 0, cst(m.red_to_blue)];
+    let b2: [i16; 8] = [
+        0,
+        cst(m.red_to_blue),
+        0,
+        cst(m.red_to_blue),
+        0,
+        cst(m.red_to_blue),
+        0,
+        cst(m.red_to_blue),
+    ];
     const K0G0G: [u8; 8] = [255, 1, 255, 1, 255, 5, 255, 5];
     let n4 = num_pixels & !3;
     let mut i = 0;
@@ -517,7 +572,10 @@ pub fn vp8l_transform_color_inverse(m: &Multipliers, src: &[u32], num_pixels: us
             let inv = vld1q_u8(s.as_ptr() as *const u8);
             let a0g0 = vandq_u32(vreinterpretq_u32_u8(inv), mask_ag);
             // 0 g 0 g
-            let greens = vcombine_u8(vtbl1_u8(vget_low_u8(inv), shuffle), vtbl1_u8(vget_high_u8(inv), shuffle));
+            let greens = vcombine_u8(
+                vtbl1_u8(vget_low_u8(inv), shuffle),
+                vtbl1_u8(vget_high_u8(inv), shuffle),
+            );
             // x dr  x db1
             let a = vqdmulhq_s16(vreinterpretq_s16_u8(greens), mults_rb);
             // x r'  x   b'

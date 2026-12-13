@@ -12,7 +12,11 @@ fn neon_filters_match_scalar() {
         let height = 1 + (iter / 75 % 5) as usize;
         let stride = width + (iter % 4) as usize;
         let data = rng.bytes(stride * height + 2);
-        for f in [WEBP_FILTER_HORIZONTAL, WEBP_FILTER_VERTICAL, WEBP_FILTER_GRADIENT] {
+        for f in [
+            WEBP_FILTER_HORIZONTAL,
+            WEBP_FILTER_VERTICAL,
+            WEBP_FILTER_GRADIENT,
+        ] {
             let func = webp_filter(f).unwrap();
             both("filter", || {
                 let mut out = vec![0xCCu8; stride * height + 2];
@@ -23,7 +27,12 @@ fn neon_filters_match_scalar() {
         }
         let prev = rng.bytes(width + 1);
         let inp = rng.bytes(width + 1);
-        for f in [WEBP_FILTER_NONE, WEBP_FILTER_HORIZONTAL, WEBP_FILTER_VERTICAL, WEBP_FILTER_GRADIENT] {
+        for f in [
+            WEBP_FILTER_NONE,
+            WEBP_FILTER_HORIZONTAL,
+            WEBP_FILTER_VERTICAL,
+            WEBP_FILTER_GRADIENT,
+        ] {
             for with_prev in [false, true] {
                 let p = with_prev.then_some(&prev[..]);
                 let func = webp_unfilter(f).unwrap();

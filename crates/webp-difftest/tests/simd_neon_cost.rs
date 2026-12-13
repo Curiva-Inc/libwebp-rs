@@ -40,7 +40,14 @@ fn neon_cost_matches_scalar() {
         }
         let ctx0 = (iter / 2 % 3) as usize;
         both("residual cost", || {
-            let mut res = VP8Residual { first, last: -1, coeffs: &coeffs[..], coeff_type: 0, prob: &prob, costs: &costs };
+            let mut res = VP8Residual {
+                first,
+                last: -1,
+                coeffs: &coeffs[..],
+                coeff_type: 0,
+                prob: &prob,
+                costs: &costs,
+            };
             set_residual_coeffs(&coeffs, &mut res);
             let last = res.last;
             // GetResidualCost requires the last coefficient (res.last) to be non-zero; guaranteed by set_residual_coeffs.

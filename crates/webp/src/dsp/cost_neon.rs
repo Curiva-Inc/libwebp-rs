@@ -4,7 +4,9 @@
 #![allow(unsafe_code)]
 #![cfg(target_arch = "aarch64")]
 
-use super::cost::{vp8_bit_cost, VP8Residual, VP8_ENC_BANDS, VP8_LEVEL_FIXED_COSTS, MAX_VARIABLE_LEVEL};
+use super::cost::{
+    vp8_bit_cost, VP8Residual, MAX_VARIABLE_LEVEL, VP8_ENC_BANDS, VP8_LEVEL_FIXED_COSTS,
+};
 use core::arch::aarch64::*;
 
 const POSITION: [u8; 16] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];

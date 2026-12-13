@@ -27,7 +27,13 @@ unsafe fn mul_by_alpha(px: uint8x8x4_t, alpha_idx: usize) -> uint8x8x4_t {
 }
 
 // C: src/dsp/alpha_processing_neon.c:46 (ApplyAlphaMultiply_NEON)
-pub fn webp_apply_alpha_multiply(rgba: &mut [u8], alpha_first: bool, w: usize, h: usize, stride: usize) {
+pub fn webp_apply_alpha_multiply(
+    rgba: &mut [u8],
+    alpha_first: bool,
+    w: usize,
+    h: usize,
+    stride: usize,
+) {
     let mut base = 0usize;
     for _ in 0..h {
         let mut i = 0;
@@ -36,13 +42,21 @@ pub fn webp_apply_alpha_multiply(rgba: &mut [u8], alpha_first: bool, w: usize, h
             // SAFETY: `px` is exactly 32 bytes (bounds-checked slice), the size of one vld4_u8/vst4_u8.
             unsafe {
                 let v = vld4_u8(px.as_ptr());
-                let v = if alpha_first { mul_by_alpha(v, 0) } else { mul_by_alpha(v, 3) };
+                let v = if alpha_first {
+                    mul_by_alpha(v, 0)
+                } else {
+                    mul_by_alpha(v, 3)
+                };
                 vst4_u8(px.as_mut_ptr(), v);
             }
             i += 8;
         }
         // Finish with left-overs.
-        let (rgb_off, alpha_off) = if alpha_first { (1usize, 0usize) } else { (0, 3) };
+        let (rgb_off, alpha_off) = if alpha_first {
+            (1usize, 0usize)
+        } else {
+            (0, 3)
+        };
         while i < w {
             let a = rgba[base + alpha_off + 4 * i] as u32;
             if a != 0xff {
@@ -126,7 +140,12 @@ pub fn webp_dispatch_alpha_to_green(
             let px = &mut dst[d + i..d + i + 8];
             // SAFETY: `a` is 8 bytes, `px` is 8 u32 = 32 bytes (bounds-checked slices).
             unsafe {
-                let greens = uint8x8x4_t(vdup_n_u8(0), vld1_u8(a.as_ptr()), vdup_n_u8(0), vdup_n_u8(0));
+                let greens = uint8x8x4_t(
+                    vdup_n_u8(0),
+                    vld1_u8(a.as_ptr()),
+                    vdup_n_u8(0),
+                    vdup_n_u8(0),
+                );
                 vst4_u8(px.as_mut_ptr() as *mut u8, greens);
             }
             i += 8;

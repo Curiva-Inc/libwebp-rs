@@ -4,10 +4,11 @@
 //! `assert!`s the slice lengths it will touch before using raw-pointer loads/stores.
 #![allow(unsafe_code)]
 #![cfg(target_arch = "aarch64")]
+#![allow(clippy::needless_range_loop)] // left-over loops mirror the C
 
 use super::yuv::{
-    convert_bgr_to_y_c, convert_rgb_to_y_c, vp8_rgb_to_u, vp8_rgb_to_v, webp_convert_argb_to_uv_c,
-    vp8_rgb_to_y, YUV_HALF,
+    convert_bgr_to_y_c, convert_rgb_to_y_c, vp8_rgb_to_u, vp8_rgb_to_v, vp8_rgb_to_y,
+    webp_convert_argb_to_uv_c, YUV_HALF,
 };
 use core::arch::aarch64::*;
 
@@ -53,7 +54,12 @@ pub fn convert_rgb_to_y(rgb: &[u8], y: &mut [u8], width: usize, step: usize) {
     }
     for i in n8..width {
         let p = i * step;
-        y[i] = vp8_rgb_to_y(rgb[p] as i32, rgb[p + 1] as i32, rgb[p + 2] as i32, YUV_HALF) as u8;
+        y[i] = vp8_rgb_to_y(
+            rgb[p] as i32,
+            rgb[p + 1] as i32,
+            rgb[p + 2] as i32,
+            YUV_HALF,
+        ) as u8;
     }
 }
 
@@ -82,7 +88,12 @@ pub fn convert_bgr_to_y(bgr: &[u8], y: &mut [u8], width: usize, step: usize) {
     }
     for i in n8..width {
         let p = i * step;
-        y[i] = vp8_rgb_to_y(bgr[p + 2] as i32, bgr[p + 1] as i32, bgr[p] as i32, YUV_HALF) as u8;
+        y[i] = vp8_rgb_to_y(
+            bgr[p + 2] as i32,
+            bgr[p + 1] as i32,
+            bgr[p] as i32,
+            YUV_HALF,
+        ) as u8;
     }
 }
 
@@ -101,12 +112,18 @@ pub fn convert_argb_to_y(argb: &[u32], y: &mut [u8], width: usize) {
     }
     for i in n8..width {
         let p = argb[i];
-        y[i] = vp8_rgb_to_y(((p >> 16) & 0xff) as i32, ((p >> 8) & 0xff) as i32, (p & 0xff) as i32, YUV_HALF) as u8;
+        y[i] = vp8_rgb_to_y(
+            ((p >> 16) & 0xff) as i32,
+            ((p >> 8) & 0xff) as i32,
+            (p & 0xff) as i32,
+            YUV_HALF,
+        ) as u8;
     }
 }
 
 // C: src/dsp/yuv_neon.c:125 (MULTIPLY_16b)
 #[inline]
+#[allow(clippy::too_many_arguments)]
 unsafe fn multiply_16b(
     r_lo: int16x4_t,
     r_hi: int16x4_t,
@@ -131,7 +148,12 @@ unsafe fn multiply_16b(
 
 // C: src/dsp/yuv_neon.c:138 (CONVERT_RGB_TO_UV): returns (U, V) as s16 with `128 << shift` added.
 #[inline]
-unsafe fn convert_rgb_to_uv(r: uint16x8_t, g: uint16x8_t, b: uint16x8_t, shift: u32) -> (int16x8_t, int16x8_t) {
+unsafe fn convert_rgb_to_uv(
+    r: uint16x8_t,
+    g: uint16x8_t,
+    b: uint16x8_t,
+    shift: u32,
+) -> (int16x8_t, int16x8_t) {
     let r_lo = vreinterpret_s16_u16(vget_low_u16(r));
     let r_hi = vreinterpret_s16_u16(vget_high_u16(r));
     let g_lo = vreinterpret_s16_u16(vget_low_u16(g));
@@ -139,8 +161,12 @@ unsafe fn convert_rgb_to_uv(r: uint16x8_t, g: uint16x8_t, b: uint16x8_t, shift: 
     let b_lo = vreinterpret_s16_u16(vget_low_u16(b));
     let b_hi = vreinterpret_s16_u16(vget_high_u16(b));
     let cst = (128i32 << shift) as i16;
-    let u = multiply_16b(r_lo, r_hi, g_lo, g_hi, b_lo, b_hi, -9719, -19081, 28800, cst);
-    let v = multiply_16b(r_lo, r_hi, g_lo, g_hi, b_lo, b_hi, 28800, -24116, -4684, cst);
+    let u = multiply_16b(
+        r_lo, r_hi, g_lo, g_hi, b_lo, b_hi, -9719, -19081, 28800, cst,
+    );
+    let v = multiply_16b(
+        r_lo, r_hi, g_lo, g_hi, b_lo, b_hi, 28800, -24116, -4684, cst,
+    );
     (u, v)
 }
 
@@ -160,14 +186,24 @@ pub fn webp_convert_rgba32_to_uv(rgb: &[u16], u: &mut [u8], v: &mut [u8], width:
         i += 8;
     }
     for i in n8..width {
-        let (r, g, b) = (rgb[4 * i] as i32, rgb[4 * i + 1] as i32, rgb[4 * i + 2] as i32);
+        let (r, g, b) = (
+            rgb[4 * i] as i32,
+            rgb[4 * i + 1] as i32,
+            rgb[4 * i + 2] as i32,
+        );
         u[i] = vp8_rgb_to_u(r, g, b, YUV_HALF << 2) as u8;
         v[i] = vp8_rgb_to_v(r, g, b, YUV_HALF << 2) as u8;
     }
 }
 
 // C: src/dsp/yuv_neon.c:166 (ConvertARGBToUV_NEON)
-pub fn webp_convert_argb_to_uv(argb: &[u32], u: &mut [u8], v: &mut [u8], src_width: usize, do_store: bool) {
+pub fn webp_convert_argb_to_uv(
+    argb: &[u32],
+    u: &mut [u8],
+    v: &mut [u8],
+    src_width: usize,
+    do_store: bool,
+) {
     let n16 = src_width & !15;
     assert!(argb.len() >= n16 && u.len() >= n16 / 2 && v.len() >= n16 / 2);
     let mut i = 0;
@@ -195,6 +231,12 @@ pub fn webp_convert_argb_to_uv(argb: &[u32], u: &mut [u8], v: &mut [u8], src_wid
         i += 16;
     }
     if i < src_width {
-        webp_convert_argb_to_uv_c(&argb[i..], &mut u[i / 2..], &mut v[i / 2..], src_width - i, do_store);
+        webp_convert_argb_to_uv_c(
+            &argb[i..],
+            &mut u[i / 2..],
+            &mut v[i / 2..],
+            src_width - i,
+            do_store,
+        );
     }
 }

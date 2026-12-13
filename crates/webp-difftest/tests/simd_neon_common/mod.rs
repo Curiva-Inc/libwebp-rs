@@ -46,7 +46,10 @@ impl Rng {
 pub fn both<R: PartialEq + std::fmt::Debug>(what: &str, f: impl Fn() -> R) {
     let a = with_simd_disabled(&f);
     #[cfg(target_arch = "aarch64")]
-    assert!(with_simd_forced(webp::dsp::cpu::have_neon), "NEON must be reported on aarch64");
+    assert!(
+        with_simd_forced(webp::dsp::cpu::have_neon),
+        "NEON must be reported on aarch64"
+    );
     let b = with_simd_forced(&f);
     assert_eq!(a, b, "NEON != scalar: {what}");
 }

@@ -38,7 +38,11 @@ fn neon_lossless_matches_scalar() {
             vp8l_add_green_to_blue_and_red(&src, np, &mut d);
             d
         });
-        let m = Multipliers { green_to_red: rng.byte(), green_to_blue: rng.byte(), red_to_blue: rng.byte() };
+        let m = Multipliers {
+            green_to_red: rng.byte(),
+            green_to_blue: rng.byte(),
+            red_to_blue: rng.byte(),
+        };
         both("transform_color_inverse", || {
             let mut d = vec![0x1234_5678u32; np + 1];
             vp8l_transform_color_inverse(&m, &src, np, &mut d);
@@ -77,7 +81,11 @@ fn neon_lossless_enc_matches_scalar() {
             vp8l_subtract_green_from_blue_and_red(&mut d, np);
             d
         });
-        let m = Multipliers { green_to_red: rng.byte(), green_to_blue: rng.byte(), red_to_blue: rng.byte() };
+        let m = Multipliers {
+            green_to_red: rng.byte(),
+            green_to_blue: rng.byte(),
+            red_to_blue: rng.byte(),
+        };
         both("transform_color", || {
             let mut d = data.clone();
             vp8l_transform_color(&m, &mut d, np);
@@ -96,7 +104,9 @@ fn neon_lossless_enc_matches_scalar() {
             a
         };
         let (xs, ys) = (mk(&mut rng, iter % 2 == 0), mk(&mut rng, iter % 3 == 0));
-        both("combined_shannon_entropy", || vp8l_combined_shannon_entropy(&xs, &ys));
+        both("combined_shannon_entropy", || {
+            vp8l_combined_shannon_entropy(&xs, &ys)
+        });
         cases += 3;
     }
     println!("{cases} NEON-vs-scalar differential cases matched (lossless encoder dsp)");

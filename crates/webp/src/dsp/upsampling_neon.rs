@@ -155,7 +155,11 @@ fn convert_row8<const FMT: u8>(src_y: &[u8], uv: &[u8], out: &mut [u8], cur_x: u
     let mut i = 0;
     while i < n {
         let off = (cur_x + i) * xs;
-        convert8::<FMT>(&src_y[cur_x + i..cur_x + i + 8], &uv[i..], &mut out[off..off + 8 * xs]);
+        convert8::<FMT>(
+            &src_y[cur_x + i..cur_x + i + 8],
+            &uv[i..],
+            &mut out[off..off + 8 * xs],
+        );
         i += 8;
     }
 }
@@ -202,7 +206,12 @@ fn upsample_line_pair<const FMT: u8>(
     if let Some(by) = bottom_y {
         let u0 = (cur_u[0] as i32 + u_diag) >> 1;
         let v0 = (cur_v[0] as i32 + v_diag) >> 1;
-        yuv_to_px::<FMT>(by[0], u0 as u8, v0 as u8, bottom_dst.as_deref_mut().unwrap());
+        yuv_to_px::<FMT>(
+            by[0],
+            u0 as u8,
+            v0 as u8,
+            bottom_dst.as_deref_mut().unwrap(),
+        );
     }
 
     let (mut tu, mut cu, mut tv, mut cv) = (top_u, cur_u, top_v, cur_v);
@@ -211,7 +220,13 @@ fn upsample_line_pair<const FMT: u8>(
         upsample_16_pixels(tv, cv, &mut uv_buf[16..]);
         convert_row8::<FMT>(top_y, &uv_buf, top_dst, 16 * block + 1, 16);
         if let Some(by) = bottom_y {
-            convert_row8::<FMT>(by, &uv_buf[32..], bottom_dst.as_deref_mut().unwrap(), 16 * block + 1, 16);
+            convert_row8::<FMT>(
+                by,
+                &uv_buf[32..],
+                bottom_dst.as_deref_mut().unwrap(),
+                16 * block + 1,
+                16,
+            );
         }
         tu = &tu[8..];
         cu = &cu[8..];
@@ -223,7 +238,13 @@ fn upsample_line_pair<const FMT: u8>(
     upsample_last_block(tv, cv, leftover, &mut uv_buf[16..]);
     convert_row1::<FMT>(top_y, &uv_buf, top_dst, last_pos, len - last_pos);
     if let Some(by) = bottom_y {
-        convert_row1::<FMT>(by, &uv_buf[32..], bottom_dst.as_deref_mut().unwrap(), last_pos, len - last_pos);
+        convert_row1::<FMT>(
+            by,
+            &uv_buf[32..],
+            bottom_dst.unwrap(),
+            last_pos,
+            len - last_pos,
+        );
     }
 }
 
@@ -241,7 +262,9 @@ macro_rules! neon_upsample_func {
             bottom_dst: Option<&mut [u8]>,
             len: usize,
         ) {
-            upsample_line_pair::<{ $fmt }>(top_y, bottom_y, top_u, top_v, cur_u, cur_v, top_dst, bottom_dst, len)
+            upsample_line_pair::<{ $fmt }>(
+                top_y, bottom_y, top_u, top_v, cur_u, cur_v, top_dst, bottom_dst, len,
+            )
         }
     };
 }

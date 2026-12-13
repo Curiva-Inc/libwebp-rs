@@ -6,11 +6,18 @@ use webp::utils::rescaler::Rescaler;
 #[test]
 fn neon_rescaler_matches_scalar() {
     let mut rng = Rng(0x2e5c_9999_0000_0001);
-    let sizes = [1, 2, 3, 5, 7, 8, 9, 15, 16, 17, 31, 33, 64, 65, 100, 129, 257];
+    let sizes = [
+        1, 2, 3, 5, 7, 8, 9, 15, 16, 17, 31, 33, 64, 65, 100, 129, 257,
+    ];
     let mut cases = 0u64;
     for _ in 0..1200 {
         let pick = |rng: &mut Rng| sizes[rng.below(sizes.len() as u32) as usize];
-        let (sw, sh, dw, dh) = (pick(&mut rng), pick(&mut rng), pick(&mut rng), pick(&mut rng));
+        let (sw, sh, dw, dh) = (
+            pick(&mut rng),
+            pick(&mut rng),
+            pick(&mut rng),
+            pick(&mut rng),
+        );
         let nch = [1, 1, 3, 4, 2][rng.below(5) as usize];
         let dst_stride = dw * nch + rng.below(5) as i32;
         let src_stride = (sw * nch) as usize + rng.below(4) as usize;

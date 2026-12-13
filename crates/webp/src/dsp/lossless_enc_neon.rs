@@ -23,7 +23,10 @@ pub fn vp8l_subtract_green_from_blue_and_red(argb_data: &mut [u32], num_pixels: 
         unsafe {
             let shuffle = vld1_u8(GREEN_SHUFFLE.as_ptr());
             let argb = vld1q_u8(s.as_ptr() as *const u8);
-            let greens = vcombine_u8(vtbl1_u8(vget_low_u8(argb), shuffle), vtbl1_u8(vget_high_u8(argb), shuffle));
+            let greens = vcombine_u8(
+                vtbl1_u8(vget_low_u8(argb), shuffle),
+                vtbl1_u8(vget_high_u8(argb), shuffle),
+            );
             vst1q_u8(s.as_mut_ptr() as *mut u8, vsubq_u8(argb, greens));
         }
         i += 4;
@@ -36,7 +39,11 @@ pub fn vp8l_subtract_green_from_blue_and_red(argb_data: &mut [u32], num_pixels: 
 pub fn vp8l_transform_color(m: &Multipliers, argb_data: &mut [u32], num_pixels: usize) {
     // sign-extended multiplying constants, pre-shifted by 6.
     let cst = |x: u8| -> i16 { (((x as i32) << 8) as i16) >> 6 };
-    let (gb, gr, rb) = (cst(m.green_to_blue), cst(m.green_to_red), cst(m.red_to_blue));
+    let (gb, gr, rb) = (
+        cst(m.green_to_blue),
+        cst(m.green_to_red),
+        cst(m.red_to_blue),
+    );
     let rbv: [i16; 8] = [gb, gr, gb, gr, gb, gr, gb, gr];
     let b2: [i16; 8] = [0, rb, 0, rb, 0, rb, 0, rb];
     const K0G0G: [u8; 8] = [255, 1, 255, 1, 255, 5, 255, 5];
@@ -52,7 +59,10 @@ pub fn vp8l_transform_color(m: &Multipliers, argb_data: &mut [u32], num_pixels: 
             let mask_rb = vdupq_n_u32(0x00ff00ff); // red-blue masks
             let inv = vld1q_u8(s.as_ptr() as *const u8);
             // 0 g 0 g
-            let greens = vcombine_u8(vtbl1_u8(vget_low_u8(inv), shuffle), vtbl1_u8(vget_high_u8(inv), shuffle));
+            let greens = vcombine_u8(
+                vtbl1_u8(vget_low_u8(inv), shuffle),
+                vtbl1_u8(vget_high_u8(inv), shuffle),
+            );
             // x dr  x db1
             let a = vqdmulhq_s16(vreinterpretq_s16_u8(greens), mults_rb);
             // r 0   b   0
@@ -92,8 +102,18 @@ pub fn vp8l_combined_shannon_entropy(x: &[u32; 256], y: &[u32; 256]) -> u64 {
     unsafe {
         let ld = |a: &[u32; 256], o: usize| vld1q_u32(a[o..o + 4].as_ptr());
         // unconditionally process the non-zero elements of the array.
-        let (mut ax0, mut ax1, mut ax2, mut ax3) = (vdupq_n_u32(0), vdupq_n_u32(0), vdupq_n_u32(0), vdupq_n_u32(0));
-        let (mut ay0, mut ay1, mut ay2, mut ay3) = (vdupq_n_u32(0), vdupq_n_u32(0), vdupq_n_u32(0), vdupq_n_u32(0));
+        let (mut ax0, mut ax1, mut ax2, mut ax3) = (
+            vdupq_n_u32(0),
+            vdupq_n_u32(0),
+            vdupq_n_u32(0),
+            vdupq_n_u32(0),
+        );
+        let (mut ay0, mut ay1, mut ay2, mut ay3) = (
+            vdupq_n_u32(0),
+            vdupq_n_u32(0),
+            vdupq_n_u32(0),
+            vdupq_n_u32(0),
+        );
         let mut i = 0;
         while i < 256 {
             ax0 = vaddq_u32(ax0, ld(x, i));
@@ -107,7 +127,10 @@ pub fn vp8l_combined_shannon_entropy(x: &[u32; 256], y: &[u32; 256]) -> u64 {
             i += 16;
         }
         let sum_x = vaddvq_u32(vaddq_u32(vaddq_u32(ax0, ax1), vaddq_u32(ax2, ax3)));
-        let sum_xy = sum_x.wrapping_add(vaddvq_u32(vaddq_u32(vaddq_u32(ay0, ay1), vaddq_u32(ay2, ay3))));
+        let sum_xy = sum_x.wrapping_add(vaddvq_u32(vaddq_u32(
+            vaddq_u32(ay0, ay1),
+            vaddq_u32(ay2, ay3),
+        )));
 
         let mut i = 0;
         while i < 256 {
@@ -136,6 +159,8 @@ pub fn vp8l_combined_shannon_entropy(x: &[u32; 256], y: &[u32; 256]) -> u64 {
             }
             i += 16;
         }
-        vp8l_fast_slog2(sum_x).wrapping_add(vp8l_fast_slog2(sum_xy)).wrapping_sub(retval)
+        vp8l_fast_slog2(sum_x)
+            .wrapping_add(vp8l_fast_slog2(sum_xy))
+            .wrapping_sub(retval)
     }
 }
