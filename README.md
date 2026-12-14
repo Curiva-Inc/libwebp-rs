@@ -54,6 +54,29 @@ claim below is "N cases matched", never "identical".
 - Picture views (`WebPPictureView`) alias their source (planes are `Plane`s: shared storage plus an offset), like
   the C. The one behaviour that differs: a view that outlives its source stays valid (C leaves it dangling).
 
+## Fuzzing
+
+`crates/webp-fuzz` ports upstream's fuzz harnesses (`tests/fuzzer/*.cc` and `fuzzer/sharpyuv_fuzzer.cc`: dec, simple_api,
+advanced_api, animation_api, animdecoder, anim_util, webp_info, imageio, mux_demux_api, enc, enc_dec, animencoder,
+huffman, sharpyuv) and drives them with a deterministic, dependency-free mutation engine (bit flips, byte
+replacement, insert / delete / duplicate / splice, `fuzz.dict` tokens, RIFF / chunk-size / VP8 / VP8L header mutations,
+truncation). Each harness is `fn fuzz_one(data: &[u8])` (libFuzzer shape). It runs the port and the original C on the
+same input and compares statuses and outputs (pixels, encoded bytes, demux and mux results); a port panic, an overflow
+check or a violated upstream invariant is reported as well. Seeds come from the libwebp test-data directory
+(`WEBP_TEST_DATA`, optional), from files the port's own encoder writes, and from upstream's `img_*.h` images and
+`fuzz.dict`, which `build.rs` derives from the pinned original tree at build time (nothing is copied into this repository).
+
+```
+cargo run --release -p webp-fuzz -- --target all --time-limit 600 --out-dir fuzz-findings
+cargo run --release -p webp-fuzz -- --target enc --iterations 100000 --seed 7
+cargo run --release -p webp-fuzz -- --target dec --reproduce fuzz-findings/<file>.bin
+cargo test  --release -p webp-fuzz          # smoke run: WEBP_FUZZ_SMOKE_SECS per harness (default 20)
+```
+
+Reproducers (minimised) go to the git-ignored `fuzz-findings/`. Build with `--features simd` (separate target
+directory) to compare the port's SIMD code against the original's NEON build instead of scalar against scalar. Fuzzing
+can only find bugs, never prove their absence: `docs/fuzzing-campaign.md` states what was run and found.
+
 ## Layout
 
 - `crates/webp` - the library (no third-party dependencies; `unsafe` only in SIMD modules, behind `target_arch` cfgs).

@@ -3,3 +3,5 @@ corpus/
 oracle
 oracle/
 target/
+fuzz-findings/
+out-*/

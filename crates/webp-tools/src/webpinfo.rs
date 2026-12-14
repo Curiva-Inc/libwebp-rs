@@ -1082,6 +1082,34 @@ fn analyze_webp(ctx: &mut Ctx, w: &mut Info, data: &[u8]) -> Status {
     status
 }
 
+/// Entry point for the differential fuzz harness (mirrors upstream's `webp_info_fuzzer`: quiet, bitstream
+/// parsing on). Returns the status code (the C enum value) followed by the counters of `WebPInfo`, in the
+/// order c/fz_tools.c emits them.
+pub fn analyze_for_fuzz(data: &[u8]) -> Vec<i64> {
+    let mut ctx = Ctx::default();
+    let mut w = Info {
+        quiet: true,
+        show_summary: false,
+        show_diagnosis: false,
+        parse_bitstream: true,
+        ..Default::default()
+    };
+    let st = analyze_webp(&mut ctx, &mut w, data);
+    let mut v = vec![st as i64, w.canvas_width as i64, w.canvas_height as i64, w.loop_count as i64, w.num_frames as i64];
+    v.extend(w.chunk_counts.iter().map(|&c| c as i64));
+    v.extend(w.anmf_subchunk_counts.iter().map(|&c| c as i64));
+    v.extend([
+        w.bgcolor as i64,
+        w.feature_flags as i64,
+        w.has_alpha as i64,
+        w.frame_width as i64,
+        w.frame_height as i64,
+        w.anim_frame_data_size as i64,
+        w.num_warnings as i64,
+    ]);
+    v
+}
+
 fn help(ctx: &mut Ctx) {
     out!(ctx, "{}", include_str!("help/webpinfo.txt"));
 }

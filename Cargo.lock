@@ -946,6 +946,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "webp-fuzz"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "webp",
+ "webp-imageio",
+ "webp-oracle",
+ "webp-tools",
+]
+
+[[package]]
 name = "webp-imageio"
 version = "0.1.0"
 dependencies = [
