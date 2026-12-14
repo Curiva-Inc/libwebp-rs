@@ -44,7 +44,7 @@ fn lockstep(what: &str, input: &[u8], cfg: &Cfg, dict: Option<&[u8]>, calls: &mu
         n_call += 1;
         let flush = if last {
             Z_FINISH
-        } else if cfg.flush_every != 0 && n_call % cfg.flush_every == 0 {
+        } else if cfg.flush_every != 0 && n_call.is_multiple_of(cfg.flush_every) {
             cfg.mid_flush
         } else {
             Z_NO_FLUSH
@@ -397,12 +397,4 @@ fn deflate_gzip_header() {
         n += 1;
     }
     eprintln!("deflate_gzip_header: {n} cases matched ({calls} deflate() calls compared)");
-}
-
-fn uncompress_gz(data: &[u8], cap: usize) -> (i32, Vec<u8>, usize) {
-    let mut inf = c::CInflate::new(31).unwrap();
-    let mut out = vec![0u8; cap + 10];
-    let (r, ui, uo) = inf.inflate(data, &mut out, Z_FINISH);
-    out.truncate(uo);
-    (if r == Z_STREAM_END { Z_OK } else { r }, out, ui)
 }

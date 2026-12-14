@@ -358,7 +358,7 @@ fn cwebp_reads_png_chunks_like_c() {
                     }
                     if variant & 2 != 0 {
                         c = c.gama([45455, 100000, 22727, 70000][rng.range(4) as usize]);
-                    } else if n % 2 == 0 {
+                    } else if n.is_multiple_of(2) {
                         c = c.srgb(0);
                     }
                     c = c.exif(&[b'M', b'M', 0, 42, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0]);

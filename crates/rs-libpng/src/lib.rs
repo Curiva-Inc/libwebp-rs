@@ -1,4 +1,5 @@
-//! Pure-Rust port of the libpng 1.6.59 *read* path (the entry points used by libwebp's `imageio/pngdec.c`).
+//! Pure-Rust port of libpng 1.6.59: the *read* path (the entry points used by libwebp's `imageio/pngdec.c`) in this
+//! module tree and the *write* path used by `WebPWritePNG` in [`write`].
 //!
 //! The structure follows the C sources of libpng (`png_struct` is [`PngRead`], `png_info` is [`Info`]); every
 //! function carries a `// C: file.c:function` pointer to the code it ports. Errors that libpng raises with

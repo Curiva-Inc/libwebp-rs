@@ -46,7 +46,7 @@ pub fn gen_input(kind: u32, len: usize, rng: &mut Rng) -> Vec<u8> {
             while v.len() < len {
                 let b = rng.byte();
                 let n = 1 + rng.range(300) as usize;
-                v.extend(std::iter::repeat(b).take(n));
+                v.extend(std::iter::repeat_n(b, n));
             }
             v.truncate(len);
             v
