@@ -9,7 +9,6 @@ pub(crate) const FAXMODE_BYTEALIGN: i32 = 0x0004;
 pub(crate) const FAXMODE_WORDALIGN: i32 = 0x0008;
 const GROUP3OPT_2DENCODING: u32 = 0x1;
 
-const S_NULL: u8 = 0;
 const S_PASS: u8 = 1;
 const S_HORIZ: u8 = 2;
 const S_V0: u8 = 3;

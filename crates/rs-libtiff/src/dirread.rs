@@ -611,21 +611,6 @@ impl<'a> Tiff<'a> {
         self.err("MissingRequired", format!("TIFF directory is missing required \"{}\" field", tagname));
     }
 
-    fn check_dir_count(&self, e: &mut DirEntry, count: u32) -> bool {
-        if count as u64 > e.count {
-            let n = self.field_with_tag(e.tag as u32).map(|f| f.name.to_string()).unwrap_or("unknown tagname".into());
-            self.warn(&self.name, format!("incorrect count for field \"{}\" ({}, expecting {}); tag ignored", n, e.count, count));
-            false
-        } else if (count as u64) < e.count {
-            let n = self.field_with_tag(e.tag as u32).map(|f| f.name.to_string()).unwrap_or("unknown tagname".into());
-            self.warn(&self.name, format!("incorrect count for field \"{}\" ({}, expecting {}); tag trimmed", n, e.count, count));
-            e.count = count as u64;
-            true
-        } else {
-            true
-        }
-    }
-
     // ------------------------------------------------------------ normal tags
     /// `TIFFFetchNormalTag`.
     fn fetch_normal_tag(&mut self, dp: &mut DirEntry, recover: bool) -> bool {
@@ -1081,8 +1066,8 @@ impl<'a> Tiff<'a> {
         if rowblockbytes > STRIP_SIZE_DEFAULT {
             stripbytes = rowblockbytes;
             rowsperstrip = rowblock;
-        } else if rowblockbytes > 0 {
-            let rbps = (STRIP_SIZE_DEFAULT / rowblockbytes) as u32;
+        } else if let Some(q) = STRIP_SIZE_DEFAULT.checked_div(rowblockbytes).filter(|_| rowblockbytes > 0) {
+            let rbps = q as u32;
             rowsperstrip = rbps.wrapping_mul(rowblock);
             stripbytes = rbps as u64 * rowblockbytes;
         } else {
@@ -1223,7 +1208,7 @@ impl<'a> Tiff<'a> {
         dir.iter().position(|e| e.tag as u32 == tag)
     }
 
-    fn read_directory_body(&mut self, dir: &mut Vec<DirEntry>, bitspersample_read: &mut bool) -> bool {
+    fn read_directory_body(&mut self, dir: &mut [DirEntry], bitspersample_read: &mut bool) -> bool {
         let module = "TIFFReadDirectory";
         if let Some(i) = Self::find_entry(dir, TIFFTAG_SAMPLESPERPIXEL) {
             let mut dp = dir[i];

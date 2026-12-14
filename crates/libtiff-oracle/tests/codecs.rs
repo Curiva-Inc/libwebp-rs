@@ -26,7 +26,7 @@ fn ccitt_codecs() {
         if s.compression == COMP_CCITTFAX3 {
             s.group3opts = rng.pick(&[0, 1, 4, 5, 8]);
         }
-        if rng.next() % 3 == 0 {
+        if rng.next().is_multiple_of(3) {
             s.tile_w = rng.pick(&[16, 32, 64]);
             s.tile_h = rng.pick(&[16, 32]);
         } else {

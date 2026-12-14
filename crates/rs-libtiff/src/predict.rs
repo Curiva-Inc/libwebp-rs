@@ -243,11 +243,6 @@ fn dec_p(t: &Tiff, buf: &mut [u8], cc: i64) -> bool {
     }
 }
 
-/// `PredictorDecodeRow`'s post-step (the codec's row decode already ran).
-pub(crate) fn decode_row_post(t: &Tiff, op: &mut [u8], occ: i64) -> bool {
-    dec_p(t, op, occ)
-}
-
 /// `PredictorDecodeTile`'s post-step (used for strips and tiles).
 pub(crate) fn decode_tile_post(t: &Tiff, op: &mut [u8], occ0: i64) -> bool {
     let rowsize = t.pred.rowsize;

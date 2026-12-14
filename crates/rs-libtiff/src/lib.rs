@@ -1,5 +1,11 @@
 //! A pure-Rust port of the part of libtiff (v4.7.2) that libwebp's `imageio/tiffdec.c` uses.
-#![allow(clippy::too_many_arguments, clippy::needless_range_loop, clippy::manual_range_contains)]
+#![allow(
+    clippy::too_many_arguments,
+    clippy::needless_range_loop,
+    clippy::manual_range_contains,
+    // the C control flow (buffer allocated lazily on the first tile/strip) is kept as is
+    clippy::unnecessary_unwrap
+)]
 
 mod codecs;
 mod color;

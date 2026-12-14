@@ -199,7 +199,7 @@ pub fn dump(data: &[u8]) -> (Option<String>, Vec<String>) {
     } else {
         // SAFETY: NUL-terminated string from the shim, freed once afterwards.
         let s = unsafe { CStr::from_ptr(p).to_string_lossy().into_owned() };
-        unsafe { lt_free(p as *mut u8) };
+        unsafe { lt_free(p.cast::<u8>()) };
         Some(s)
     };
     (s, log_lines(log()))
@@ -239,6 +239,9 @@ pub fn dims(data: &[u8]) -> (bool, i32, i32, Vec<String>) {
     (ok, w, h, log_lines(log()))
 }
 
+/// Y, U, V and optional A planes.
+pub type Yuva = (Vec<u8>, Vec<u8>, Vec<u8>, Option<Vec<u8>>);
+
 /// Result of [`dec`]: the original `ReadTIFF` of libwebp's imageio/tiffdec.c.
 pub struct DecResult {
     pub ok: bool,
@@ -247,7 +250,7 @@ pub struct DecResult {
     /// ARGB words when the picture was imported as ARGB (`use_argb` 1), else empty.
     pub argb: Vec<u32>,
     /// Y, U, V (and A when present) planes, tightly packed, when imported as YUV(A).
-    pub yuva: Option<(Vec<u8>, Vec<u8>, Vec<u8>, Option<Vec<u8>>)>,
+    pub yuva: Option<Yuva>,
     pub exif: Vec<u8>,
     pub icc: Vec<u8>,
     pub xmp: Vec<u8>,
@@ -279,7 +282,7 @@ pub fn dec(data: &[u8], keep_alpha: bool, use_argb: bool, want_meta: bool) -> De
                 r.argb = vec![0u32; w as usize * hh as usize];
                 lt_dec_get_argb(h, r.argb.as_mut_ptr());
             } else {
-                let (n, nuv) = (w as usize * hh as usize, ((w as usize + 1) / 2) * ((hh as usize + 1) / 2));
+                let (n, nuv) = (w as usize * hh as usize, (w as usize).div_ceil(2) * (hh as usize).div_ceil(2));
                 let (mut y, mut u, mut v) = (vec![0u8; n], vec![0u8; nuv], vec![0u8; nuv]);
                 let has_a = lt_dec_has_a(h) != 0;
                 let mut a = vec![0u8; if has_a { n } else { 0 }];

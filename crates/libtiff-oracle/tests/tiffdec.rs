@@ -16,7 +16,7 @@ struct PortDec {
     width: i32,
     height: i32,
     argb: Vec<u32>,
-    yuva: Option<(Vec<u8>, Vec<u8>, Vec<u8>, Option<Vec<u8>>)>,
+    yuva: Option<libtiff_oracle::Yuva>,
     exif: Vec<u8>,
     icc: Vec<u8>,
     xmp: Vec<u8>,
@@ -127,7 +127,7 @@ fn compare(data: &[u8], keep_alpha: bool, use_argb: bool, want_meta: bool) -> Op
 
 fn make_metadata(r: &mut Rng) -> (Vec<u8>, Vec<u8>) {
     let mk = |r: &mut Rng, n: usize| (0..n).map(|_| r.next() as u8).collect::<Vec<u8>>();
-    let (a, b) = (r.next() % 2 == 0, r.next() % 2 == 0);
+    let (a, b) = (r.next().is_multiple_of(2), r.next().is_multiple_of(2));
     let (na, nb) = (1 + r.next() as usize % 300, 1 + r.next() as usize % 200);
     let icc = if a { mk(r, na) } else { Vec::new() };
     let xmp = if b { mk(r, nb) } else { Vec::new() };
@@ -148,7 +148,7 @@ fn tiffdec_matches_c_on_written_corpus() {
             skipped += 1;
             continue;
         };
-        let (keep_alpha, use_argb, want_meta) = (rng.next() % 2 == 0, rng.next() % 3 != 0, rng.next() % 3 != 0);
+        let (keep_alpha, use_argb, want_meta) = (rng.next().is_multiple_of(2), !rng.next().is_multiple_of(3), !rng.next().is_multiple_of(3));
         compared += 1;
         if o::dec(&data, keep_alpha, use_argb, want_meta).ok {
             decoded += 1;
@@ -193,7 +193,7 @@ fn tiffdec_matches_c_on_damaged_files_and_odd_inputs() {
         let Some((data, _)) = o::write(&spec, &icc, &xmp) else { continue };
         for _ in 0..3 {
             let d = mutate(&data, &mut rng);
-            let (keep_alpha, use_argb) = (rng.next() % 2 == 0, rng.next() % 2 == 0);
+            let (keep_alpha, use_argb) = (rng.next().is_multiple_of(2), rng.next().is_multiple_of(2));
             compared += 1;
             if o::dec(&d, keep_alpha, use_argb, true).ok {
                 decoded += 1;

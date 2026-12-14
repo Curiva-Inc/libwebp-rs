@@ -367,9 +367,7 @@ impl<'a> Tiff<'a> {
             return tilesize;
         }
         let mut size = size;
-        if size == -1 {
-            size = tilesize;
-        } else if size > tilesize {
+        if size == -1 || size > tilesize {
             size = tilesize;
         }
         if !self.fill_tile(tile) {

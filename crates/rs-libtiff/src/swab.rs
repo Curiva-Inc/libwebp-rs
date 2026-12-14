@@ -2,22 +2,22 @@
 use crate::tiff::PostDecode;
 
 pub fn swab_array_of_short(b: &mut [u8]) {
-    for c in b.chunks_exact_mut(2) {
+    for c in b.as_chunks_mut::<2>().0 {
         c.swap(0, 1);
     }
 }
 pub fn swab_array_of_triple(b: &mut [u8]) {
-    for c in b.chunks_exact_mut(3) {
+    for c in b.as_chunks_mut::<3>().0 {
         c.swap(0, 2);
     }
 }
 pub fn swab_array_of_long(b: &mut [u8]) {
-    for c in b.chunks_exact_mut(4) {
+    for c in b.as_chunks_mut::<4>().0 {
         c.reverse();
     }
 }
 pub fn swab_array_of_long8(b: &mut [u8]) {
-    for c in b.chunks_exact_mut(8) {
+    for c in b.as_chunks_mut::<8>().0 {
         c.reverse();
     }
 }

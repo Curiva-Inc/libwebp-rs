@@ -3,8 +3,6 @@ use std::borrow::Cow;
 
 use crate::consts::*;
 
-pub const TIFF_NOTYPE: u16 = 0;
-pub const TIFF_ANY: u16 = 0;
 pub const TIFF_BYTE: u16 = 1;
 pub const TIFF_ASCII: u16 = 2;
 pub const TIFF_SHORT: u16 = 3;

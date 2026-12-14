@@ -123,6 +123,7 @@ pub(crate) fn new_inflater() -> Option<Box<dyn Inflater>> {
     INFLATER.lock().unwrap_or_else(|e| e.into_inner()).map(|f| f())
 }
 
+#[allow(dead_code)] // used once the JPEG-in-TIFF layer is written
 pub(crate) fn new_jpeg() -> Option<Box<dyn JpegStripDecoder>> {
     JPEG.lock().unwrap_or_else(|e| e.into_inner()).map(|f| f())
 }

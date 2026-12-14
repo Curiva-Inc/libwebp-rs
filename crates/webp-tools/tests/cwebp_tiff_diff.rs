@@ -136,21 +136,21 @@ fn cwebp_tiff_matches_c() {
         s.seed = rng.next() | 1;
         s.entropy = rng.pick(&[0, 1, 2]);
         s.bigendian = rng.pick(&[0, 1]);
-        s.bigtiff = (rng.next() % 8 == 0) as i32;
+        s.bigtiff = (rng.next().is_multiple_of(8)) as i32;
         s.orientation = rng.pick(&[0, 1, 2, 3, 4, 5, 6, 7, 8]);
-        s.planar = if spp > 1 && rng.next() % 3 == 0 { 2 } else { 1 };
-        if rng.next() % 3 == 0 {
+        s.planar = if spp > 1 && rng.next().is_multiple_of(3) { 2 } else { 1 };
+        if rng.next().is_multiple_of(3) {
             s.tile_w = rng.pick(&[16, 32, 48]);
             s.tile_h = rng.pick(&[16, 32]);
         } else {
             s.rows_per_strip = rng.pick(&[0, 0, 1, 3, 16]);
         }
-        s.compression = if bps == 1 && spp == 1 && photometric < 2 && rng.next() % 3 == 0 {
+        s.compression = if bps == 1 && spp == 1 && photometric < 2 && rng.next().is_multiple_of(3) {
             4 // CCITT G4
         } else {
             rng.pick(&[1u16, 1, 32773, 5, 5])
         };
-        if s.compression == 5 && bps >= 8 && rng.next() % 2 == 0 {
+        if s.compression == 5 && bps >= 8 && rng.next().is_multiple_of(2) {
             s.predictor = 2;
         }
         if photometric == 6 {
@@ -162,7 +162,7 @@ fn cwebp_tiff_matches_c() {
         if photometric == 8 || photometric == 6 {
             s.whitepoint_etc = 1;
         }
-        let with_meta = rng.next() % 4 == 0;
+        let with_meta = rng.next().is_multiple_of(4);
         let icc: Vec<u8> = (0..(40 + rng.next() % 200)).map(|_| rng.next() as u8).collect();
         let xmp: Vec<u8> = b"<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf/></x:xmpmeta>".to_vec();
         let Some((data, _)) = lt::write(&s, if with_meta { &icc } else { &[] }, if with_meta { &xmp } else { &[] }) else {

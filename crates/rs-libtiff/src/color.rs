@@ -9,6 +9,7 @@ fn fix(x: f32) -> i32 {
 }
 
 /// `CLAMP(f, min, max)` for floats (NaN maps to `min`).
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // the negated form is what gives NaN -> min
 fn clamp_f(f: f32, min: f32, max: f32) -> f32 {
     if !(f >= min) {
         min
@@ -29,6 +30,7 @@ fn clamp_w(v: f32, vmin: f32, vmax: f32) -> f32 {
     }
 }
 
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // C `!(fabs(x - y) > 0.0)`: true for NaN as well
 fn float_eq(x: f32, y: f32) -> bool {
     !((x - y).abs() > 0.0)
 }
@@ -66,6 +68,7 @@ impl YCbCrToRgb {
         let f4 = lb * f3 / lg;
         let d4 = -fix(clamp_f(f4, 0.0, 2.0));
         let mut x = -128i32;
+        #[allow(clippy::explicit_counter_loop)] // mirrors the C loop (x and i advance together)
         for i in 0..256usize {
             let cr = clamp_w(code2v(x, rbw[4] - 128.0, rbw[5] - 128.0, 127.0), -128.0 * 32.0, 128.0 * 32.0) as i32;
             let cb = clamp_w(code2v(x, rbw[2] - 128.0, rbw[3] - 128.0, 127.0), -128.0 * 32.0, 128.0 * 32.0) as i32;

@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use libtiff_oracle as o;
 
+#[allow(clippy::too_many_arguments)]
 /// Little-endian classic TIFF, one gray sample per pixel, `rows_per_strip` rows per strip, each strip holding the
 /// given raw bytes.
 fn build(w: u32, h: u32, bps: u16, compression: u16, photometric: u16, rps: u32, strips: &[Vec<u8>], fill_order: u16) -> Vec<u8> {
@@ -134,7 +135,7 @@ fn predictors_on_all_sample_widths() {
     for i in 0..4000usize {
         let spp = rng.pick(&[1u16, 3, 4]);
         let bps = rng.pick(&[8u16, 16, 32, 64]);
-        let float = rng.next() % 3 == 0 && bps >= 16;
+        let float = rng.next().is_multiple_of(3) && bps >= 16;
         let mut s = o::Spec { width: 1, height: 1, spp, bps, photometric: if spp == 1 { 1 } else { 2 }, ..Default::default() };
         let (w, h) = rng.pick(&[(1u32, 1u32), (13, 7), (16, 16), (40, 24), (5, 5), (33, 31)]);
         s.width = w;
@@ -142,13 +143,13 @@ fn predictors_on_all_sample_widths() {
         s.compression = rng.pick(&[COMP_LZW, COMP_ADOBE_DEFLATE, COMP_DEFLATE]);
         s.predictor = if float { 3 } else { 2 };
         s.sampleformat = if float { 3 } else { rng.pick(&[0, 1, 2]) };
-        s.planar = if spp > 1 && rng.next() % 3 == 0 { 2 } else { 1 };
+        s.planar = if spp > 1 && rng.next().is_multiple_of(3) { 2 } else { 1 };
         s.extra_count = if spp == 4 { 1 } else { 0 };
         s.extra[0] = 2;
         s.seed = rng.next() | 1;
         s.entropy = rng.pick(&[0, 1, 2]);
         s.bigendian = rng.pick(&[0, 1]);
-        if rng.next() % 3 == 0 {
+        if rng.next().is_multiple_of(3) {
             s.tile_w = rng.pick(&[16, 32]);
             s.tile_h = rng.pick(&[16, 32]);
         } else {

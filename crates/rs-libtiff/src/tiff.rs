@@ -2,7 +2,6 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use crate::consts::*;
 use crate::fieldinfo::*;
 use crate::fieldtab::*;
 
@@ -73,7 +72,6 @@ fn emit(is_err: bool, module: Option<&str>, msg: &str) {
 
 pub const SEEK_SET: i32 = 0;
 pub const SEEK_CUR: i32 = 1;
-pub const SEEK_END: i32 = 2;
 /// `(toff_t)-1`.
 pub const SEEK_FAIL: u64 = u64::MAX;
 
@@ -142,7 +140,6 @@ pub const NON_EXISTENT_DIR: u32 = u32::MAX;
 pub const STRIP_SIZE_DEFAULT: u64 = 8192;
 
 // tif_flags
-pub const F_FILLORDER: u32 = 0x3;
 pub const F_CODERSETUP: u32 = 0x20;
 pub const F_SWAB: u32 = 0x80;
 pub const F_NOBITREV: u32 = 0x100;
@@ -366,6 +363,7 @@ pub struct Tiff<'a> {
     pub(crate) pred: crate::predict::PredState,
     /// Optional deflate and JPEG back-ends (see [`crate::traits`]).
     pub(crate) inflater: Option<Box<dyn crate::traits::Inflater>>,
+    #[allow(dead_code)] // reserved for the JPEG back-end, which is not wired yet (see traits.rs)
     pub(crate) jpeg: Option<Box<dyn crate::traits::JpegStripDecoder>>,
 }
 

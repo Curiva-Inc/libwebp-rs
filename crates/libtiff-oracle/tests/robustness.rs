@@ -27,7 +27,7 @@ fn metadata_dump_matches() {
     for i in 0..3000 {
         let col = cols[i % cols.len()];
         let mut s = make_spec(col, &mut rng);
-        if rng.next() % 2 == 0 {
+        if rng.next().is_multiple_of(2) {
             s.compression = rng.pick(&[COMP_NONE, COMP_LZW, COMP_PACKBITS]);
         }
         s.refbw = if col.photometric == 6 { s.refbw } else { rng.pick(&[0, 0, 1, 2]) };

@@ -469,7 +469,7 @@ impl<'a> Tiff<'a> {
             }
             TIFFTAG_TILEWIDTH => {
                 let v32 = val.u32();
-                if v32 % 16 != 0 {
+                if !v32.is_multiple_of(16) {
                     // read-only handle: warning only
                     self.warn(&self.name.clone(), format!("Nonstandard tile width {}, convert file", v32));
                 }
@@ -478,7 +478,7 @@ impl<'a> Tiff<'a> {
             }
             TIFFTAG_TILELENGTH => {
                 let v32 = val.u32();
-                if v32 % 16 != 0 {
+                if !v32.is_multiple_of(16) {
                     self.warn(&self.name.clone(), format!("Nonstandard tile length {}, convert file", v32));
                 }
                 self.dir.tilelength = v32;

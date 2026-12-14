@@ -55,7 +55,7 @@ pub fn norm_log(lines: &[String]) -> Vec<String> {
             if let Some(i) = s.find(".c:") {
                 let digits = s[i + 3..].chars().take_while(|c| c.is_ascii_digit()).count();
                 if digits > 0 {
-                    let start = s[..i].rfind(|c: char| c == ' ' || c == '|').map(|p| p + 1).unwrap_or(0);
+                    let start = s[..i].rfind([' ', '|']).map(|p| p + 1).unwrap_or(0);
                     let file = s[start..i].rsplit('/').next().unwrap_or("").to_string();
                     s = format!("{}{}.c:N{}", &s[..start], file, &s[i + 3 + digits..]);
                 }
@@ -164,17 +164,17 @@ pub fn make_spec(col: Colour, r: &mut Rng) -> libtiff_oracle::Spec {
     s.seed = r.next() | 1;
     s.entropy = r.pick(&[0, 1, 2]);
     s.bigendian = r.pick(&[0, 1]);
-    s.bigtiff = if r.next() % 8 == 0 { 1 } else { 0 };
+    s.bigtiff = if r.next().is_multiple_of(8) { 1 } else { 0 };
     s.orientation = r.pick(&[0, 1, 2, 3, 4, 5, 6, 7, 8]);
-    s.planar = if col.spp > 1 && r.next() % 3 == 0 { 2 } else { 1 };
-    if r.next() % 3 == 0 {
+    s.planar = if col.spp > 1 && r.next().is_multiple_of(3) { 2 } else { 1 };
+    if r.next().is_multiple_of(3) {
         s.tile_w = r.pick(&[16, 32, 48]);
         s.tile_h = r.pick(&[16, 32]);
     } else {
         s.rows_per_strip = r.pick(&[0, 0, 1, 2, 3, 5, 16]);
     }
     s.compression = r.pick(&[COMP_NONE, COMP_NONE, COMP_PACKBITS, COMP_LZW, COMP_LZW]);
-    if s.compression == COMP_LZW && col.bps >= 8 && r.next() % 2 == 0 {
+    if s.compression == COMP_LZW && col.bps >= 8 && r.next().is_multiple_of(2) {
         s.predictor = 2;
     }
     if col.photometric == 6 {
@@ -182,17 +182,17 @@ pub fn make_spec(col: Colour, r: &mut Rng) -> libtiff_oracle::Spec {
         let vs = r.pick(&[1u16, 2, 4]);
         s.ycc_h = hs;
         s.ycc_v = vs;
-        if r.next() % 2 == 0 {
+        if r.next().is_multiple_of(2) {
             s.ycc_pos = r.pick(&[1, 2]);
         }
-        if r.next() % 3 == 0 {
+        if r.next().is_multiple_of(3) {
             s.refbw = r.pick(&[1, 2]);
         }
     }
     if col.photometric == 8 || col.photometric == 6 {
         s.whitepoint_etc = 1;
     }
-    if r.next() % 8 == 0 {
+    if r.next().is_multiple_of(8) {
         s.fillorder = r.pick(&[1, 2]);
     }
     s
@@ -344,7 +344,7 @@ pub fn mutate(data: &[u8], rng: &mut Rng) -> Vec<u8> {
             // overwrite bytes in the header + directory area
             let k = 1 + rng.next() % 4;
             for _ in 0..k {
-                let region = d.len().min(400).max(1);
+                let region = d.len().clamp(1, 400);
                 let p = rng.next() as usize % region;
                 d[p] = rng.next() as u8;
             }
@@ -363,7 +363,7 @@ pub fn mutate(data: &[u8], rng: &mut Rng) -> Vec<u8> {
             // the tail, where the directory usually lives (libtiff writes it after the data)
             let k = 1 + rng.next() % 4;
             for _ in 0..k {
-                let back = rng.next() as usize % d.len().min(300).max(1);
+                let back = rng.next() as usize % d.len().clamp(1, 300);
                 let p = d.len().saturating_sub(back + 1);
                 if !d.is_empty() {
                     d[p] = rng.next() as u8;

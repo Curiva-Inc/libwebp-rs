@@ -179,10 +179,6 @@ fn flip_horizontally(raster: &mut [u32], w: u32, h: u32, wmin: u32) {
 }
 
 impl RgbaImage {
-    fn pal_index(&self, byte: u32, k: usize) -> usize {
-        byte as usize * self.ns + k
-    }
-
     /// Writes `h` rows of `w` pixels from packed 1/2/4 bit samples through a 256-entry map.
     fn put_packed(
         &self,
@@ -203,7 +199,7 @@ impl RgbaImage {
                 let byte = gb(buf, pp + (x / self.ns) as isize);
                 wr(ras, cp + x as isize, map.get(byte as usize * self.ns + x % self.ns).copied().unwrap_or(0));
             }
-            pp += ((w as usize + self.ns - 1) / self.ns) as isize;
+            pp += (w as usize).div_ceil(self.ns) as isize;
             cp += w as isize + toskew as isize;
             pp += fs;
         }
@@ -908,11 +904,10 @@ impl<'a> Tiff<'a> {
                     }
                 }
             }
-            PHOTOMETRIC_CIELAB => {
-                if img.spp == 3 && self.build_map(img) && (img.bps == 8 || img.bps == 16) {
+            PHOTOMETRIC_CIELAB
+                if img.spp == 3 && self.build_map(img) && (img.bps == 8 || img.bps == 16) => {
                     img.put = self.init_cielab_conversion(img);
                 }
-            }
             _ => {}
         }
         img.put != Put::None
@@ -955,8 +950,8 @@ impl<'a> Tiff<'a> {
                     img.put = Put::SepCmyk8;
                 }
             }
-            PHOTOMETRIC_YCBCR => {
-                if img.bps == 8 && img.spp == 3 && self.init_ycbcr_conversion(img) {
+            PHOTOMETRIC_YCBCR
+                if img.bps == 8 && img.spp == 3 && self.init_ycbcr_conversion(img) => {
                     let (hs, vs) = match self.get_field_defaulted(TIFFTAG_YCBCRSUBSAMPLING) {
                         Some(V::Pair(a, b)) => (a, b),
                         _ => (2, 2),
@@ -965,7 +960,6 @@ impl<'a> Tiff<'a> {
                         img.put = Put::SepYcc11;
                     }
                 }
-            }
             _ => {}
         }
         img.put != Put::None
@@ -1012,6 +1006,7 @@ impl<'a> Tiff<'a> {
             Some(V::F32s(v)) if v.len() >= 6 => v,
             _ => vec![0.0, 255.0, 128.0, 255.0, 128.0, 255.0],
         };
+        #[allow(clippy::neg_cmp_op_on_partial_ord)] // C `!(fabs(x - y) > 0.0)`
         let feq = |x: f32, y: f32| !((x - y).abs() > 0.0);
         if luma[0].is_nan() || luma[1].is_nan() || feq(luma[1], 0.0) || luma[2].is_nan() {
             self.err(module, "Invalid values for YCbCrCoefficients tag".into());
@@ -1032,7 +1027,9 @@ impl<'a> Tiff<'a> {
             Some(V::F32s(v)) if v.len() >= 2 => v,
             _ => vec![0.0, 0.0],
         };
-        if !((wp[1] - 0.0f32).abs() > 0.0) {
+        #[allow(clippy::neg_cmp_op_on_partial_ord)] // C `!(fabs(wp[1] - 0.0) > 0.0)`: also true for NaN
+        let wp1_zero = !((wp[1] - 0.0f32).abs() > 0.0);
+        if wp1_zero {
             self.err(module, "Invalid value for WhitePoint tag.".into());
             return Put::None;
         }

@@ -22,7 +22,7 @@ fn run(label: &str, n: usize, seed: u64, filter: impl Fn(&Colour) -> bool) {
             continue;
         };
         let orient = if i % 2 == 0 { 1 } else { rng.pick(&[1u16, 2, 3, 4, 5, 6, 7, 8]) };
-        let stop = rng.next() % 4 != 0;
+        let stop = !rng.next().is_multiple_of(4);
         let c = o::rgba(&data, orient, stop);
         let p = port_rgba(&data, orient, stop);
         compared += 1;
@@ -91,15 +91,15 @@ fn run(label: &str, n: usize, seed: u64, filter: impl Fn(&Colour) -> bool) {
 
 #[test]
 fn rgba_gray_and_palette() {
-    run("gray/palette", 3000, 11, |c| matches!(c.photometric, 0 | 1 | 3));
+    run("gray/palette", 20000, 11, |c| matches!(c.photometric, 0 | 1 | 3));
 }
 
 #[test]
 fn rgba_rgb_cmyk() {
-    run("rgb/cmyk", 3000, 22, |c| matches!(c.photometric, 2 | 5));
+    run("rgb/cmyk", 20000, 22, |c| matches!(c.photometric, 2 | 5));
 }
 
 #[test]
 fn rgba_ycbcr_lab_other() {
-    run("ycbcr/lab/other", 3000, 33, |c| matches!(c.photometric, 6 | 8 | 4 | 10 | 32844 | 32845));
+    run("ycbcr/lab/other", 20000, 33, |c| matches!(c.photometric, 6 | 8 | 4 | 10 | 32844 | 32845));
 }

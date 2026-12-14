@@ -133,37 +133,6 @@ int64_t lt_read_encoded(const uint8_t* data, size_t n, int tiled, uint32_t index
   return r;
 }
 
-// Scanline reads (TIFFReadScanline) of the whole image for sample `s`; returns 1 on success.
-int lt_read_scanlines(const uint8_t* data, size_t n, uint16_t sample, uint8_t** out, size_t* out_len) {
-  MyData d;
-  TIFF* tif;
-  uint32_t h = 0, row;
-  tmsize_t sl;
-  int ok = 1;
-  log_reset();
-  install_handlers();
-  *out = NULL;
-  *out_len = 0;
-  tif = open_mem(&d, data, n);
-  if (tif == NULL) return -2;
-  TIFFGetField(tif, TIFFTAG_IMAGELENGTH, &h);
-  sl = TIFFScanlineSize(tif);
-  if (sl <= 0 || (uint64_t)sl * h > (1u << 28)) {
-    TIFFClose(tif);
-    return -3;
-  }
-  *out = (uint8_t*)calloc((size_t)sl * h + 1, 1);
-  for (row = 0; row < h; ++row) {
-    if (TIFFReadScanline(tif, *out + (size_t)sl * row, row, sample) < 0) {
-      ok = 0;
-      break;
-    }
-  }
-  *out_len = (size_t)sl * h;
-  TIFFClose(tif);
-  return ok;
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // text dump of the directory state through the public API
 typedef struct {

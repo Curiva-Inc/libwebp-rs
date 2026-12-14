@@ -25,6 +25,7 @@ struct CodeEnt {
 
 const ZERO_ENT: CodeEnt = CodeEnt { next: NONE, length: 0, firstchar: 0, value: 0, repeated: false };
 
+#[derive(Default)]
 pub(crate) struct Lzw {
     tab: Vec<CodeEnt>,
     nbits: i64,
@@ -47,29 +48,6 @@ pub(crate) struct Lzw {
     pub table_ready: bool,
 }
 
-impl Default for Lzw {
-    fn default() -> Self {
-        Lzw {
-            tab: Vec::new(),
-            nbits: 0,
-            maxcode: 0,
-            nextdata: 0,
-            nextbits: 0,
-            nbitsmask: 0,
-            restart: 0,
-            bitsleft: 0,
-            old_rawcc: 0,
-            dec_decode: None,
-            codep: 0,
-            oldcodep: 0,
-            free_entp: 0,
-            maxcodep: 0,
-            read_error: false,
-            tif_decode_compat: false,
-            table_ready: false,
-        }
-    }
-}
 
 /// `LZWSetupDecode` (the allocation part).
 pub(crate) fn setup_decode(t: &mut Tiff) -> bool {

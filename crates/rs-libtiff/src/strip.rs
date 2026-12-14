@@ -5,13 +5,13 @@ use crate::tiff::*;
 
 pub(crate) fn howmany_32(x: u32, y: u32) -> u32 {
     if x < 0xffff_ffffu32.wrapping_sub(y.wrapping_sub(1)) {
-        (x + (y - 1)) / y
+        x.div_ceil(y)
     } else {
         0
     }
 }
 pub(crate) fn howmany_32_maxuint_compat(x: u32, y: u32) -> u32 {
-    x / y + (x % y != 0) as u32
+    x / y + !x.is_multiple_of(y) as u32
 }
 pub(crate) fn howmany_64(x: u64, y: u64) -> u64 {
     x.wrapping_add(y.wrapping_sub(1)) / y
@@ -67,42 +67,6 @@ impl<'a> Tiff<'a> {
         }
         a * b
     }
-    pub(crate) fn add_ssize(&self, a: i64, b: i64, wh: &str) -> i64 {
-        if a < 0 || b < 0 {
-            self.err(wh, format!("Invalid argument to _TIFFAddSSize() in {}", wh));
-            return 0;
-        }
-        if a > i64::MAX - b {
-            self.err(wh, format!("Integer overflow in {}", wh));
-            return 0;
-        }
-        a + b
-    }
-    pub(crate) fn compute_row_offset(&self, rowstride: i64, row: u32, wh: &str) -> i64 {
-        if row == 0 {
-            return 0;
-        }
-        self.mul_ssize(rowstride, row as i64, wh)
-    }
-    pub(crate) fn compute_bit_offset(&self, col: u32, spp: u16, bps: u16, wh: &str) -> u64 {
-        let samples = self.mul64(col as u64, spp as u64, wh);
-        if samples == 0 && col != 0 {
-            return 0;
-        }
-        self.mul64(samples, bps as u64, wh)
-    }
-    pub(crate) fn compute_row_size64(&self, width: u32, spp: u16, bps: u16, wh: &str) -> u64 {
-        let samples = self.mul64(width as u64, spp as u64, wh);
-        if samples == 0 {
-            return 0;
-        }
-        let bits = self.mul64(samples, bps as u64, wh);
-        if bits == 0 {
-            return 0;
-        }
-        howmany8_64(bits)
-    }
-
     // ------------------------------------------------------------- strips
     fn ycbcr_sub(&mut self) -> [u16; 2] {
         match self.get_field_defaulted(TIFFTAG_YCBCRSUBSAMPLING) {
