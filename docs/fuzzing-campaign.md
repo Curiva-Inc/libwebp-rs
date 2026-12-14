@@ -41,11 +41,15 @@ Not covered by the comparison:
 
 ## Inputs
 
-Seeds: the libwebp test-data directory (131 WebP files and a few PNM / PNG / TIFF files, read-only), WebP files made
-by the port's own encoder from small synthetic images (several sizes, lossy / lossless, with and without alpha, plus
-small animations), hand-built PNM and GIF files, hand-built valid Huffman headers (the huffman harness only reaches
-its table builders from those), random structured blocks for the encoder harnesses, and upstream's `img_*.h` images
-and `fuzz.dict`. Seed counts per harness are in the table below.
+Seeds: WebP files made by the port's own encoder from small synthetic images (several sizes, lossy / lossless,
+with and without alpha, plus small animations), hand-built PNM and GIF files, hand-built valid Huffman headers (the
+huffman harness only reaches its table builders from those), random structured blocks for the encoder harnesses,
+and upstream's `img_*.h` images and `fuzz.dict`. Seed counts per harness are in the table below.
+
+The libwebp test-data directory (131 WebP files plus a few PNM / PNG / TIFF files, read-only) is an additional seed
+source, read from `WEBP_TEST_DATA` or found by walking up from the working directory. **Phases A, B and C did NOT
+use it**: the processes ran in a directory where it was not found, which is why the seed counts below are the
+synthetic ones (34 for the decoders). It was used only in the extra phase D, see below.
 
 Mutations: bit flips, byte replacement (interesting values), insert / delete / duplicate / splice, 32-bit
 overwrites, dictionary tokens, RIFF size, chunk size and fourcc changes, chunk delete / duplicate / pad / shrink,
@@ -95,6 +99,11 @@ Phase C ran with overflow checks on in the port only; the C library was built as
 
 Throughput is dominated by input size and early exits: most mutated inputs are rejected early by both sides, so
 iteration counts of the fast harnesses (webp_info, mux_demux_api) say little about depth.
+
+Phase D (19:56 on 2026-12-14, 10 minutes, release build, scalar against scalar, seeds 4001-4004, 4 processes, split
+as in the other phases but with 200 s / 150 s / 300 s / 120 s per harness) ran with `WEBP_TEST_DATA` set (162 seeds
+for dec). Its results were not yet recorded in this document when it was last edited; the logs are the only record
+(`campaign/D-release-scalar-testdata/log-*.txt` in the scratch directory of the run).
 
 ## Findings
 
