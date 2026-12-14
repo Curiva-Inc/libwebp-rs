@@ -282,3 +282,147 @@ pub unsafe extern "C" fn WebPAnimEncoderRefineRect(
         ok as c_int
     }
 }
+
+// ---- WebPISetIOHooks (src/dec/vp8_dec.h: VP8Io hooks) ----
+
+/// The C `VP8Io` layout (src/dec/vp8_dec.h) handed to custom hooks.
+#[repr(C)]
+pub struct CVp8Io {
+    width: c_int,
+    height: c_int,
+    mb_y: c_int,
+    mb_w: c_int,
+    mb_h: c_int,
+    y: *const u8,
+    u: *const u8,
+    v: *const u8,
+    y_stride: c_int,
+    uv_stride: c_int,
+    opaque: *mut c_void,
+    put: Option<unsafe extern "C" fn(*const CVp8Io) -> c_int>,
+    setup: Option<unsafe extern "C" fn(*mut CVp8Io) -> c_int>,
+    teardown: Option<unsafe extern "C" fn(*const CVp8Io)>,
+    fancy_upsampling: c_int,
+    data_size: usize,
+    data: *const u8,
+    bypass_filtering: c_int,
+    use_cropping: c_int,
+    crop_left: c_int,
+    crop_right: c_int,
+    crop_top: c_int,
+    crop_bottom: c_int,
+    use_scaling: c_int,
+    scaled_width: c_int,
+    scaled_height: c_int,
+    a: *const u8,
+}
+
+type PutHook = Option<unsafe extern "C" fn(*const CVp8Io) -> c_int>;
+type SetupHook = Option<unsafe extern "C" fn(*mut CVp8Io) -> c_int>;
+type TeardownHook = Option<unsafe extern "C" fn(*const CVp8Io)>;
+
+/// Bridges C hook function pointers to the port's `VP8IoHooks`.
+struct CHooks {
+    put: PutHook,
+    setup: SetupHook,
+    teardown: TeardownHook,
+    user_data: *mut c_void,
+}
+
+impl CHooks {
+    fn c_io(&self, io: &webp::dec::io::VP8Io) -> CVp8Io {
+        CVp8Io {
+            width: io.width,
+            height: io.height,
+            mb_y: io.mb_y,
+            mb_w: io.mb_w,
+            mb_h: io.mb_h,
+            y: std::ptr::null(),
+            u: std::ptr::null(),
+            v: std::ptr::null(),
+            y_stride: io.y_stride,
+            uv_stride: io.uv_stride,
+            opaque: self.user_data,
+            put: self.put,
+            setup: self.setup,
+            teardown: self.teardown,
+            fancy_upsampling: io.fancy_upsampling,
+            data_size: io.data.len(),
+            data: io.data.as_ptr(),
+            bypass_filtering: io.bypass_filtering,
+            use_cropping: io.use_cropping,
+            crop_left: io.crop_left,
+            crop_right: io.crop_right,
+            crop_top: io.crop_top,
+            crop_bottom: io.crop_bottom,
+            use_scaling: io.use_scaling,
+            scaled_width: io.scaled_width,
+            scaled_height: io.scaled_height,
+            a: std::ptr::null(),
+        }
+    }
+}
+
+impl webp::dec::io::VP8IoHooks for CHooks {
+    fn setup(&mut self, io: &mut webp::dec::io::VP8Io) -> bool {
+        let Some(f) = self.setup else { return true };
+        let mut c = self.c_io(io);
+        // SAFETY: `f` is the caller's hook; `c` is a valid VP8Io for the duration of the call.
+        let ok = unsafe { f(&mut c) } != 0;
+        // The hook may adjust the recommendations / parameters (C passes the live struct).
+        io.fancy_upsampling = c.fancy_upsampling;
+        io.bypass_filtering = c.bypass_filtering;
+        io.use_cropping = c.use_cropping;
+        io.crop_left = c.crop_left;
+        io.crop_right = c.crop_right;
+        io.crop_top = c.crop_top;
+        io.crop_bottom = c.crop_bottom;
+        io.use_scaling = c.use_scaling;
+        io.scaled_width = c.scaled_width;
+        io.scaled_height = c.scaled_height;
+        ok
+    }
+    fn put(&mut self, io: &webp::dec::io::VP8Io, rows: &webp::dec::io::IoRows) -> bool {
+        let Some(f) = self.put else { return true };
+        let mut c = self.c_io(io);
+        c.y = rows.y.as_ptr();
+        c.u = rows.u.as_ptr();
+        c.v = rows.v.as_ptr();
+        c.a = rows.a.map_or(std::ptr::null(), |a| a.as_ptr().wrapping_add(rows.a_start));
+        // SAFETY: `f` is the caller's hook; `c` and the rows it points at are valid for the call.
+        unsafe { f(&c) != 0 }
+    }
+    fn teardown(&mut self, io: &webp::dec::io::VP8Io) {
+        if let Some(f) = self.teardown {
+            let c = self.c_io(io);
+            // SAFETY: `f` is the caller's hook; `c` is valid for the call.
+            unsafe { f(&c) };
+        }
+    }
+}
+
+/// `int WebPISetIOHooks(WebPIDecoder*, put, setup, teardown, user_data)`.
+///
+/// # Safety
+/// `idec` must be NULL or a live decoder from this library; the hooks must be callable as in upstream.
+// C: src/dec/idec_dec.c:WebPISetIOHooks
+#[no_mangle]
+pub unsafe extern "C" fn WebPISetIOHooks(
+    idec: *mut crate::idec::IDecHandle,
+    put: PutHook,
+    setup: SetupHook,
+    teardown: TeardownHook,
+    user_data: *mut c_void,
+) -> c_int {
+    if idec.is_null() {
+        return 0;
+    }
+    let hooks = Box::new(CHooks {
+        put,
+        setup,
+        teardown,
+        user_data,
+    });
+    // SAFETY: valid decoder handle (C contract).
+    unsafe { (*idec).idec.set_io_hooks(hooks) as c_int }
+}
