@@ -28,13 +28,28 @@ claim below is "N cases matched", never "identical".
 | Views (`WebPPictureView`) | done, real aliasing | semantics trace vs the C |
 | WebAssembly decoder (`crates/webp-wasm`, the functionality of upstream `webp_js/`: C-ABI `.wasm` for wasm32-unknown-unknown, no wasm-bindgen, plus the HTML demo) | done | decodes run in Node vs the C decoder, byte for byte (see "Running the tests"); demo page loaded in headless Chromium |
 | `webp` crate on wasm32-unknown-unknown / wasm32-wasip1 | builds, clippy clean; a known-answer test table recorded from the C runs under wasmtime | see below |
-| Upstream SWIG bindings (Python, Java/JNI) linked against `libwebp_rs` instead of libwebp | built and run; same output as against the C library | `bindings/README.md` |
+| Upstream SWIG bindings linked against `libwebp_rs` instead of libwebp: Python (`swig/setup.py` unmodified) and Java/JNI (`libwebp_java_wrap.c`, `libwebp.jar`) | built and run (version, `WebPGetInfo`, all five `WebPDecode*`, all eight `WebPEncode*`, garbage input): output of every call identical to the same programs built against the C library | `bindings/README.md` |
+| Go binding | upstream's checked-in `libwebp.go`/`libwebp_gc.c` are for pre-Go-1.5 toolchains and gccgo and were **not built**; a wrapper regenerated from `libwebp.swig` with SWIG 4.2 (`-go -cgo`) and Go 1.27 was built and run (`WebPGetDecoderVersion`, `WebPGetInfo`: the only two functions the Go binding exposes): same output as against the C | `bindings/README.md` |
 | Windows Imaging Component (WIC) readers/writer (`webp-imageio`, `cfg(windows)`) | ported, compile-checked, run once under Wine (see gaps) | `scripts/check-wic-bindings.py` checks GUIDs and COM vtable slots against `wincodec.h` |
 | `man/` and `doc/` | upstream man pages and specification documents, copied verbatim | `docs/licence-record.md` |
 
 ## Known gaps (honest list)
 
 - **Not ported:** MIPS DSP/MSA code paths (no stable Rust intrinsics for them).
+- **WIC (Windows Imaging Component):** `crates/webp-imageio/src/{wic_win32,wicdec,wicenc}.rs` (`cfg(windows)`, hand-written COM FFI, no
+  extra dependency) port `imageio/wicdec.c` and the WIC PNG writer of `image_enc.c`, and wire them into `webp_read_image`,
+  `webp_save_image`, `dwebp` (BGR(A) for PNG), `cwebp -longhelp` and the input-format list as the C does under
+  `HAVE_WINCODEC_H`. Checked: compile + clippy for `x86_64-pc-windows-gnu`, `x86_64-pc-windows-msvc`,
+  `aarch64-pc-windows-msvc`; `scripts/check-wic-bindings.py` (16 GUIDs equal to mingw-w64's `wincodec.h`; 72 COM vtable
+  slots accepted by a C compiler as `_Static_assert`s for 32- and 64-bit); and **run under Wine 11.0 (aarch64 Linux,
+  ARM64 PE binaries)**: the `wic_smoke` example passes 36 self-checks, and on 14 generated input files (PNG, BMP, TIFF,
+  GIF, a PNG with an ICC profile, broken files) x keep_alpha on/off x memory/file the Rust `read_wic` /
+  `read_picture_with_wic` printed the same 56 result lines (success flag, size, hash of the ARGB picture, ICC profile
+  length and hash) as the ORIGINAL `wicdec.c` built with `HAVE_WINCODEC_H` (18 successes, 38 failures, 0 differences;
+  `scripts/wic-wine/run.sh`). **Not** run on real Windows, on x86 Windows or 32-bit Windows (those are
+  compile-checked). Wine's own codecs reject some of the inputs (grayscale and 16-bit PNG, PNG palettes without `tRNS`,
+  GIF, BMP with alpha) in the C and the Rust alike, so those are agreement on failure only, and Windows' real codecs may
+  behave differently. The Rust `unsafe` of this part is confined to these modules, each block with a `// SAFETY:` note.
 - **Not verified:** the `vwebp` window layer and the SDL helpers (`vwebp_sdl`, `webp_to_sdl`; no display, no SDL on the dev host); the `-info` overlay text goes into the window title because the GLUT bitmap font is not bundled.
 - **C undefined behaviour:** where the C is undefined (out-of-range gamma sample, reads before a buffer) the port panics or returns an error instead.
 - **JPEG input is not bit-exact with libjpeg:** the `jpeg-decoder` crate differs from libjpeg's IDCT and
@@ -64,6 +79,11 @@ claim below is "N cases matched", never "identical".
 - `crates/webp` - the library (no third-party dependencies; `unsafe` only in SIMD modules, behind `target_arch` cfgs).
 - `crates/webp-capi` - C ABI (`libwebp_rs`); `unsafe` confined to the FFI boundary.
 - `crates/webp-imageio`, `crates/webp-tools`, `crates/webp-viewer` - image readers/writers, the command-line tools and the viewer.
+- `crates/webp-wasm` - the decoder as a `wasm32-unknown-unknown` module with a small C ABI (the functionality of upstream
+  `webp_js/`), the HTML demo in `www/`, and its tests. Build + demo: `scripts/build-wasm-demo.sh`.
+- `bindings/` - smoke programs and instructions for the upstream SWIG bindings (Python, Java/JNI, Go) over `libwebp_rs`.
+- `man/`, `doc/` - upstream's man pages and specification documents (BSD-3-Clause, see `docs/licence-record.md`).
+- `scripts/wic-wine/` - the WIC-under-Wine differential run; `scripts/check-wic-bindings.py` - WIC binding check.
 - `crates/webp-oracle` - compiles the pinned original C as a test oracle (`scripts/fetch-oracle.sh` fetches it
   into `oracle/`, which is git-ignored).
 - `crates/webp-difftest` - the differential tests.
@@ -75,6 +95,23 @@ claim below is "N cases matched", never "identical".
 scripts/fetch-oracle.sh
 cargo test --release            # the encoder grid test is #[ignore]d: add -- --ignored (about 9 minutes)
 ```
+
+WebAssembly (needs `rustup target add wasm32-unknown-unknown wasm32-wasip1`, `node` on PATH, optionally `wasmtime`):
+
+```
+cargo test --release -p webp-wasm --test node_vs_c    # wasm decoder run in Node vs the C decoder, byte for byte
+CARGO_TARGET_WASM32_WASIP1_RUNNER="wasmtime run --dir=." \
+  cargo test --release -p webp-wasm --target wasm32-wasip1 --test wasi_kat   # port vs recorded C output, inside wasm
+```
+
+`node_vs_c` compares, for 470 inputs (upstream's two `webp_js` samples and `examples/test.webp`; a corpus from the C
+encoder over its settings x image kinds x alpha x sizes grid; truncated and corrupted variants; two 12-megapixel images;
+non-WebP blobs), the five simple-API pixel formats and `WebPToCanvas`: 8,919 comparisons, 0 mismatches (147 of the inputs
+are rejected by the C decoder and by the wasm alike). `wasi_kat` cannot link the C oracle (no C compiler for wasm), so
+it checks the port, compiled for the target, against a table of what the C produced on the host (72 encodes and decodes:
+0 mismatches, also under wasmtime for `wasm32-wasip1`); it also checks that `thread_level` / `use_threads` fall back to
+running inline where threads do not exist. The HTML page was loaded in headless Chromium and rendered the sample; its
+pixels were not compared programmatically (the decode path it uses is the one `node_vs_c` compares).
 
 ## Licence
 
