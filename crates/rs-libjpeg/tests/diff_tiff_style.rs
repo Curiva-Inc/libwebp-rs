@@ -58,10 +58,10 @@ fn run(c: &mut Decompress, r: &mut TiffDecode, data: &[u8], mode: TiffMode, tabl
     r.multiscan = rj::jpeg_has_multiple_scans(c)?;
     r.max_h = c.max_h_samp_factor;
     r.max_v = c.max_v_samp_factor;
-    for ci in 0..(c.num_components.clamp(0, 4) as usize) {
-        r.samp.push((c.comp_info[ci].h_samp_factor, c.comp_info[ci].v_samp_factor));
-        r.wib.push(c.comp_info[ci].width_in_blocks);
-        r.hib.push(c.comp_info[ci].height_in_blocks);
+    for comp in c.comp_info.iter().take(c.num_components.clamp(0, 4) as usize) {
+        r.samp.push((comp.h_samp_factor, comp.v_samp_factor));
+        r.wib.push(comp.width_in_blocks);
+        r.hib.push(comp.height_in_blocks);
     }
     if c.num_components > 4 || c.num_components < 1 {
         return Ok(());
@@ -335,6 +335,37 @@ fn tiff_style_damaged_streams() {
             t.run(&format!("{name} mutated#{round}"), &v, m, None, None);
         }
     }
+    t.finish();
+}
+
+/// Lossless streams (predictors 1..7, restart rows) cut short or damaged, so the entropy decoder runs out of data and
+/// re-initialises the undifferencer through the (taken-out) lossless decompressor.
+#[test]
+fn tiff_style_lossless_damaged() {
+    let mut t = Tally::new("tiff-style decode, lossless damaged streams");
+    let mut rng = Rng(0x1055_1e55);
+    for (w, h) in [(16u32, 16u32), (13, 9), (40, 3)] {
+        for nc in [1u32, 3] {
+            for psv in 1..=7 {
+                for rst in [0u32, 1] {
+                    let cs = if nc == 1 { oj::jcs::GRAYSCALE } else { oj::jcs::RGB };
+                    let mut p = oj::CompressParams::new8(w, h, nc, cs, oj::synth_image(w, h, nc, 5 + psv as u64, oj::SynthKind::Photo));
+                    p.lossless = Some((psv, 0));
+                    p.restart_in_rows = rst;
+                    let Ok(j) = oj::compress(&p) else { continue };
+                    if j.is_empty() {
+                        continue;
+                    }
+                    t.run(&format!("lossless {w}x{h} nc{nc} psv{psv} rst{rst} clean"), &j, TiffMode::Unknown, None, None);
+                    for round in 0..12 {
+                        let v = if round % 3 == 0 { j[..j.len() - 1 - (rng.below(j.len() as u64 - 2)) as usize].to_vec() } else { mutate(&j, &mut rng) };
+                        t.run(&format!("lossless {w}x{h} nc{nc} psv{psv} rst{rst} damaged#{round}"), &v, TiffMode::Unknown, None, None);
+                    }
+                }
+            }
+        }
+    }
+    assert!(t.cases > 500 && t.c_ok > 100, "cases {} c_ok {}", t.cases, t.c_ok);
     t.finish();
 }
 

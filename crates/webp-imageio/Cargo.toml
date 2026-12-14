@@ -22,7 +22,7 @@ rs-libpng = { path = "../rs-libpng" }
 # JPEG decoding (replaces libjpeg): our own port of the libjpeg-turbo decoder.
 rs-libjpeg = { path = "../rs-libjpeg" }
 # TIFF decoding (replaces libtiff): our own port of the libtiff routines tiffdec.c uses.
-rs-libtiff = { path = "../rs-libtiff", features = ["zlib"] }
+rs-libtiff = { path = "../rs-libtiff", features = ["zlib", "jpeg"] }
 webp-oracle = { path = "../webp-oracle", optional = true }
 zlib-png-oracle = { path = "../zlib-png-oracle", optional = true }
 libjpeg-oracle = { path = "../libjpeg-oracle", optional = true }

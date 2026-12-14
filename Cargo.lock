@@ -68,12 +68,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 
 [[package]]
-name = "dunce"
-version = "1.0.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
-
-[[package]]
 name = "errno"
 version = "0.3.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -269,8 +263,8 @@ name = "libtiff-oracle"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "libjpeg-oracle",
  "libz-sys",
- "mozjpeg-sys",
  "rs-libtiff",
  "webp",
  "webp-imageio",
@@ -337,17 +331,6 @@ dependencies = [
  "web-sys",
  "winapi",
  "x11-dl",
-]
-
-[[package]]
-name = "mozjpeg-sys"
-version = "2.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7f0dc668bf9bf888c88e2fb1ab16a406d2c380f1d082b20d51dd540ab2aa70c1"
-dependencies = [
- "cc",
- "dunce",
- "libc",
 ]
 
 [[package]]
@@ -454,6 +437,7 @@ dependencies = [
 name = "rs-libtiff"
 version = "0.1.0"
 dependencies = [
+ "rs-libjpeg",
  "rs-zlib",
 ]
 

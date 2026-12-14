@@ -113,7 +113,7 @@ void lt_free(void* p) { free(p); }
 
 // TIFFReadEncodedStrip / Tile of strip (or tile) `index` of the first directory.
 // Returns the byte count (>=0) or -1 on error; out is malloc'd (size of the (v)strip/tile).
-int64_t lt_read_encoded(const uint8_t* data, size_t n, int tiled, uint32_t index, uint8_t** out) {
+int64_t lt_read_encoded(const uint8_t* data, size_t n, int tiled, uint32_t index, int colormode, uint8_t** out) {
   MyData d;
   TIFF* tif;
   tmsize_t size, r;
@@ -122,6 +122,7 @@ int64_t lt_read_encoded(const uint8_t* data, size_t n, int tiled, uint32_t index
   *out = NULL;
   tif = open_mem(&d, data, n);
   if (tif == NULL) return -2;
+  if (colormode >= 0) TIFFSetField(tif, TIFFTAG_JPEGCOLORMODE, colormode);
   size = tiled ? TIFFTileSize(tif) : TIFFStripSize(tif);
   if (size <= 0 || size > (1 << 28)) {
     TIFFClose(tif);
@@ -208,6 +209,13 @@ char* lt_dump(const uint8_t* data, size_t n) {
   if (TIFFGetField(tif, TIFFTAG_PREDICTOR, &u16)) sb_printf(&sb, "predictor=%u\n", u16);
   if (TIFFGetField(tif, TIFFTAG_GROUP3OPTIONS, &u32)) sb_printf(&sb, "group3options=%u\n", u32);
   if (TIFFGetField(tif, TIFFTAG_GROUP4OPTIONS, &u32)) sb_printf(&sb, "group4options=%u\n", u32);
+  {
+    int cm = 0;
+    uint32_t jc = 0;
+    void* jt = NULL;
+    if (TIFFGetField(tif, TIFFTAG_JPEGCOLORMODE, &cm)) sb_printf(&sb, "jpegcolormode=%d\n", cm);
+    if (TIFFGetField(tif, TIFFTAG_JPEGTABLES, &jc, &jt)) sb_printf(&sb, "jpegtables=%u %08x\n", jc, fnv((uint8_t*)jt, jc));
+  }
   {
     uint16_t *r, *g, *b;
     if (TIFFGetField(tif, TIFFTAG_COLORMAP, &r, &g, &b)) {
@@ -358,6 +366,7 @@ typedef struct {
   int entropy;                 // 0 gradient, 1 runs, 2 random
   uint32_t group3opts, group4opts;
   int jpeg_quality, jpeg_colormode;
+  int jpeg_tablesmode;         // 0: unset (library default), n > 0: TIFFTAG_JPEGTABLESMODE = n - 1
   int zip_level;
   const uint8_t* icc;
   uint32_t icc_len;
@@ -384,6 +393,15 @@ static void fill(uint8_t* b, size_t n, uint32_t* s, int entropy) {
       size_t run = 1 + (r & 31);
       uint8_t val = (r & 0x100) ? 0xFF : (r & 0x200) ? 0x00 : (uint8_t)(r >> 10);
       while (run-- && i < n) b[i++] = val;
+    }
+  } else if (entropy == 3) {
+    // slowly varying walk: compresses like a photograph
+    int v = (int)(rng_next(s) & 255);
+    for (i = 0; i < n; ++i) {
+      v += (int)(rng_next(s) & 7) - 3;
+      if (v < 0) v = 0;
+      if (v > 255) v = 255;
+      b[i] = (uint8_t)v;
     }
   } else {
     for (i = 0; i < n; ++i) b[i] = (uint8_t)rng_next(s);
@@ -428,6 +446,7 @@ uint8_t* lt_write(const LtSpec* sp, size_t* out_len) {
   if (sp->compression == COMPRESSION_JPEG) {
     if (sp->jpeg_quality) TIFFSetField(tif, TIFFTAG_JPEGQUALITY, sp->jpeg_quality);
     if (sp->jpeg_colormode) TIFFSetField(tif, TIFFTAG_JPEGCOLORMODE, sp->jpeg_colormode);
+    if (sp->jpeg_tablesmode > 0) TIFFSetField(tif, TIFFTAG_JPEGTABLESMODE, sp->jpeg_tablesmode - 1);
   }
   if (sp->zip_level) TIFFSetField(tif, TIFFTAG_ZIPQUALITY, sp->zip_level);
   if (sp->tile_w && sp->tile_h) {

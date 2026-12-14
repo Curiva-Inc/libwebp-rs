@@ -9,6 +9,9 @@ publish = false
 [features]
 # Deflate / AdobeDeflate decoding on rs-zlib (our own port of zlib): `register_rs_zlib()`.
 zlib = ["dep:rs-zlib"]
+# JPEG-in-TIFF decoding (tif_jpeg.c) on rs-libjpeg (our own port of libjpeg-turbo's decoder).
+jpeg = ["dep:rs-libjpeg"]
 
 [dependencies]
 rs-zlib = { path = "../rs-zlib", optional = true }
+rs-libjpeg = { path = "../rs-libjpeg", optional = true }

@@ -25,7 +25,7 @@ claim below is "N cases matched", never "identical".
 | Image I/O (`webp-imageio`) | PNM, WebP, writers, PNG reader and writer (own ports of zlib and libpng, no third-party PNG crate), JPEG reader (own port of libjpeg-turbo) differential-tested | see gaps |
 | zlib 1.3.1 (`rs-zlib`): deflate (all levels, strategies, window/memory levels, flush modes, raw/zlib/gzip, dictionaries, `deflateParams`), inflate, `compress2`/`uncompress2`, crc32, adler32 | done; `inflateBack`, `inflateUndermine` and the `gz*` file API are not ported | compressed **bytes** and inflate results/error codes vs the pinned C zlib, call by call (`zlib_deflate`, `zlib_inflate` tests): 2,176 random deflate configurations and 9,600 level x strategy x memLevel x windowBits cases (0 mismatches, 2.1 million `deflate()` calls compared), 6,850 corrupt/hostile and 2,600 valid inflate streams (0 mismatches) |
 | libpng 1.6.59 (`rs-libpng`): the read path used by `pngdec.c` and the write path used by `WebPWritePNG` | done for those entry points | PNG **bytes** written, and decoded pixels/metadata/messages, vs the pinned C libpng (`imageio_png*`, `png_tools_diff` tests): 2,160 + 393 `WebPWritePNG` outputs (synthetic and 131 real test-data WebPs) and 2,354 IHDR-only files of every colour type/depth/interlace matched byte for byte (0 mismatches); `dwebp` PNG output 2,394 and `cwebp` PNG input 888 cases vs the C tools built with libpng; reader: about 72,000 cases (pixels, metadata, stderr) matched |
-| TIFF input (`crates/rs-libtiff`: own port of the parts of libtiff v4.7.2 that `tiffdec.c` uses; `webp-imageio` `tiffdec.rs` on top) | done, except JPEG-in-TIFF (not ported, fails with an explicit message); Deflate/Adobe-deflate is inflated with `rs-zlib` | `TIFFReadRGBAImageOriented` pixels, the strip/tile bytes of every codec, directory fields, messages and failure statuses vs the original libtiff built from the pinned release; `ReadTIFF` of the original `tiffdec.c`; `cwebp` output bytes vs the C `cwebp` built with that libtiff (counts below) |
+| TIFF input (`crates/rs-libtiff`: own port of the parts of libtiff v4.7.2 that `tiffdec.c` uses; `webp-imageio` `tiffdec.rs` on top) | done, including JPEG-in-TIFF (8-bit; `tif_jpeg.c` decode logic on `rs-libjpeg`, cargo feature `jpeg`, on in `webp-imageio`); Deflate/Adobe-deflate is inflated with `rs-zlib`; 12-bit JPEG and old-style JPEG are not decoded (see gaps) | `TIFFReadRGBAImageOriented` pixels, the strip/tile bytes of every codec, directory fields, messages and failure statuses vs the original libtiff built from the pinned release; `ReadTIFF` of the original `tiffdec.c`; `cwebp` output bytes vs the C `cwebp` built with that libtiff (counts below) |
 | CLI tools: `cwebp dwebp webpinfo webpmux img2webp webp_quality get_disto` | done | stdout, stderr, exit code and output files vs the C binaries |
 | CLI tools with GIF input/output: `gif2webp anim_dump anim_diff` (own port of giflib's decoder) | done | the same, against the C tools built with giflib 5.2.2 (about 3,000 generated, broken and hostile GIFs) |
 | Viewer `vwebp` and `extras/` helpers (`crates/webp-viewer`) | logic done; window layer (`minifb`, X11) behind the off-by-default `gui` feature, run under Xvfb; `-info` overlay drawn with freeglut's 9x15 font | original `vwebp.c` built unmodified against a recording GLUT stub; the window run under Xvfb vs the original `vwebp.c` on a software GL model and on real freeglut + Mesa; `vwebp_sdl` window vs the original `vwebp_sdl.c` on real SDL2 (see Viewer window tests) |
@@ -59,9 +59,13 @@ claim below is "N cases matched", never "identical".
   third-party crate). It is compared with the C decoder (built from the pinned source, SIMD off, no FMA
   contraction; `crates/libjpeg-oracle`) on streams made by the C compressor, and through `ReadJPEG`/`cwebp`
   end to end; see the test list in `crates/rs-libjpeg/tests` and `crates/webp-difftest/tests/imageio_jpeg.rs`.
-  What is **not** covered: colour quantisation, `raw_data_out`, `jpeg_crop_scanline`/`jpeg_skip_scanlines`,
-  buffered-image output, `jpeg_read_coefficients`, progress monitors and trace messages are not ported (none is
-  reachable from `jpegdec.c`); samples wider than 8 bits are not decoded (such files fail in
+  What is **not** covered: colour quantisation, `jpeg_crop_scanline`/`jpeg_skip_scanlines`,
+  buffered-image output, `jpeg_read_coefficients`, trace messages and general progress monitors are not ported (none
+  is reachable from `jpegdec.c`). Added for the JPEG-in-TIFF reader (compared with the C decoder driven the way
+  `tif_jpeg.c` drives it, 40,472 cases, 0 mismatches: clean, damaged, lossless, abbreviated/JPEGTables and
+  scan-limit streams, raw and RGB output): `jpeg_read_raw_data` with `raw_data_out`, libtiff's source manager
+  (`EofMode::TiffFakeEoi`: fake EOI, and the one-refill skip), and the scan-number progress limit
+  (`Decompress.progress_scan_limit`); samples wider than 8 bits are not decoded (such files fail in
   `jpeg_read_scanlines` with the same error as the C 8-bit API, which is what `jpegdec.c` calls); the C's SIMD
   code paths (the system libjpeg-turbo with SIMD may differ from the scalar reference we compare to) and
   allocation-failure behaviour are not reproduced. Only 4 real photographs (the libjpeg-turbo test images)
@@ -81,11 +85,25 @@ claim below is "N cases matched", never "identical".
   variants through `ReadTIFF`); `ReadTIFF` / `ReadTiffDimensions` vs the original `tiffdec.c` (11,992 corpus files,
   27,007 damaged or odd inputs, 462 reads of `WebPWriteTIFF` output: pixels or YUVA planes, ICC/XMP bytes, dimensions,
   libtiff messages); `webp_write_tiff` bytes vs `WebPWriteTIFF` (704 TIFF writer inputs in `imageio_writers`); `cwebp`
-  bytes/stdout/stderr/exit code on 1,000 TIFF files (2,449 cases, 380 of the files Deflate or Adobe-deflate) vs a C
-  `cwebp` built with the same libtiff sources and zlib. What is **not** done:
-  - **JPEG-in-TIFF is not ported.** The libtiff-level JPEG logic (`tif_jpeg.c`: tag fix-up, subsampling checks, raw and
-    scanline decode) is missing; only the `JpegStripDecoder` trait it would sit on exists. Such files fail with
-    "JPEG decoding is not yet wired" (checked on 60 C-written JPEG TIFFs, all of which the C reader decodes).
+  bytes/stdout/stderr/exit code on 1,000 TIFF files plus 338 JPEG-compressed ones (3,330 cases, 380 of the files
+  Deflate or Adobe-deflate, 268 of the JPEG ones readable by C) vs a C `cwebp` built with the same libtiff sources,
+  zlib and libjpeg-turbo. JPEG-in-TIFF (`tif_jpeg.c` decode: JPEGTables, abbreviated streams, JPEGCOLORMODE raw/RGB,
+  YCbCr subsampling fix-ups, strips/tiles, contiguous/separate planes, the scan-number limit and its
+  `LIBTIFF_JPEG_MAX_ALLOWED_SCAN_NUMBER` variable) on `rs-libjpeg`, against the C libtiff built with JPEG on the
+  pinned libjpeg-turbo (SIMD off), 0 mismatches each: 1,936 files written by the C libtiff (gray, RGB, CMYK, YCbCr with
+  eight subsamplings incl. 4:4:0, gray+alpha, RGBA; strips and tiles; JPEGQUALITY 1..100; JPEGTABLESMODE 0..3; both
+  colour modes) through RGBA reads, 13,167 raw/RGB strip and tile reads, directory dumps and `ReadTIFF`, plus 3,872
+  damaged variants; 5,200 hand-built containers around streams from the C compressor (progressive, arithmetic,
+  restart, lossless, 12-bit, abbreviated with and without tables, bogus tables, wrong sampling/size/component
+  count/subsampling tag, two strips with a truncated last one, tiles, separate planes; 22,995 strip/tile reads, 2,600
+  damaged variants); 5,724 variants damaged inside the entropy-coded data; 272 reads over 17 values of the scan-limit
+  variable. What is **not** done:
+  - **12-bit JPEG-in-TIFF is not decoded.** The reference libtiff build has no libjpeg-turbo dual-mode 8/12-bit
+    support (`HAVE_JPEGTURBO_DUAL_MODE_8_12` off), so a 12-bit strip fails with "Improper JPEG data precision" in the
+    C and the port alike (compared); a stock libtiff on libjpeg-turbo 3.x does read 12-bit and the port would not.
+    Old-style JPEG (compression 6) is "not configured", as in the reference build. The JPEG encoder, the
+    `JPEGMEM` / `LIBTIFF_ALLOW_LARGE_LIBJPEG_MEM_ALLOC` memory-limit check and the scanline-oriented error path
+    (`DecodeRowError`; there is no `TIFFReadScanline`) are not ported.
   - Codecs that a stock libtiff build may have but the reference build here did not: LogLuv/SGILog, PixarLog, old-style
     JPEG, JBIG, LERC, LZMA, ZSTD and WebP compression are reported as "not configured", as in a libtiff built without
     them. Only the read path `tiffdec.c` uses is ported (no writing, no `TIFFReadScanline`).

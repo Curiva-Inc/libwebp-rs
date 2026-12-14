@@ -238,8 +238,29 @@ impl<'a> Tiff<'a> {
                 if tag == TIFFTAG_JPEGCOLORMODE {
                     return crate::jpeg::set_color_mode(self, v.u32() as u16);
                 }
+                if tag == TIFFTAG_JPEGQUALITY {
+                    self.codec_state.jpeg.quality = v.u32() as i32;
+                    return true;
+                }
+                if tag == TIFFTAG_JPEGTABLESMODE {
+                    self.codec_state.jpeg.tablesmode = v.u32() as i32;
+                    return true;
+                }
+                if tag == TIFFTAG_YCBCRSUBSAMPLING {
+                    // mark the fact that we have a real value for ycbcrsubsampling
+                    self.codec_state.jpeg.ycbcrsampling_fetched = true;
+                }
+                if tag == TIFFTAG_PHOTOMETRIC {
+                    let r = self.vset_field_base(tag, v);
+                    crate::jpeg::reset_upsampled(self);
+                    return r;
+                }
                 if tag == TIFFTAG_JPEGTABLES {
-                    if let V::Bytes(_, d) = &v {
+                    if let V::Bytes(n, d) = &v {
+                        if *n == 0 {
+                            // JPEGVSetField: `if (v32 == 0) return 0; /* XXX */`
+                            return false;
+                        }
                         self.ctags.jpegtables = d.clone();
                         let bit = self.field(tag).map(|f| f.bit as u32).unwrap_or(0);
                         self.set_field_bit(bit);
@@ -816,6 +837,12 @@ impl<'a> Tiff<'a> {
             CodecKind::Jpeg => {
                 if tag == TIFFTAG_JPEGCOLORMODE {
                     return Some(V::U16(self.codec_state.jpeg.colormode));
+                }
+                if tag == TIFFTAG_JPEGQUALITY {
+                    return Some(V::U32(self.codec_state.jpeg.quality as u32));
+                }
+                if tag == TIFFTAG_JPEGTABLESMODE {
+                    return Some(V::U32(self.codec_state.jpeg.tablesmode as u32));
                 }
                 if tag == TIFFTAG_JPEGTABLES {
                     let d = self.ctags.jpegtables.clone();

@@ -269,7 +269,8 @@ impl DiffController {
                 &mut self.diff_buf,
                 yoffset,
                 mcu_col_num,
-                want
+                want,
+                losslessd
             ))?;
             if mcu_count != want {
                 // Suspension forced; update state counters and exit
