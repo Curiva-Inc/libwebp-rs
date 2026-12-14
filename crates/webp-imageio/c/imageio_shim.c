@@ -87,6 +87,7 @@ int shim_write(int fmt, int colorspace, int width, int height, uint8_t* rgba, in
   }
   f = open_memstream(&mem, &mem_size);
   switch ((WebPOutputFileFormat)fmt) {
+    case PNG: ok = WebPWritePNG(f, &b); break;
     case PAM: ok = WebPWritePAM(f, &b); break;
     case PPM: ok = WebPWritePPM(f, &b); break;
     case PGM: ok = WebPWritePGM(f, &b); break;

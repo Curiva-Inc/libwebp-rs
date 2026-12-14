@@ -129,6 +129,15 @@ pub fn vp8_transform_ac3_c(input: &[i16], dst: &mut [u8]) {
 
 #[inline]
 pub fn vp8_transform_ac3(input: &[i16], dst: &mut [u8]) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_transform_ac3(input, dst);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::vp8_transform_ac3(input, dst);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_transform_ac3(input, dst);
@@ -147,6 +156,18 @@ pub fn vp8_transform_c(input: &[i16], dst: &mut [u8], do_two: bool) {
 
 #[inline]
 pub fn vp8_transform(input: &[i16], dst: &mut [u8], do_two: bool) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_transform(input, dst, do_two);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::vp8_transform(input, dst, do_two);
+        }
+        if super::cpu::have_mips32() {
+            return super::dec_mips32::vp8_transform(input, dst, do_two);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_transform(input, dst, do_two);
@@ -178,6 +199,15 @@ pub fn vp8_transform_dc_c(input: &[i16], dst: &mut [u8]) {
 
 #[inline]
 pub fn vp8_transform_dc(input: &[i16], dst: &mut [u8]) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_transform_dc(input, dst);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::vp8_transform_dc(input, dst);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_transform_dc(input, dst);
@@ -235,6 +265,12 @@ pub fn vp8_transform_wht_c(input: &[i16], out: &mut [i16]) {
 
 #[inline]
 pub fn vp8_transform_wht(input: &[i16], out: &mut [i16]) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_transform_wht(input, out);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_transform_wht(input, out);
@@ -266,6 +302,15 @@ pub fn tm4_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn tm4(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::tm4(buf, d);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::tm4(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::tm4(buf, d);
@@ -285,6 +330,15 @@ pub fn tm8uv_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn tm8uv(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::tm8uv(buf, d);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::tm8uv(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::tm8uv(buf, d);
@@ -304,6 +358,15 @@ pub fn tm16_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn tm16(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::tm16(buf, d);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::tm16(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::tm16(buf, d);
@@ -329,6 +392,12 @@ pub fn ve16_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn ve16(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::ve16(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::ve16(buf, d);
@@ -354,6 +423,12 @@ pub fn he16_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn he16(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::he16(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::he16(buf, d);
@@ -389,6 +464,12 @@ pub fn dc16_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn dc16(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::dc16(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::dc16_top_left(buf, d);
@@ -413,6 +494,12 @@ pub fn dc16_no_top_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn dc16_no_top(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::dc16_no_top(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::dc16_no_top(buf, d);
@@ -437,6 +524,12 @@ pub fn dc16_no_left_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn dc16_no_left(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::dc16_no_left(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::dc16_no_left(buf, d);
@@ -457,6 +550,12 @@ pub fn dc16_no_top_left_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn dc16_no_top_left(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::dc16_no_top_left(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::dc16_no_top_left(buf, d);
@@ -518,6 +617,15 @@ pub fn ve4_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn ve4(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::ve4(buf, d);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::ve4(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::ve4(buf, d);
@@ -558,6 +666,15 @@ pub fn dc4_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn dc4(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::dc4(buf, d);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::dc4(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::dc4(buf, d);
@@ -601,6 +718,15 @@ pub fn rd4_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn rd4(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::rd4(buf, d);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::rd4(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::rd4(buf, d);
@@ -643,6 +769,15 @@ pub fn ld4_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn ld4(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::ld4(buf, d);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::ld4(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::ld4(buf, d);
@@ -824,6 +959,12 @@ pub fn ve8uv_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn ve8uv(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::ve8uv(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::ve8uv(buf, d);
@@ -849,6 +990,12 @@ pub fn he8uv_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn he8uv(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::he8uv(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::he8uv(buf, d);
@@ -875,6 +1022,15 @@ pub fn dc8uv_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn dc8uv(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::dc8uv(buf, d);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::dc8uv(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::dc8uv(buf, d);
@@ -899,6 +1055,15 @@ pub fn dc8uv_no_left_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn dc8uv_no_left(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::dc8uv_no_left(buf, d);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::dc8uv_no_left(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::dc8uv_no_left(buf, d);
@@ -923,6 +1088,15 @@ pub fn dc8uv_no_top_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn dc8uv_no_top(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::dc8uv_no_top(buf, d);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::dc8uv_no_top(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::dc8uv_no_top(buf, d);
@@ -943,6 +1117,12 @@ pub fn dc8uv_no_top_left_c(buf: &mut [u8], d: usize) {
 
 #[inline]
 pub fn dc8uv_no_top_left(buf: &mut [u8], d: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::dc8uv_no_top_left(buf, d);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::dc8uv_no_top_left(buf, d);
@@ -1080,6 +1260,18 @@ pub fn vp8_simple_vfilter16_c(p: &mut [u8], off: usize, stride: usize, thresh: i
 
 #[inline]
 pub fn vp8_simple_vfilter16(p: &mut [u8], off: usize, stride: usize, thresh: i32) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_simple_vfilter16(p, off, stride, thresh);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::vp8_simple_vfilter16(p, off, stride, thresh);
+        }
+        if super::cpu::have_mips32() {
+            return super::dec_mips32::vp8_simple_vfilter16(p, off, stride, thresh);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_simple_vfilter16(p, off, stride, thresh);
@@ -1105,6 +1297,18 @@ pub fn vp8_simple_hfilter16_c(p: &mut [u8], off: usize, stride: usize, thresh: i
 
 #[inline]
 pub fn vp8_simple_hfilter16(p: &mut [u8], off: usize, stride: usize, thresh: i32) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_simple_hfilter16(p, off, stride, thresh);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::vp8_simple_hfilter16(p, off, stride, thresh);
+        }
+        if super::cpu::have_mips32() {
+            return super::dec_mips32::vp8_simple_hfilter16(p, off, stride, thresh);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_simple_hfilter16(p, off, stride, thresh);
@@ -1129,6 +1333,18 @@ pub fn vp8_simple_vfilter16i_c(p: &mut [u8], off: usize, stride: usize, thresh: 
 
 #[inline]
 pub fn vp8_simple_vfilter16i(p: &mut [u8], off: usize, stride: usize, thresh: i32) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_simple_vfilter16i(p, off, stride, thresh);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::vp8_simple_vfilter16i(p, off, stride, thresh);
+        }
+        if super::cpu::have_mips32() {
+            return super::dec_mips32::vp8_simple_vfilter16i(p, off, stride, thresh);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_simple_vfilter16i(p, off, stride, thresh);
@@ -1153,6 +1369,18 @@ pub fn vp8_simple_hfilter16i_c(p: &mut [u8], off: usize, stride: usize, thresh: 
 
 #[inline]
 pub fn vp8_simple_hfilter16i(p: &mut [u8], off: usize, stride: usize, thresh: i32) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_simple_hfilter16i(p, off, stride, thresh);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::vp8_simple_hfilter16i(p, off, stride, thresh);
+        }
+        if super::cpu::have_mips32() {
+            return super::dec_mips32::vp8_simple_hfilter16i(p, off, stride, thresh);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_simple_hfilter16i(p, off, stride, thresh);
@@ -1244,6 +1472,18 @@ pub fn vp8_vfilter16(
     ithresh: i32,
     hev_thresh: i32,
 ) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_vfilter16(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::vp8_vfilter16(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips32() {
+            return super::dec_mips32::vp8_vfilter16(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_vfilter16(p, off, stride, thresh, ithresh, hev_thresh);
@@ -1278,6 +1518,18 @@ pub fn vp8_hfilter16(
     ithresh: i32,
     hev_thresh: i32,
 ) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_hfilter16(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::vp8_hfilter16(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips32() {
+            return super::dec_mips32::vp8_hfilter16(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_hfilter16(p, off, stride, thresh, ithresh, hev_thresh);
@@ -1316,6 +1568,18 @@ pub fn vp8_vfilter16i(
     ithresh: i32,
     hev_thresh: i32,
 ) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_vfilter16i(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::vp8_vfilter16i(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips32() {
+            return super::dec_mips32::vp8_vfilter16i(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_vfilter16i(p, off, stride, thresh, ithresh, hev_thresh);
@@ -1354,6 +1618,18 @@ pub fn vp8_hfilter16i(
     ithresh: i32,
     hev_thresh: i32,
 ) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_hfilter16i(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::vp8_hfilter16i(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips32() {
+            return super::dec_mips32::vp8_hfilter16i(p, off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_hfilter16i(p, off, stride, thresh, ithresh, hev_thresh);
@@ -1395,6 +1671,18 @@ pub fn vp8_vfilter8(
     ithresh: i32,
     hev_thresh: i32,
 ) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_vfilter8(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::vp8_vfilter8(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips32() {
+            return super::dec_mips32::vp8_vfilter8(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_vfilter8(
@@ -1438,6 +1726,18 @@ pub fn vp8_hfilter8(
     ithresh: i32,
     hev_thresh: i32,
 ) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_hfilter8(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::vp8_hfilter8(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips32() {
+            return super::dec_mips32::vp8_hfilter8(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_hfilter8(
@@ -1499,6 +1799,18 @@ pub fn vp8_vfilter8i(
     ithresh: i32,
     hev_thresh: i32,
 ) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_vfilter8i(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::vp8_vfilter8i(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips32() {
+            return super::dec_mips32::vp8_vfilter8i(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_vfilter8i(
@@ -1542,6 +1854,18 @@ pub fn vp8_hfilter8i(
     ithresh: i32,
     hev_thresh: i32,
 ) {
+    #[cfg(target_arch = "mips")]
+    {
+        if super::cpu::have_msa() {
+            return super::dec_msa::vp8_hfilter8i(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::dec_mips_dsp_r2::vp8_hfilter8i(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+        if super::cpu::have_mips32() {
+            return super::dec_mips32::vp8_hfilter8i(u, u_off, v, v_off, stride, thresh, ithresh, hev_thresh);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::dec_neon::vp8_hfilter8i(

@@ -25,6 +25,9 @@ pub enum CpuFeature {
     AVX,
     AVX2,
     NEON,
+    MIPS32,
+    MIPSdspR2,
+    MSA,
 }
 
 /// Process-global override: `None` = follow detection (and `WEBP_RS_NO_SIMD`), `Some(false)` = scalar only,
@@ -106,6 +109,12 @@ pub fn hardware_has(feature: CpuFeature) -> bool {
         CpuFeature::AVX => std::arch::is_x86_feature_detected!("avx"),
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
         CpuFeature::AVX2 => std::arch::is_x86_feature_detected!("avx2"),
+        // MIPS: like the C `mipsCPUInfo`, the answer is fixed at build time. The MIPS32 code is used on every
+        // 32-bit MIPS target; DSP R2 and MSA need the matching cargo feature (stable Rust cannot see those ASEs).
+        CpuFeature::MIPS32 => cfg!(target_arch = "mips"),
+        CpuFeature::MIPSdspR2 => cfg!(all(target_arch = "mips", feature = "mips-dsp-r2")),
+        CpuFeature::MSA => cfg!(all(target_arch = "mips", feature = "mips-msa")),
+        #[allow(unreachable_patterns)]
         _ => false,
     }
 }
@@ -138,6 +147,24 @@ pub fn have_sse4_1() -> bool {
 #[inline]
 pub fn have_avx2() -> bool {
     cfg!(any(target_arch = "x86", target_arch = "x86_64")) && cpu_info(CpuFeature::AVX2)
+}
+
+/// The MIPS32 implementations (`*_mips32.rs`) may be used (32-bit MIPS targets only).
+#[inline]
+pub fn have_mips32() -> bool {
+    cfg!(target_arch = "mips") && cpu_info(CpuFeature::MIPS32)
+}
+
+/// The MIPS DSP R2 implementations (`*_mips_dsp_r2.rs`) may be used (32-bit MIPS target + cargo feature `mips-dsp-r2`).
+#[inline]
+pub fn have_mips_dsp_r2() -> bool {
+    cfg!(target_arch = "mips") && cpu_info(CpuFeature::MIPSdspR2)
+}
+
+/// The MIPS MSA implementations (`*_msa.rs`) may be used (32-bit MIPS target + cargo feature `mips-msa`).
+#[inline]
+pub fn have_msa() -> bool {
+    cfg!(target_arch = "mips") && cpu_info(CpuFeature::MSA)
 }
 
 /// Soundness guard for SIMD entry points: panics unless the hardware really supports `feature`

@@ -33,6 +33,13 @@ pub(crate) fn clip_out(v: u64) -> u8 {
 // ---- Row import ----
 
 pub fn webp_rescaler_import_row_expand(wrk: &mut Rescaler, src: &[u8]) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `WebPRescalerDspInit`: MIPS32 installs ImportRowExpand (DSP R2 does not).
+        if super::cpu::have_mips32() {
+            return super::rescaler_mips32::webp_rescaler_import_row_expand(wrk, src);
+        }
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
@@ -82,6 +89,13 @@ pub fn webp_rescaler_import_row_expand_c(wrk: &mut Rescaler, src: &[u8]) {
 }
 
 pub fn webp_rescaler_import_row_shrink(wrk: &mut Rescaler, src: &[u8]) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `WebPRescalerDspInit`: MIPS32 installs ImportRowShrink (DSP R2 does not).
+        if super::cpu::have_mips32() {
+            return super::rescaler_mips32::webp_rescaler_import_row_shrink(wrk, src);
+        }
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
@@ -155,6 +169,20 @@ pub fn webp_rescaler_export_row_expand_c(wrk: &mut Rescaler, dst: &mut [u8]) {
 
 #[inline]
 pub fn webp_rescaler_export_row_expand(wrk: &mut Rescaler, dst: &mut [u8]) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `WebPRescalerDspInit`: MIPS32 installs ExportRowExpand, then DSP R2 overrides it, then MSA overrides it
+        // (MSA installs only ExportRowExpand; ExportRowShrink stays the scalar C).
+        if super::cpu::have_msa() {
+            return super::rescaler_msa::webp_rescaler_export_row_expand(wrk, dst);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::rescaler_mips_dsp_r2::webp_rescaler_export_row_expand(wrk, dst);
+        }
+        if super::cpu::have_mips32() {
+            return super::rescaler_mips32::webp_rescaler_export_row_expand(wrk, dst);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::rescaler_neon::webp_rescaler_export_row_expand(wrk, dst);

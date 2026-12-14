@@ -340,7 +340,7 @@ pub unsafe extern "C" fn WebPPictureInitInternal(
 }
 
 /// Copy-in, run `f` on the Rust picture, copy-out; `planes == false` for calls that replace the planes.
-unsafe fn with_picture<R>(
+pub(crate) unsafe fn with_picture<R>(
     p: *mut WebPPicture,
     planes: bool,
     f: impl FnOnce(&mut rp::WebPPicture) -> R,
@@ -384,6 +384,9 @@ pub unsafe extern "C" fn WebPPictureCopy(src: *const WebPPicture, dst: *mut WebP
     guard(0, || {
         if src.is_null() || dst.is_null() {
             return 0;
+        }
+        if ptr::eq(src, dst) {
+            return 1;
         }
         // SAFETY: `src`/`dst` are valid pictures (C contract); `src` is only read, except for the
         // error code that upstream also records through a const cast.
@@ -638,14 +641,38 @@ unsafe fn import(
     stride: c_int,
 ) -> c_int {
     guard(0, || {
-        if picture.is_null() || pixels.is_null() {
+        if picture.is_null() {
             return 0;
         }
-        // SAFETY: `picture` valid; `pixels` readable for the rows of the picture (C contract).
+        if pixels.is_null() {
+            // C: Import() records NULL_PARAMETER and leaves the picture untouched.
+            // SAFETY: `picture` is valid and writable (C contract).
+            return unsafe { crate::internal::WebPEncodingSetError(picture, EncodingError::NullParameter as c_int) };
+        }
+        // SAFETY: `picture` valid; `pixels` readable for the rows of the picture (C contract); a negative
+        // stride addresses rows `r * stride` bytes from `pixels` and is flipped into a positive-stride copy.
         unsafe {
-            let n = input_len((*picture).width, (*picture).height, stride, step);
-            let px = slice_in(pixels, n);
-            with_picture(picture, true, |r| f(r, px, stride) as c_int)
+            let (w, h) = ((*picture).width, (*picture).height);
+            if stride < 0 && w > 0 && h > 0 && webp::utils::misc::check_stride(stride, step as i32, w) {
+                let abs = stride.unsigned_abs() as usize;
+                let row_bytes = w as usize * step;
+                let total = (h as usize - 1) * abs + row_bytes;
+                if total <= isize::MAX as usize / 2 {
+                    let mut px = vec![0u8; total];
+                    for row in 0..h as usize {
+                        std::ptr::copy_nonoverlapping(
+                            pixels.offset(-(row as isize) * abs as isize),
+                            px.as_mut_ptr().add(row * abs),
+                            row_bytes,
+                        );
+                    }
+                    return with_picture(picture, false, |r| f(r, &px, -stride) as c_int);
+                }
+            }
+            let n = input_len(w, h, stride, step);
+            // Bad geometry: hand the port one placeholder byte so it reports the geometry error like C.
+            let px: &[u8] = if n == 0 { &[0u8] } else { slice_in(pixels, n) };
+            with_picture(picture, false, |r| f(r, px, stride) as c_int)
         }
     })
 }

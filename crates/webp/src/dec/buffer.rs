@@ -194,10 +194,11 @@ fn min_buffer_size(width: u64, height: i32, stride: i32) -> u64 {
         .wrapping_add(width)
 }
 
-// C: src/dec/buffer_dec.c:CheckDecBuffer
-// DEVIATION: additionally requires every plane's backing Vec to hold at least its declared `*_size` bytes
-// (C trusts the pointer), so later writes cannot panic.
-fn check_dec_buffer(buffer: &WebPDecBuffer) -> VP8StatusCode {
+/// The size / stride conditions of `CheckDecBuffer`, without looking at the backing `Vec`s (they may be empty):
+/// whether a buffer with these `width`, `height`, strides and declared sizes is acceptable to the decoder. The C
+/// ABI layer (`webp-capi`) calls this BEFORE copying a caller's memory in, so that a caller who lies about a
+/// plane's `size` (and expects `VP8_STATUS_INVALID_PARAM`) is rejected without the port reading that memory.
+pub fn check_dec_buffer_geometry(buffer: &WebPDecBuffer) -> bool {
     let mut ok = true;
     let mode = buffer.colorspace;
     let width = buffer.width;
@@ -218,15 +219,9 @@ fn check_dec_buffer(buffer: &WebPDecBuffer) -> VP8StatusCode {
         ok &= check_stride(buf.y_stride, 1, width);
         ok &= check_stride(buf.u_stride, 1, uv_width);
         ok &= check_stride(buf.v_stride, 1, uv_width);
-        ok &= !buf.y.is_empty();
-        ok &= !buf.u.is_empty();
-        ok &= !buf.v.is_empty();
-        ok &= buf.y.len() >= buf.y_size && buf.u.len() >= buf.u_size && buf.v.len() >= buf.v_size;
         if mode == MODE_YUVA {
             ok &= check_stride(buf.a_stride, 1, width);
             ok &= a_size <= buf.a_size as u64;
-            ok &= !buf.a.is_empty();
-            ok &= buf.a.len() >= buf.a_size;
         }
     } else {
         let buf = &buffer.rgba;
@@ -237,8 +232,32 @@ fn check_dec_buffer(buffer: &WebPDecBuffer) -> VP8StatusCode {
         );
         ok &= size <= buf.size as u64;
         ok &= check_stride(buf.stride, K_MODE_BPP[mode as usize] as i32, width);
-        ok &= !buf.rgba.is_empty();
-        ok &= buf.rgba.len() >= buf.size;
+    }
+    ok
+}
+
+// C: src/dec/buffer_dec.c:CheckDecBuffer
+// DEVIATION: additionally requires every plane's backing Vec to hold at least its declared `*_size` bytes
+// (C trusts the pointer), so later writes cannot panic.
+fn check_dec_buffer(buffer: &WebPDecBuffer) -> VP8StatusCode {
+    let mut ok = check_dec_buffer_geometry(buffer);
+    let mode = buffer.colorspace;
+    if is_valid_colorspace(mode) {
+        if !webp_is_rgb_mode(mode) {
+            let buf = &buffer.yuva;
+            ok &= !buf.y.is_empty();
+            ok &= !buf.u.is_empty();
+            ok &= !buf.v.is_empty();
+            ok &= buf.y.len() >= buf.y_size && buf.u.len() >= buf.u_size && buf.v.len() >= buf.v_size;
+            if mode == MODE_YUVA {
+                ok &= !buf.a.is_empty();
+                ok &= buf.a.len() >= buf.a_size;
+            }
+        } else {
+            let buf = &buffer.rgba;
+            ok &= !buf.rgba.is_empty();
+            ok &= buf.rgba.len() >= buf.size;
+        }
     }
     if ok {
         VP8StatusCode::Ok
@@ -354,15 +373,15 @@ pub fn webp_flip_buffer(buffer: &mut WebPDecBuffer) -> VP8StatusCode {
     VP8StatusCode::Ok
 }
 
-// C: src/dec/buffer_dec.c:WebPAllocateDecBuffer
-pub fn webp_allocate_dec_buffer(
+/// The dimensions `WebPAllocateDecBuffer` gives the output buffer for a `width` x `height` image: after cropping
+/// and scaling `options`. `None` when C returns `VP8_STATUS_INVALID_PARAM` for them.
+pub fn output_dimensions(
     mut width: i32,
     mut height: i32,
     options: Option<&WebPDecoderOptions>,
-    buffer: &mut WebPDecBuffer,
-) -> VP8StatusCode {
+) -> Option<(i32, i32)> {
     if width <= 0 || height <= 0 {
-        return VP8StatusCode::InvalidParam;
+        return None;
     }
     if let Some(options) = options {
         if options.use_cropping != 0 {
@@ -371,26 +390,35 @@ pub fn webp_allocate_dec_buffer(
             let x = options.crop_left & !1;
             let y = options.crop_top & !1;
             if !webp_check_crop_dimensions(width, height, x, y, cw, ch) {
-                return VP8StatusCode::InvalidParam;
+                return None;
             }
             width = cw;
             height = ch;
         }
         if options.use_scaling != 0 {
-            match webp_rescaler_get_scaled_dimensions(
+            let (sw, sh) = webp_rescaler_get_scaled_dimensions(
                 width,
                 height,
                 options.scaled_width,
                 options.scaled_height,
-            ) {
-                Some((sw, sh)) => {
-                    width = sw;
-                    height = sh;
-                }
-                None => return VP8StatusCode::InvalidParam,
-            }
+            )?;
+            width = sw;
+            height = sh;
         }
     }
+    Some((width, height))
+}
+
+// C: src/dec/buffer_dec.c:WebPAllocateDecBuffer
+pub fn webp_allocate_dec_buffer(
+    width: i32,
+    height: i32,
+    options: Option<&WebPDecoderOptions>,
+    buffer: &mut WebPDecBuffer,
+) -> VP8StatusCode {
+    let Some((width, height)) = output_dimensions(width, height, options) else {
+        return VP8StatusCode::InvalidParam;
+    };
     buffer.width = width;
     buffer.height = height;
 

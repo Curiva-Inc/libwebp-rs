@@ -23,13 +23,18 @@ path = "src/bin/vwebp_sdl.rs"
 # dev-dependency below, so a plain `cargo test` runs them).
 oracle = []
 # Software-rendered window (minifb) in place of the C's OpenGL/GLUT / SDL2. Off by default: headless CI needs no display.
-gui = ["dep:minifb"]
+gui = ["dep:minifb", "dep:x11-dl"]
 
 [dependencies]
 webp = { path = "../webp" }
 webp-imageio = { path = "../webp-imageio" }
 webp-tools = { path = "../webp-tools" }
+# Third-party, viewer crate only, behind the off-by-default `gui` feature: the library crates have none.
 minifb = { version = "0.28", optional = true }
+
+# Used by the X11 window layer to read the screen size (GLUT_SCREEN_WIDTH/HEIGHT); minifb pulls it in anyway.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+x11-dl = { version = "2.21", optional = true }
 
 [build-dependencies]
 cc = "1"

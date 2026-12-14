@@ -13,6 +13,7 @@ claim below is "N cases matched", never "identical".
 |---|---|---|
 | Utilities, DSP (scalar paths) | done | per-function tests against the C internals |
 | DSP, aarch64 NEON (yuv, alpha processing, upsampling, lossless dec+enc, filters, rescaler, cost, VP8 decoder dsp, VP8 encoder dsp, sharpyuv) | done; runtime-dispatched via `dsp::cpu`, `WEBP_RS_NO_SIMD=1` forces scalar | NEON vs scalar port on random/edge inputs, and the C built with its NEON (`webp-difftest` feature `simd`) |
+| DSP, MIPS32 / MIPS DSP R2 / MIPS MSA (all 23 `*_mips32.c`, `*_mips_dsp_r2.c`, `*_msa.c` files of the pinned tree) | done as plain safe stable Rust (no asm, no intrinsics): each module computes what the asm/intrinsics compute; on `target_arch = "mips"` they are dispatched like the C does at build time (MIPS32 always, DSP R2 / MSA via cargo features `mips-dsp-r2` / `mips-msa`, since stable Rust cannot see those ASEs); the modules compile and are tested on every host | the ORIGINAL C MIPS code, cross-compiled with Zig and run under `qemu-user` (`webp-difftest` feature `mips-oracle`, `scripts/fetch-mips-tools.sh`), plus vs the scalar port on in-contract inputs, plus an end-to-end encode/decode corpus run on `mipsel` under qemu (`scripts/mips-e2e.sh`) |
 | Threading (`WebPWorker`, `use_threads`, `thread_level`) | done; the `io->put` hook runs on the calling thread | pixels / bytes vs the C built with pthreads, and vs single-threaded output |
 | Decoder: lossy, lossy+alpha, lossless | done | pixels, status, size for all colourspaces and many option sets |
 | Incremental decoder (`idec`) | done | per-chunk status, `last_y`, bytes, under many feed patterns, truncation, mutation |
@@ -21,24 +22,80 @@ claim below is "N cases matched", never "identical".
 | Sharp YUV | done | per-function tests |
 | Mux, animation encoder (`anim_encode`) | done | assembled **bytes**; 2,800 random animations plus edge cases |
 | C ABI crate (`webp-capi`) | all 120 public functions exported | 211 C programs run against both libraries, same output |
-| Image I/O (`webp-imageio`) | PNM, WebP, writers, PNG reader differential-tested | see gaps |
+| Image I/O (`webp-imageio`) | PNM, WebP, writers, PNG reader and writer (own ports of zlib and libpng, no third-party PNG crate), JPEG reader (own port of libjpeg-turbo) differential-tested | see gaps |
+| zlib 1.3.1 (`rs-zlib`): deflate (all levels, strategies, window/memory levels, flush modes, raw/zlib/gzip, dictionaries, `deflateParams`), inflate, `compress2`/`uncompress2`, crc32, adler32 | done; `inflateBack`, `inflateUndermine` and the `gz*` file API are not ported | compressed **bytes** and inflate results/error codes vs the pinned C zlib, call by call (`zlib_deflate`, `zlib_inflate` tests): 2,176 random deflate configurations and 9,600 level x strategy x memLevel x windowBits cases (0 mismatches, 2.1 million `deflate()` calls compared), 6,850 corrupt/hostile and 2,600 valid inflate streams (0 mismatches) |
+| libpng 1.6.59 (`rs-libpng`): the read path used by `pngdec.c` and the write path used by `WebPWritePNG` | done for those entry points | PNG **bytes** written, and decoded pixels/metadata/messages, vs the pinned C libpng (`imageio_png*`, `png_tools_diff` tests): 2,160 + 393 `WebPWritePNG` outputs (synthetic and 131 real test-data WebPs) and 2,354 IHDR-only files of every colour type/depth/interlace matched byte for byte (0 mismatches); `dwebp` PNG output 2,394 and `cwebp` PNG input 888 cases vs the C tools built with libpng; reader: about 72,000 cases (pixels, metadata, stderr) matched |
+| TIFF input (`crates/rs-libtiff`: own port of the parts of libtiff v4.7.2 that `tiffdec.c` uses; `webp-imageio` `tiffdec.rs` on top) | done, except JPEG-in-TIFF (not ported, fails with an explicit message); Deflate/Adobe-deflate is inflated with `rs-zlib` | `TIFFReadRGBAImageOriented` pixels, the strip/tile bytes of every codec, directory fields, messages and failure statuses vs the original libtiff built from the pinned release; `ReadTIFF` of the original `tiffdec.c`; `cwebp` output bytes vs the C `cwebp` built with that libtiff (counts below) |
 | CLI tools: `cwebp dwebp webpinfo webpmux img2webp webp_quality get_disto` | done | stdout, stderr, exit code and output files vs the C binaries |
 | CLI tools with GIF input/output: `gif2webp anim_dump anim_diff` (own port of giflib's decoder) | done | the same, against the C tools built with giflib 5.2.2 (about 3,000 generated, broken and hostile GIFs) |
-| Viewer `vwebp` and `extras/` helpers (`crates/webp-viewer`) | logic done; window layer behind the off-by-default `gui` feature (software-rendered, never run: no display on the dev host) | original `vwebp.c` built unmodified against a recording GLUT stub; extras helpers vs the C |
+| Viewer `vwebp` and `extras/` helpers (`crates/webp-viewer`) | logic done; window layer (`minifb`, X11) behind the off-by-default `gui` feature, run under Xvfb; `-info` overlay drawn with freeglut's 9x15 font | original `vwebp.c` built unmodified against a recording GLUT stub; the window run under Xvfb vs the original `vwebp.c` on a software GL model and on real freeglut + Mesa; `vwebp_sdl` window vs the original `vwebp_sdl.c` on real SDL2 (see Viewer window tests) |
 | Views (`WebPPictureView`) | done, real aliasing | semantics trace vs the C |
+| WebAssembly decoder (`crates/webp-wasm`, the functionality of upstream `webp_js/`: C-ABI `.wasm` for wasm32-unknown-unknown, no wasm-bindgen, plus the HTML demo) | done | decodes run in Node vs the C decoder, byte for byte (see "Running the tests"); demo page loaded in headless Chromium |
+| `webp` crate on wasm32-unknown-unknown / wasm32-wasip1 | builds, clippy clean; a known-answer test table recorded from the C runs under wasmtime | see below |
+| Upstream SWIG bindings linked against `libwebp_rs` instead of libwebp: Python (`swig/setup.py` unmodified) and Java/JNI (`libwebp_java_wrap.c`, `libwebp.jar`) | built and run (version, `WebPGetInfo`, all five `WebPDecode*`, all eight `WebPEncode*`, garbage input): output of every call identical to the same programs built against the C library | `bindings/README.md` |
+| Go binding | upstream's checked-in `libwebp.go`/`libwebp_gc.c` are for pre-Go-1.5 toolchains and gccgo and were **not built**; a wrapper regenerated from `libwebp.swig` with SWIG 4.2 (`-go -cgo`) and Go 1.27 was built and run (`WebPGetDecoderVersion`, `WebPGetInfo`: the only two functions the Go binding exposes): same output as against the C | `bindings/README.md` |
+| Windows Imaging Component (WIC) readers/writer (`webp-imageio`, `cfg(windows)`) | ported, compile-checked, run once under Wine (see gaps) | `scripts/check-wic-bindings.py` checks GUIDs and COM vtable slots against `wincodec.h` |
+| `man/` and `doc/` | upstream man pages and specification documents, copied verbatim | `docs/licence-record.md` |
 
 ## Known gaps (honest list)
 
-- **Not ported:** WIC (Windows-only) image I/O; MIPS DSP/MSA code paths (no stable Rust intrinsics for them).
-- **Not verified:** the `vwebp` window layer and the SDL helpers (`vwebp_sdl`, `webp_to_sdl`; no display, no SDL on the dev host); the `-info` overlay text goes into the window title because the GLUT bitmap font is not bundled.
+- **WIC (Windows Imaging Component):** `crates/webp-imageio/src/{wic_win32,wicdec,wicenc}.rs` (`cfg(windows)`, hand-written COM FFI, no
+  extra dependency) port `imageio/wicdec.c` and the WIC PNG writer of `image_enc.c`, and wire them into `webp_read_image`,
+  `webp_save_image`, `dwebp` (BGR(A) for PNG), `cwebp -longhelp` and the input-format list as the C does under
+  `HAVE_WINCODEC_H`. Checked: compile + clippy for `x86_64-pc-windows-gnu`, `x86_64-pc-windows-msvc`,
+  `aarch64-pc-windows-msvc`; `scripts/check-wic-bindings.py` (16 GUIDs equal to mingw-w64's `wincodec.h`; 72 COM vtable
+  slots accepted by a C compiler as `_Static_assert`s for 32- and 64-bit); and **run under Wine 11.0 (aarch64 Linux,
+  ARM64 PE binaries)**: the `wic_smoke` example passes 36 self-checks, and on 14 generated input files (PNG, BMP, TIFF,
+  GIF, a PNG with an ICC profile, broken files) x keep_alpha on/off x memory/file the Rust `read_wic` /
+  `read_picture_with_wic` printed the same 56 result lines (success flag, size, hash of the ARGB picture, ICC profile
+  length and hash) as the ORIGINAL `wicdec.c` built with `HAVE_WINCODEC_H` (18 successes, 38 failures, 0 differences;
+  `scripts/wic-wine/run.sh`). **Not** run on real Windows, on x86 Windows or 32-bit Windows (those are
+  compile-checked). Wine's own codecs reject some of the inputs (grayscale and 16-bit PNG, PNG palettes without `tRNS`,
+  GIF, BMP with alpha) in the C and the Rust alike, so those are agreement on failure only, and Windows' real codecs may
+  behave differently. The Rust `unsafe` of this part is confined to these modules, each block with a `// SAFETY:` note.
+- **Viewer, what was not compared:** the window layer was compared with the C at the pixels of the window (see "Viewer window tests"). Not compared: real GPU OpenGL (only Mesa's software rasteriser was available); scaled drawing (resized windows, images larger than the screen) is not bit-exact against Mesa when a window pixel centre falls exactly on an image-pixel boundary (the tie goes the other way on some rows/columns), and those cases are compared with a software GL model only; Wayland-only sessions, macOS and Windows window code were not run; `vwebp_sdl` was compared on SDL's dummy video driver with the software renderer (SDL's X11 driver needs X11 headers that were not available), so SDL's window-system path and the render-scale hint are untested.
 - **C undefined behaviour:** where the C is undefined (out-of-range gamma sample, reads before a buffer) the port panics or returns an error instead. Fuzzing also found two places where the C returns uninitialised memory (chroma rows of a partial incremental decode, unused Huffman table entries); the port is deterministic there. Details and reproducers: `docs/c-undefined-behaviour.md`. Only what the tests reached is listed.
-- **JPEG input is not bit-exact with libjpeg:** the `jpeg-decoder` crate differs from libjpeg's IDCT and
-  upsampling; 4.45% of pixels differ by at most 3 per channel on our test set. `cwebp` fed JPEG may therefore
-  produce different WebP bytes than the C tool.
-- **TIFF input** is tested functionally only (no C oracle was available); CMYK, YCbCr, bit depths below 8 and
-  orientations 5-8 are rejected.
-- **PNG output** bytes differ from libpng's (different compressor); pixels are compared instead.
-  PNG, JPEG and TIFF paths of the CLI tools were not differentially compared (GIF was, via giflib).
+- **JPEG input** is decoded by our own port of the libjpeg-turbo 3.2.1 decoder (`crates/rs-libjpeg`, no
+  third-party crate). It is compared with the C decoder (built from the pinned source, SIMD off, no FMA
+  contraction; `crates/libjpeg-oracle`) on streams made by the C compressor, and through `ReadJPEG`/`cwebp`
+  end to end; see the test list in `crates/rs-libjpeg/tests` and `crates/webp-difftest/tests/imageio_jpeg.rs`.
+  What is **not** covered: colour quantisation, `raw_data_out`, `jpeg_crop_scanline`/`jpeg_skip_scanlines`,
+  buffered-image output, `jpeg_read_coefficients`, progress monitors and trace messages are not ported (none is
+  reachable from `jpegdec.c`); samples wider than 8 bits are not decoded (such files fail in
+  `jpeg_read_scanlines` with the same error as the C 8-bit API, which is what `jpegdec.c` calls); the C's SIMD
+  code paths (the system libjpeg-turbo with SIMD may differ from the scalar reference we compare to) and
+  allocation-failure behaviour are not reproduced. Only 4 real photographs (the libjpeg-turbo test images)
+  were available; every other input is synthetic.
+- **TIFF input** (`rs-libtiff`) follows libtiff and has a C oracle (libtiff v4.7.2, fetched by
+  `scripts/fetch-libtiff.sh`, built by `crates/libtiff-oracle`); every photometric, bit depth 1/2/4/8/16, planar
+  configuration, strips and tiles, and all 8 orientations are handled by the port of `tif_getimage.c`. Deflate and
+  Adobe-deflate strips/tiles are inflated by `rs-zlib` (registered by `webp-imageio`'s TIFF reader through the
+  `Inflater` trait). Matched (0 mismatches each, on aarch64): 59,881 generated files through
+  `TIFFReadRGBAImageOriented` (28,889 decoded by C, the rest rejected with the same status and messages); 2,000,000
+  CIE Lab inputs through the colour conversion; CCITT RLE/G3/G4 (1,500 files, 4,364 strips/tiles), LZW/PackBits/none
+  with predictor 2 (3,599 files, 11,928 units), ThunderScan and NeXT (8,000 hand-built files, 19,336 units),
+  predictors 2 and 3 on 8..64-bit samples with LZW/Deflate (4,000 files, 12,497 units); 36,000 damaged files
+  (24,000 none/PackBits/LZW, 12,000 CCITT) and 2,997 undamaged ones through directory reading and decoding; Deflate
+  with `rs-zlib` inside the reader vs C libtiff with zlib (3,992 files plus 11,976 damaged variants through the RGBA
+  reader and raw strip/tile decode; 8,976 files with predictors 1/2/3, 4,467 of them tiled, plus 13,428 damaged
+  variants through `ReadTIFF`); `ReadTIFF` / `ReadTiffDimensions` vs the original `tiffdec.c` (11,992 corpus files,
+  27,007 damaged or odd inputs, 462 reads of `WebPWriteTIFF` output: pixels or YUVA planes, ICC/XMP bytes, dimensions,
+  libtiff messages); `webp_write_tiff` bytes vs `WebPWriteTIFF` (704 TIFF writer inputs in `imageio_writers`); `cwebp`
+  bytes/stdout/stderr/exit code on 1,000 TIFF files (2,449 cases, 380 of the files Deflate or Adobe-deflate) vs a C
+  `cwebp` built with the same libtiff sources and zlib. What is **not** done:
+  - **JPEG-in-TIFF is not ported.** The libtiff-level JPEG logic (`tif_jpeg.c`: tag fix-up, subsampling checks, raw and
+    scanline decode) is missing; only the `JpegStripDecoder` trait it would sit on exists. Such files fail with
+    "JPEG decoding is not yet wired" (checked on 60 C-written JPEG TIFFs, all of which the C reader decodes).
+  - Codecs that a stock libtiff build may have but the reference build here did not: LogLuv/SGILog, PixarLog, old-style
+    JPEG, JBIG, LERC, LZMA, ZSTD and WebP compression are reported as "not configured", as in a libtiff built without
+    them. Only the read path `tiffdec.c` uses is ported (no writing, no `TIFFReadScanline`).
+  - The C oracle is compiled with `-ffp-contract=off`: aarch64 gcc otherwise fuses multiply-adds in the CIE Lab and
+    YCbCr float code, which the port (plain IEEE) does not do; on x86-64 the default already matches. All of the
+    TIFF testing ran on aarch64.
+- **PNG writer scope:** `rs-libpng`'s writer covers what `WebPWritePNG` does (IHDR, filtered/deflated IDAT, IEND;
+  every colour type, bit depth and interlace setting libpng accepts in an IHDR-only file). PLTE/tRNS/text/colour-space
+  chunk writing, write transforms and `png_set_filter`/compression setters are not ported (nothing in libwebp calls them).
+  PNG output bytes are compared with the C only for IHDR-only files; paletted files fail like libpng without a palette.
 - **Host coverage:** all differential testing ran on aarch64. Where GCC fuses multiply-add the port uses
   `f64::mul_add` under `cfg(target_arch = "aarch64")`; the x86-64 branch is **untested**.
 - **x86 SIMD (SSE2 / SSE4.1 / AVX2), runtime-dispatched** through `dsp::cpu` (`WEBP_RS_NO_SIMD=1` forces scalar):
@@ -49,10 +106,67 @@ claim below is "N cases matched", never "identical".
   SIMD build (no x86 C compiler on the host) and **not** run on real x86 hardware or 32-bit x86 (compile-checked
   only for x86-64). One known emulator-related deviation: the sharpyuv AVX2 table gather uses element-wise loads
   (`USE_HW_GATHER = false` in `sharpyuv/avx2.rs`) because `_mm256_i32gather_epi32` disagreed with scalar under qemu.
-- The test corpus is synthetic (Google's test-data tarball was unavailable), and several large corpora are
-  sampled by stride rather than exhaustive.
+- The differential-test corpus is mostly synthetic and several large corpora are sampled by stride rather than
+  exhaustive. Upstream's own test suite (below) does run on the real `libwebp-test-data`.
+- **MIPS backends** (`crates/webp/src/dsp/*_{mips32,mips_dsp_r2,msa}.rs`, `msa.rs`/`msa_macro.rs` = software model of the
+  MSA vector ISA): verified against the original C only **under qemu-user** (CPU models 24Kc, 74Kf = DSP R2, P5600 =
+  MSA; little-endian `mipsel`, 32-bit): never on real MIPS hardware and never big-endian `mips`. The oracle C is built
+  freestanding with clang (Zig) with a small stand-in `log()` (not glibc's); the MSA oracle binary needs one ELF header
+  flag patched (`EF_MIPS_NAN2008`) to run on qemu's P5600. The `cfg(target_arch = "mips")` dispatch is compiled and run
+  only through `scripts/mips-e2e.sh` (nightly `-Zbuild-std`, `mipsel-unknown-linux-musl`, soft-float, qemu 74Kf): it
+  checks 1,040 encode/decode result hashes of a synthetic corpus against the host, for the MIPS32, DSP R2, MSA and
+  DSP R2+MSA feature sets; the DSP R2 / MSA code is plain Rust there, so this does not exercise the ASE instructions
+  (that is what the C-under-qemu tests do). Only the functions the MIPS `*Init*` functions install were ported; gcc-only (`#ifndef CLANG_BUILD`) macro variants of
+  `msa_macro.h` and big-endian-only code (`PackARGB`) are not; `ExportRowShrink` is `#if 0` upstream. Where the MIPS C
+  differs from the scalar C (wrapping 16-bit lanes, an operand-less `>>8`, a clang-miscompiled `ImportRowShrink_MIPS32`
+  with more than 1 channel, ...) the port follows the MIPS C; the differences are pinned by tests in
+  `crates/webp-difftest/tests/mips_*.rs`. `fast_slog2_slow` for v >= 65536 can differ by the last bit of `log()`
+  between `f64::ln` and the libm the C uses. Vector loads that run past a slice end zero-fill (the C over-reads
+  unused lanes).
 - Picture views (`WebPPictureView`) alias their source (planes are `Plane`s: shared storage plus an offset), like
   the C. The one behaviour that differs: a view that outlives its source stays valid (C leaves it dangling).
+
+## Viewer window tests
+
+`scripts/test-viewer-gui.sh` (and `cargo test -p webp-viewer --features gui --test gui_xvfb`, which skips with a message
+when Xvfb or `WEBP_TEST_DATA` is missing; `REQUIRE_GUI_TESTS=1` makes the skip a failure) starts an Xvfb screen, drives the
+Rust `vwebp` / `vwebp_sdl` windows with real X events (XTEST key presses, window resizes, `WM_DELETE_WINDOW`) through a small
+python-xlib client, captures the window pixels with `XGetImage` and compares them with the original C:
+
+- `vwebp`: the ORIGINAL `examples/vwebp.c` (unmodified, `crates/webp-viewer/guitest/soft_vwebp.c`) drawing through a software
+  model of the GL calls it makes (rect, scissor, pixel zoom, `glDrawPixels`, `glBitmap` text with freeglut's 9x15 font), on a
+  virtual-clock event loop; every `glutSwapBuffers` dumps the window. Compared: initial frame, frame after each key (`i`, `b`,
+  `d`, `c`), after window resizes, animation frame sequences (loop counts, dispose/blend, `-usebgcolor`, `-info`, timing of
+  frame changes within 90 ms of the C's timers) for lossy, lossless, lossy+alpha, lossless+alpha, and animated files (generated
+  with the port's own cwebp/webpmux, plus files from libwebp-test-data), under the decoder flags `-nofancy -nofilter -dither
+  -noalphadither -mt -noicc`.
+- `vwebp` on real OpenGL: the same original `vwebp.c` linked with freeglut v3.8.0 (built from source,
+  `scripts/fetch-glut-sw.sh`) and the host's Mesa software OpenGL under Xvfb (`LIBGL_ALWAYS_SOFTWARE=1`). Its window is captured the
+  same way and compared with the Rust window and with the software model. This is what fixed the model: Mesa blends in 8-bit
+  fixed point (`div255(s*a) + div255(d*(255-a))`), truncates the `glBitmap` origin, and does the viewport transform in single
+  precision; the model and the Rust `SoftGl` follow that now. The comparison is exact (every pixel) for unscaled stills
+  with and without alpha, `-info` overlays, the keys, and scaled stills in sizes without boundary ties. Translucent stills
+  after a resize are compared with the model only: after a resize the window system sends an extra expose, and `vwebp.c` then
+  redraws without clearing, which double-blends translucent images (the C's own behaviour, TODO webp:365 in `vwebp.c`).
+- `vwebp_sdl`: the ORIGINAL `extras/vwebp_sdl.c` + `webp_to_sdl.c` built against SDL2 release-2.32.10 (static, dummy video
+  driver, software renderer, `SDL_VIDEO_DUMMY_SAVE_FRAMES` dumps the window surface; only `SDL_WaitEvent` is replaced by a stub that
+  reports one `q` key-up, `guitest/sdl_harness.c`). The Rust window pixels, stdout, stderr and exit codes are compared for
+  lossy, lossless, alpha, tiny, multi-file and failing inputs (truncated, empty, not WebP, missing, animated, no arguments, `-h`).
+
+The overlay font is `GLUT_BITMAP_9_BY_15`: that is what the pinned `vwebp.c` calls (it is not a Helvetica font); the glyph
+table is ported from freeglut (MIT, `LICENSE.freeglut`). Last full run on the dev host: 567 checks passed, 2 failed; the 2
+were the animation sequence/timing checks of `anim-full`, which passed in two re-runs and failed in a third while the shared
+machine had a load average near 40 (frame sampling by screenshot polling is load-sensitive; frame timing is compared within
+90 ms). Building freeglut and Mesa software GL was tried: freeglut is built from source, Mesa itself is not (the host's
+installed Mesa runtime is used with headers fetched at pinned hashes).
+
+Bugs found by these runs and fixed in the viewer: key presses shorter than one frame were lost and Shift+`i` toggled the
+overlay (the C binds lowercase characters only; the window now takes typed characters like `glutKeyboardFunc`); the screen
+size used to cap the window was fixed at 1920x1080 (now read through Xlib); the `vwebp_sdl` window was resizable (the C's is
+not) and its quit key could be missed on a tap.
+
+The `gui` feature adds two third-party dependencies to the viewer crate only: `minifb` (window, key and image presentation)
+and `x11-dl` (screen size; already a dependency of minifb). The library crates have none.
 
 ## Fuzzing
 
@@ -82,6 +196,15 @@ can only find bugs, never prove their absence: `docs/fuzzing-campaign.md` states
 - `crates/webp` - the library (no third-party dependencies; `unsafe` only in SIMD modules, behind `target_arch` cfgs).
 - `crates/webp-capi` - C ABI (`libwebp_rs`); `unsafe` confined to the FFI boundary.
 - `crates/webp-imageio`, `crates/webp-tools`, `crates/webp-viewer` - image readers/writers, the command-line tools and the viewer.
+- `crates/rs-zlib`, `crates/rs-libpng` - pure-Rust ports of zlib 1.3.1 and libpng 1.6.59 (no third-party dependencies); `crates/zlib-png-oracle` compiles the pinned C of both for the tests (`scripts/fetch-zlib-png.sh` fetches them into `third_party/`, git-ignored).
+- `crates/webp-wasm` - the decoder as a `wasm32-unknown-unknown` module with a small C ABI (the functionality of upstream
+  `webp_js/`), the HTML demo in `www/`, and its tests. Build + demo: `scripts/build-wasm-demo.sh`.
+- `bindings/` - smoke programs and instructions for the upstream SWIG bindings (Python, Java/JNI, Go) over `libwebp_rs`.
+- `man/`, `doc/` - upstream's man pages and specification documents (BSD-3-Clause, see `docs/licence-record.md`).
+- `scripts/wic-wine/` - the WIC-under-Wine differential run; `scripts/check-wic-bindings.py` - WIC binding check.
+- `crates/rs-libtiff` - the TIFF reader (port of the parts of libtiff that `tiffdec.c` uses; no third-party dependencies);
+  `crates/libtiff-oracle` - compiles the pinned original libtiff (`scripts/fetch-libtiff.sh` fetches it into
+  `third_party/libtiff`, git-ignored) and its differential tests.
 - `crates/webp-oracle` - compiles the pinned original C as a test oracle (`scripts/fetch-oracle.sh` fetches it
   into `oracle/`, which is git-ignored).
 - `crates/webp-difftest` - the differential tests.
@@ -91,10 +214,51 @@ can only find bugs, never prove their absence: `docs/fuzzing-campaign.md` states
 
 ```
 scripts/fetch-oracle.sh
+scripts/fetch-libtiff.sh        # libtiff v4.7.2 for the TIFF oracle (crates/libtiff-oracle)
 cargo test --release            # the encoder grid test is #[ignore]d: add -- --ignored (about 9 minutes)
 ```
 
+WebAssembly (needs `rustup target add wasm32-unknown-unknown wasm32-wasip1`, `node` on PATH, optionally `wasmtime`):
+
+```
+cargo test --release -p webp-wasm --test node_vs_c    # wasm decoder run in Node vs the C decoder, byte for byte
+CARGO_TARGET_WASM32_WASIP1_RUNNER="wasmtime run --dir=." \
+  cargo test --release -p webp-wasm --target wasm32-wasip1 --test wasi_kat   # port vs recorded C output, inside wasm
+```
+
+`node_vs_c` compares, for 470 inputs (upstream's two `webp_js` samples and `examples/test.webp`; a corpus from the C
+encoder over its settings x image kinds x alpha x sizes grid; truncated and corrupted variants; two 12-megapixel images;
+non-WebP blobs), the five simple-API pixel formats and `WebPToCanvas`: 8,919 comparisons, 0 mismatches (147 of the inputs
+are rejected by the C decoder and by the wasm alike). `wasi_kat` cannot link the C oracle (no C compiler for wasm), so
+it checks the port, compiled for the target, against a table of what the C produced on the host (72 encodes and decodes:
+0 mismatches, also under wasmtime for `wasm32-wasip1`); it also checks that `thread_level` / `use_threads` fall back to
+running inline where threads do not exist. The HTML page was loaded in headless Chromium and rendered the sample; its
+pixels were not compared programmatically (the decode path it uses is the one `node_vs_c` compares).
+
+## Upstream test suite
+
+`scripts/run-upstream-tests.sh` runs libwebp's own tests (`oracle/libwebp/tests/`: GoogleTest binaries, `bit_test`,
+`dsp_test`, the `test_*.sh` shell tests) twice and prints a per-test table:
+
+- **control**: upstream's CMake build (`-DWEBP_BUILD_TESTS=ON`) against the C library;
+- **port**: the same unmodified test sources (plus the shared `imageio`/`examples` helpers) built by the wrapper
+  `upstream-tests/CMakeLists.txt` against the Rust C ABI (`libwebp_rs.a`), and the shell tests run with the Rust command
+  line tools (`WEBP_BINDIR`). A small shim (`upstream-tests/port_shim/`) provides the few non-public symbols those
+  shared helpers reference.
+
+A test that fails on the port but passes on the control is a port bug. Tests that use libwebp-internal symbols
+cannot link against the public API: they are ported to Rust tests (`crates/webp/tests/upstream_*.rs`, run by the
+script through `cargo test`), or listed as UNSUPPORTED with the reason in the table.
+
+```
+scripts/fetch-oracle.sh      # the script itself fetches and builds GoogleTest, abseil, libyuv, libpng, ... (pinned)
+WEBP_TEST_DATA=/path/to/libwebp-test-data scripts/run-upstream-tests.sh -j 4
+scripts/run-upstream-tests.sh --port-only --ctest-args "-R test_mux"
+```
+
+The test data (`libwebp-test-data`) and the pinned third-party sources live in the git-ignored `third_party/`.
+
 ## Licence
 
-BSD-3-Clause, as libwebp: see `LICENSE`, `PATENTS.libwebp` and `AUTHORS.libwebp`. The GIF decoder in `webp-imageio` is a port of giflib (MIT): see `LICENSE.giflib`. This is an independent port; it
+BSD-3-Clause, as libwebp: see `LICENSE`, `PATENTS.libwebp` and `AUTHORS.libwebp`. The GIF decoder in `webp-imageio` is a port of giflib (MIT): see `LICENSE.giflib`. The JPEG decoder (`crates/rs-libjpeg`) is a port of libjpeg-turbo (IJG licence and modified BSD): see `LICENSE.libjpeg-turbo`; this software is based in part on the work of the Independent JPEG Group. The TIFF reader in `crates/rs-libtiff` is a port of parts of libtiff (libtiff licence): see `LICENSE.libtiff` and `docs/licence-record.md`. This is an independent port; it
 is not affiliated with or endorsed by Google or the WebP project. "WebP" is used only to name the format.

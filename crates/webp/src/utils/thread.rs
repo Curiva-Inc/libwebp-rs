@@ -102,6 +102,7 @@ impl Drop for WebPWorker {
 }
 
 // C: src/utils/thread_utils.c:ThreadLoop
+#[cfg_attr(all(target_arch = "wasm32", not(target_feature = "atomics")), allow(dead_code))]
 fn thread_loop(shared: Arc<Shared>) {
     let mut g = lock(&shared);
     loop {
@@ -190,7 +191,21 @@ fn worker_sync(worker: &mut WebPWorker) -> bool {
     !worker.had_error
 }
 
+// C: src/utils/thread_utils.c:Reset (the WEBP_USE_THREAD-off variant)
+// DEVIATION: wasm32 without the `atomics` feature has no threads (`std::thread::spawn` always fails). Behave like
+// the C build with WEBP_USE_THREAD off (how upstream builds webp.js): Reset only marks the worker usable, and
+// Launch runs the hook inline.
+#[cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))]
+fn worker_reset(worker: &mut WebPWorker) -> bool {
+    worker.had_error = false;
+    if worker.local_status < WebPWorkerStatus::Ok {
+        worker.local_status = WebPWorkerStatus::Ok;
+    }
+    true
+}
+
 // C: src/utils/thread_utils.c:Reset
+#[cfg(not(all(target_arch = "wasm32", not(target_feature = "atomics"))))]
 fn worker_reset(worker: &mut WebPWorker) -> bool {
     let mut ok = true;
     worker.had_error = false;

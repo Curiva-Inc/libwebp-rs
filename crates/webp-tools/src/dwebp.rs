@@ -294,6 +294,14 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
     }
     let has_alpha = config.input.has_alpha != 0;
     config.output.colorspace = match format {
+        // C: HAVE_WINCODEC_H builds ask for BGR(A) because the PNG writer is WIC.
+        F::Png if cfg!(windows) => {
+            if has_alpha {
+                MODE_BGRA
+            } else {
+                MODE_BGR
+            }
+        }
         F::Png => {
             if has_alpha {
                 MODE_RGBA
