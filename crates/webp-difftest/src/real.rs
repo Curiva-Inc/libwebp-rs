@@ -1,4 +1,4 @@
-//! Access to Google's `libwebp-test-data` corpus (fetched by `scripts/fetch-test-data.sh`, never committed).
+//! Access to Google's `libwebp-test-data` corpus (fetched by `cargo xtask fetch-test-data`, never committed).
 //!
 //! The directory is `$WEBP_TEST_DATA`, or `third_party/libwebp-test-data` at the repository root. When it is
 //! missing the real-corpus tests FAIL with instructions, unless the environment says that is acceptable
@@ -26,14 +26,14 @@ pub fn test_data_dir() -> Option<PathBuf> {
     let lenient = std::env::var_os("CI").is_some() || std::env::var("WEBP_TEST_DATA_SKIP").is_ok_and(|v| v == "1");
     if lenient {
         eprintln!(
-            "SKIPPED: libwebp-test-data not found at {} (set WEBP_TEST_DATA or run scripts/fetch-test-data.sh); \
+            "SKIPPED: libwebp-test-data not found at {} (set WEBP_TEST_DATA or run `cargo xtask fetch-test-data`); \
              this test did NOT run",
             dir.display()
         );
         return None;
     }
     panic!(
-        "libwebp-test-data not found at {}: run scripts/fetch-test-data.sh or set WEBP_TEST_DATA \
+        "libwebp-test-data not found at {}: run `cargo xtask fetch-test-data` or set WEBP_TEST_DATA \
          (set WEBP_TEST_DATA_SKIP=1 to skip the real-corpus tests explicitly)",
         dir.display()
     );

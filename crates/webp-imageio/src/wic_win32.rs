@@ -3,7 +3,7 @@
 //! Minimal FFI for WIC: no third-party crate, only the calls the original `wicdec.c` / `image_enc.c` make.
 //!
 //! Every vtable below lists *all* methods up to the last one used, in the SDK's order (unused ones are opaque
-//! pointers). `scripts/check-wic-bindings.py` compiles C `_Static_assert`s of every slot against the mingw-w64
+//! pointers). `cargo xtask check-wic-bindings` compiles C `_Static_assert`s of every slot against the mingw-w64
 //! `wincodec.h` and compares every GUID with the header, so a wrong slot number or GUID is a build-time finding.
 #![allow(unsafe_code)]
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, dead_code)]
@@ -52,7 +52,7 @@ const fn guid(d1: u32, d2: u16, d3: u16, d4: [u8; 8]) -> GUID {
     GUID { data1: d1, data2: d2, data3: d3, data4: d4 }
 }
 
-// GUIDs (checked against wincodec.h by scripts/check-wic-bindings.py; names are the header's).
+// GUIDs (checked against wincodec.h by cargo xtask check-wic-bindings; names are the header's).
 pub const CLSID_WICImagingFactory: GUID = guid(0xcacaf262, 0x9370, 0x4615, [0xa1, 0x3b, 0x9f, 0x55, 0x39, 0xda, 0x4c, 0x0a]);
 pub const IID_IWICImagingFactory: GUID = guid(0xec5ec8a9, 0xc395, 0x4314, [0x9c, 0x77, 0x54, 0xd7, 0xa9, 0x35, 0xff, 0x70]);
 pub const GUID_WICPixelFormat1bppIndexed: GUID = guid(0x6fddc324, 0x4e03, 0x4bfe, [0xb1, 0x85, 0x3d, 0x77, 0x76, 0x8d, 0xc9, 0x01]);

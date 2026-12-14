@@ -1,4 +1,4 @@
-//! Builds the original libjpeg-turbo C sources (fetched by `scripts/fetch-libjpeg.sh` into
+//! Builds the original libjpeg-turbo C sources (fetched by `cargo xtask fetch-libjpeg` into
 //! `third_party/libjpeg-turbo`) plus the two flat-ABI shims in `c/`.
 //!
 //! How libjpeg-turbo 3.x organises its precision-dependent code: the same `.c` file is compiled up to three
@@ -29,7 +29,7 @@ fn main() {
     let cmake = root.join("CMakeLists.txt");
     if !cmake.exists() || !src.join("jpeglib.h").exists() {
         panic!(
-            "libjpeg-turbo sources not found at {}: run scripts/fetch-libjpeg.sh first \
+            "libjpeg-turbo sources not found at {}: run `cargo xtask fetch-libjpeg` first \
              (it clones the pinned tag into third_party/libjpeg-turbo)",
             root.display()
         );

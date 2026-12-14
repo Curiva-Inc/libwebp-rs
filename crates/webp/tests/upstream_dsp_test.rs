@@ -4,7 +4,7 @@
 //!
 //! The pseudo-random inputs come from the C library's `rand()` (default seed), exactly as in dsp_test.c, so the
 //! error counts printed here can be compared with the ones the original C program prints on the C library (the
-//! control run in scripts/run-upstream-tests.sh). As in the C program, the round-trip error counts are informational
+//! control run in cargo xtask run-upstream-tests). As in the C program, the round-trip error counts are informational
 //! (the WHT/DCT round trips are lossy by design); the upsampler check and the CPU query are hard assertions.
 
 use webp::dsp::cpu::{cpu_info, CpuFeature};
@@ -70,7 +70,7 @@ fn test1_and_test2_round_trips_match_c_error_counts() {
     let (err, n) = test1();
     println!("err:{err} ({:.2}%)", 100. * err as f64 / 16. / n as f64);
     // The C program prints "err:4910 (3.07%)" and "err:1197 (0.75%)" on the C library on the control host
-    // (aarch64, scripts/run-upstream-tests.sh control run).
+    // (aarch64, cargo xtask run-upstream-tests control run).
     assert_eq!(err, 4910);
     let (err, n) = test2();
     println!("err:{err} ({:.2}%)", 100. * err as f64 / 16. / n as f64);

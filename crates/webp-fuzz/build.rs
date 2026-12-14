@@ -34,7 +34,7 @@ fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let root = manifest.join("../../oracle/libwebp");
     if !root.join("src/webp/decode.h").exists() {
-        panic!("oracle missing: run scripts/fetch-oracle.sh first");
+        panic!("oracle missing: run `cargo xtask fetch-oracle` first");
     }
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let fuzzer = root.join("tests/fuzzer");

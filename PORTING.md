@@ -6,7 +6,7 @@ results, error/status codes.
 
 ## Oracle
 
-`scripts/fetch-oracle.sh` puts the original at `oracle/libwebp` (read-only: never edit it). The `webp-oracle`
+`cargo xtask fetch-oracle` puts the original at `oracle/libwebp` (read-only: never edit it). The `webp-oracle`
 crate compiles it (scalar C only by default, feature `simd` for NEON/SSE) and exposes safe wrappers
 (`get_info`, `get_features`, `decode`, `idecode`, `encode`, `distortion`). `webp-difftest` generates a synthetic
 corpus and compares. A port function is "done" only when a differential test through `webp-difftest` is green.

@@ -1,4 +1,4 @@
-// Compiles the ORIGINAL C libtiff (third_party/libtiff, fetched by scripts/fetch-libtiff.sh) with a hand-written
+// Compiles the ORIGINAL C libtiff (third_party/libtiff, fetched by cargo xtask fetch-libtiff) with a hand-written
 // configuration, plus the original libwebp imageio/tiffdec.c, plus a flat shim, for differential tests.
 use std::path::PathBuf;
 
@@ -44,10 +44,10 @@ fn main() {
     let tiff_dir = manifest.join("../../third_party/libtiff/libtiff");
     let webp_root = manifest.join("../../oracle/libwebp");
     if !tiff_dir.join("tiffio.h").exists() {
-        panic!("libtiff oracle missing: run scripts/fetch-libtiff.sh first");
+        panic!("libtiff oracle missing: run `cargo xtask fetch-libtiff` first");
     }
     if !webp_root.join("imageio/tiffdec.c").exists() {
-        panic!("libwebp oracle missing: run scripts/fetch-oracle.sh first");
+        panic!("libwebp oracle missing: run `cargo xtask fetch-oracle` first");
     }
     let zip = std::env::var("CARGO_FEATURE_ZIP").is_ok();
     let jpeg = std::env::var("CARGO_FEATURE_JPEG").is_ok();

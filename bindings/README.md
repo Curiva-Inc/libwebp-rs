@@ -62,5 +62,5 @@ cd gomod && CGO_CFLAGS="-I$WEBP_INC" CGO_LDFLAGS="-L$OLDPWD/lib -lwebp -Wl,-rpat
 
 ## WebAssembly (`crates/webp-wasm`) and Windows (WIC)
 
-These are not SWIG bindings; see `crates/webp-wasm/` (`scripts/build-wasm-demo.sh`) and
-`crates/webp-imageio/src/wicdec.rs` (`scripts/check-wic-bindings.py`).
+These are not SWIG bindings; see `crates/webp-wasm/` (`cargo xtask build-wasm-demo`) and
+`crates/webp-imageio/src/wicdec.rs` (`cargo xtask check-wic-bindings`).

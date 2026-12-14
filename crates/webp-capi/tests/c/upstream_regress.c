@@ -1,5 +1,5 @@
 // upstream_regress.c: regression cases for port bugs found by running upstream libwebp's own test suite through the
-// C ABI (scripts/run-upstream-tests.sh). Self-contained (generates its own data); output is compared between libs.
+// C ABI (cargo xtask run-upstream-tests). Self-contained (generates its own data); output is compared between libs.
 // Uses the ORIGINAL libwebp headers; BSD-3-Clause (libwebp).
 #include "common.h"
 #include "webp/decode.h"
