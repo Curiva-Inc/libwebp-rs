@@ -100,14 +100,38 @@ Phase C ran with overflow checks on in the port only; the C library was built as
 Throughput is dominated by input size and early exits: most mutated inputs are rejected early by both sides, so
 iteration counts of the fast harnesses (webp_info, mux_demux_api) say little about depth.
 
-Phase D (19:56 on 2026-12-14, 10 minutes, release build, scalar against scalar, seeds 4001-4004, 4 processes, split
-as in the other phases but with 200 s / 150 s / 300 s / 120 s per harness) ran with `WEBP_TEST_DATA` set (162 seeds
-for dec). Its results were not yet recorded in this document when it was last edited; the logs are the only record
-(`campaign/D-release-scalar-testdata/log-*.txt` in the scratch directory of the run).
+Phase D (19:56-20:06 on 2026-12-14, 10 minutes, release build, scalar C against scalar port, seeds 4001-4004, 4
+processes with 200 s / 150 s / 300 s / 120 s per harness) ran with `WEBP_TEST_DATA` set. It is the only phase that used
+the test-data seeds (162 seeds for most decoder harnesses, 105 for huffman, 192 for anim_util and imageio). It ran
+the port as it was before the fix described under "Port bug" below. Iterations per harness: dec 385,885;
+simple_api 310,189; advanced_api 176,331 (46 mismatches, two distinct, both the port bug below); animation_api
+306,599; animdecoder 289,470; mux_demux_api 4,963,653; huffman 8,443,114; enc 120,680; enc_dec 469,303;
+animencoder 23,459; sharpyuv 143,648; webp_info 52,816,361; anim_util 583,272; imageio 379,762. All other harnesses:
+0 mismatches, 0 port panics, 0 invariant failures, 0 c_undefined.
 
 ## Findings
 
-No bug in the port was found. Everything below was a problem in the harness or behaviour of the C.
+One bug in the port was found (phase D, with the test-data seeds). Everything else below was a problem in the
+harness or behaviour of the C.
+
+**Port bug: incremental decoding with `use_threads` did not wait for the worker before suspending.**
+- File: `crates/webp/src/dec/idec.rs` (`decode_remaining`), helper added in `crates/webp/src/dec/frame.rs`
+  (`vp8_sync_worker`).
+- Cause: in the C (`idec_dec.c:DecodeRemaining`), when `VP8DecodeMB` runs out of data and the decoder suspends, a
+  threaded decoder first calls `WebPGetWorkerInterface()->Sync(&dec->worker)`. The port's worker hands a finished row
+  to the output hooks only at its `Sync` points and did not have this one, so after `WebPIUpdate` / `WebPIAppend`
+  returned `SUSPENDED` the rows of the last finished macroblock row had not been emitted (`WebPIDecodedArea` reported
+  height 0 where the C reported 10), and a decoding error in the worker (corrupt ALPH data) was reported one call
+  later (the C returned `BITSTREAM_ERROR` on the third append, the port on the fourth).
+- Fix: call the port's sync (`vp8_sync_worker`) before restoring the context and returning `Suspended`; a failed sync
+  returns `BitstreamError`, as the C does.
+- Regression test: `tests/fixtures/advanced_api--idec-threads-suspend-no-sync-rows.bin` (6,172 bytes) and
+  `advanced_api--idec-threads-suspend-no-sync-error.bin` (9,952 bytes), both lossy WebP with ALPH (1000x307) and
+  truncated, replayed by `crates/webp-fuzz/tests/regressions.rs` through the `advanced_api` harness (port against C).
+  Both failed on the port before the fix and pass after it (checked by stashing the fix). Both were deterministic
+  over 3000 runs on each side. Zeroing `use_threads` made both agree, which is how the cause was found. The
+  fixtures are the unminimised fuzz inputs (the minimiser removed 73 bytes of one and nothing of the other, because
+  the harness derives its parameters from a hash of the whole input).
 
 1. **C NEON and C scalar differ from each other** on mutated lossy streams with out-of-range transform coefficients.
    Compared against scalar C the port's NEON path "mismatched"; against a C built with NEON it matches, and the

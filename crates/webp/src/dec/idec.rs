@@ -23,7 +23,7 @@
 //! * The worker thread (`mt_method`) lives in the persistent decoder across calls; see dec/frame.rs.
 use crate::dec::buffer::*;
 use crate::dec::frame::{
-    vp8_enter_critical, vp8_exit_critical, vp8_get_thread_method, vp8_init_dithering, vp8_init_frame, vp8_process_row,
+    vp8_enter_critical, vp8_exit_critical, vp8_sync_worker, vp8_get_thread_method, vp8_init_dithering, vp8_init_frame, vp8_process_row,
     VP8DitheringOptions,
 };
 use crate::dec::io::{VP8Io, VP8IoHooks, WebPDecParams, WebPDecParamsState};
@@ -616,6 +616,14 @@ impl<'a, 'p> Run<'a, 'p> {
                     {
                         dec.parts[part] = token_br;
                         return R::Err(VP8StatusCode::BitstreamError);
+                    }
+                    // Synchronize the threads (C: the worker has to finish and emit its row before we suspend).
+                    if dec.mt_method > 0 {
+                        let hooks = pick_hooks(&mut self.user_hooks, &mut self.params);
+                        if !vp8_sync_worker(dec, &self.io, hooks) {
+                            dec.parts[part] = token_br;
+                            return R::Err(VP8StatusCode::BitstreamError);
+                        }
                     }
                     // RestoreContext
                     dec.mb_info[0] = ctx_left;

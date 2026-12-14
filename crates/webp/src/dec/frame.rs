@@ -854,6 +854,17 @@ pub fn vp8_enter_critical<'a>(
     VP8StatusCode::Ok
 }
 
+/// C: `WebPGetWorkerInterface()->Sync(&dec->worker)` as the incremental decoder calls it when it suspends in the
+/// middle of a frame: waits for the worker and hands the finished row to `put`, so that everything decoded so far
+/// is visible to the caller (and a decoding error in the worker is reported). False if the worker or `put` failed.
+pub fn vp8_sync_worker<'a>(
+    dec: &mut VP8Decoder<'a>,
+    io: &VP8Io<'a>,
+    hooks: &mut dyn VP8IoHooks,
+) -> bool {
+    mt_sync(dec, io, hooks)
+}
+
 // C: src/dec/frame_dec.c:VP8ExitCritical
 pub fn vp8_exit_critical<'a>(
     dec: &mut VP8Decoder<'a>,
