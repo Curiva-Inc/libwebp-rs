@@ -13,7 +13,7 @@ claim below is "N cases matched", never "identical".
 |---|---|---|
 | Utilities, DSP (scalar paths) | done | per-function tests against the C internals |
 | DSP, aarch64 NEON (yuv, alpha processing, upsampling, lossless dec+enc, filters, rescaler, cost, VP8 decoder dsp, VP8 encoder dsp, sharpyuv) | done; runtime-dispatched via `dsp::cpu`, `WEBP_RS_NO_SIMD=1` forces scalar | NEON vs scalar port on random/edge inputs, and the C built with its NEON (`webp-difftest` feature `simd`) |
-| DSP, MIPS32 / MIPS DSP R2 / MIPS MSA (all 23 `*_mips32.c`, `*_mips_dsp_r2.c`, `*_msa.c` files of the pinned tree) | done as plain safe stable Rust (no asm, no intrinsics): each module computes what the asm/intrinsics compute; on `target_arch = "mips"` they are dispatched like the C does at build time (MIPS32 always, DSP R2 / MSA via cargo features `mips-dsp-r2` / `mips-msa`, since stable Rust cannot see those ASEs); the modules compile and are tested on every host | the ORIGINAL C MIPS code, cross-compiled with Zig and run under `qemu-user` (`webp-difftest` feature `mips-oracle`, `scripts/fetch-mips-tools.sh`), plus vs the scalar port on in-contract inputs, plus an end-to-end encode/decode corpus run on `mipsel` under qemu (`scripts/mips-e2e.sh`) |
+| DSP, MIPS32 / MIPS DSP R2 / MIPS MSA (all 23 `*_mips32.c`, `*_mips_dsp_r2.c`, `*_msa.c` files of the pinned tree) | done as plain safe stable Rust (no asm, no intrinsics): each module computes what the asm/intrinsics compute; on `target_arch = "mips"` they are dispatched like the C does at build time (MIPS32 always, DSP R2 / MSA via cargo features `mips-dsp-r2` / `mips-msa`, since stable Rust cannot see those ASEs); the modules compile and are tested on every host | the ORIGINAL C MIPS code, cross-compiled with Zig and run under `qemu-user` (`webp-difftest` feature `mips-oracle`, `scripts/fetch-mips-tools.sh`), plus vs the scalar port on in-contract inputs, plus an end-to-end encode/decode corpus run on `mipsel` under qemu (`cargo xtask-env mips-e2e`) |
 | Threading (`WebPWorker`, `use_threads`, `thread_level`) | done; the `io->put` hook runs on the calling thread | pixels / bytes vs the C built with pthreads, and vs single-threaded output |
 | Decoder: lossy, lossy+alpha, lossless | done | pixels, status, size for all colourspaces and many option sets |
 | Incremental decoder (`idec`) | done | per-chunk status, `last_y`, bytes, under many feed patterns, truncation, mutation |
@@ -49,7 +49,7 @@ claim below is "N cases matched", never "identical".
   GIF, a PNG with an ICC profile, broken files) x keep_alpha on/off x memory/file the Rust `read_wic` /
   `read_picture_with_wic` printed the same 56 result lines (success flag, size, hash of the ARGB picture, ICC profile
   length and hash) as the ORIGINAL `wicdec.c` built with `HAVE_WINCODEC_H` (18 successes, 38 failures, 0 differences;
-  `scripts/wic-wine/run.sh`). **Not** run on real Windows, on x86 Windows or 32-bit Windows (those are
+  `cargo xtask-env wic-wine`). **Not** run on real Windows, on x86 Windows or 32-bit Windows (those are
   compile-checked). Wine's own codecs reject some of the inputs (grayscale and 16-bit PNG, PNG palettes without `tRNS`,
   GIF, BMP with alpha) in the C and the Rust alike, so those are agreement on failure only, and Windows' real codecs may
   behave differently. The Rust `unsafe` of this part is confined to these modules, each block with a `// SAFETY:` note.
@@ -162,7 +162,7 @@ claim below is "N cases matched", never "identical".
   MSA; little-endian `mipsel`, 32-bit): never on real MIPS hardware and never big-endian `mips`. The oracle C is built
   freestanding with clang (Zig) with a small stand-in `log()` (not glibc's); the MSA oracle binary needs one ELF header
   flag patched (`EF_MIPS_NAN2008`) to run on qemu's P5600. The `cfg(target_arch = "mips")` dispatch is compiled and run
-  only through `scripts/mips-e2e.sh` (nightly `-Zbuild-std`, `mipsel-unknown-linux-musl`, soft-float, qemu 74Kf): it
+  only through `cargo xtask-env mips-e2e` (nightly `-Zbuild-std`, `mipsel-unknown-linux-musl`, soft-float, qemu 74Kf): it
   checks 1,040 encode/decode result hashes of a synthetic corpus against the host, for the MIPS32, DSP R2, MSA and
   DSP R2+MSA feature sets; the DSP R2 / MSA code is plain Rust there, so this does not exercise the ASE instructions
   (that is what the C-under-qemu tests do). Only the functions the MIPS `*Init*` functions install were ported; gcc-only (`#ifndef CLANG_BUILD`) macro variants of
@@ -177,10 +177,10 @@ claim below is "N cases matched", never "identical".
 
 ## Viewer window tests
 
-`scripts/test-viewer-gui.sh` (and `cargo test -p webp-viewer --features gui --test gui_xvfb`, which skips with a message
+`cargo xtask-env test-viewer-gui` (and `cargo test -p webp-viewer --features gui --test gui_xvfb`, which skips with a message
 when Xvfb or `WEBP_TEST_DATA` is missing; `REQUIRE_GUI_TESTS=1` makes the skip a failure) starts an Xvfb screen, drives the
 Rust `vwebp` / `vwebp_sdl` windows with real X events (XTEST key presses, window resizes, `WM_DELETE_WINDOW`) through a small
-python-xlib client, captures the window pixels with `XGetImage` and compares them with the original C:
+pure-Rust X11 client (`x11rb`, in `crates/xtask-env`), captures the window pixels with `XGetImage` and compares them with the original C:
 
 - `vwebp`: the ORIGINAL `examples/vwebp.c` (unmodified, `crates/webp-viewer/guitest/soft_vwebp.c`) drawing through a software
   model of the GL calls it makes (rect, scissor, pixel zoom, `glDrawPixels`, `glBitmap` text with freeglut's 9x15 font), on a
@@ -250,7 +250,7 @@ can only find bugs, never prove their absence: `docs/fuzzing-campaign.md` states
   `webp_js/`), the HTML demo in `www/`, and its tests. Build + demo: `scripts/build-wasm-demo.sh`.
 - `bindings/` - smoke programs and instructions for the upstream SWIG bindings (Python, Java/JNI, Go) over `libwebp_rs`.
 - `man/`, `doc/` - upstream's man pages and specification documents (BSD-3-Clause, see `docs/licence-record.md`).
-- `scripts/wic-wine/` - the WIC-under-Wine differential run; `scripts/check-wic-bindings.py` - WIC binding check.
+- `crates/xtask-env` - the test-environment commands, in Rust (`cargo xtask-env <command>`): MIPS oracle build/run and end-to-end check, the Xvfb viewer window harness, the WIC-under-Wine run; `scripts/wic-wine/wic_hash.c` is the C side of the latter; `scripts/check-wic-bindings.py` - WIC binding check.
 - `crates/rs-libtiff` - the TIFF reader (port of the parts of libtiff that `tiffdec.c` uses; no third-party dependencies);
   `crates/libtiff-oracle` - compiles the pinned original libtiff (`scripts/fetch-libtiff.sh` fetches it into
   `third_party/libtiff`, git-ignored) and its differential tests.
