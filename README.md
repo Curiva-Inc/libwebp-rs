@@ -124,5 +124,5 @@ pixels were not compared programmatically (the decode path it uses is the one `n
 
 ## Licence
 
-BSD-3-Clause, as libwebp: see `LICENSE`, `PATENTS.libwebp` and `AUTHORS.libwebp`. The GIF decoder in `webp-imageio` is a port of giflib (MIT): see `LICENSE.giflib`. This is an independent port; it
+BSD-3-Clause, as libwebp: see `LICENSE`, `PATENTS.libwebp` and `AUTHORS.libwebp`. The GIF decoder in `webp-imageio` is a port of giflib (MIT): see `LICENSE.giflib`. The JPEG decoder (`crates/rs-libjpeg`) is a port of libjpeg-turbo (IJG licence and modified BSD): see `LICENSE.libjpeg-turbo`; this software is based in part on the work of the Independent JPEG Group. This is an independent port; it
 is not affiliated with or endorsed by Google or the WebP project. "WebP" is used only to name the format.
