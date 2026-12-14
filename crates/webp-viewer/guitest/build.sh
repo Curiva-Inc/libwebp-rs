@@ -12,7 +12,7 @@ out="$here/third_party/viewer-oracle"
 sdl="$here/third_party/sdl2/install"
 mkdir -p "$out/obj" "$out/include/src/webp" "$out/include/webp"
 : > "$out/include/src/webp/config.h"; : > "$out/include/webp/config.h"
-CFLAGS="-O2 -w -DHAVE_CONFIG_H -DWEBP_USE_THREAD -I$out/include -I$root -I$root/src"
+CFLAGS="-O2 -ffp-contract=off -w -DHAVE_CONFIG_H -DWEBP_USE_THREAD -I$out/include -I$root -I$root/src"
 
 # 9x15 font table for the C GL model, generated straight from freeglut's data.
 python3 - "$here/third_party/freeglut/src/fg_font_data.c" "$src/font9x15.h" <<'PY'
@@ -45,4 +45,13 @@ fi
 gcc $CFLAGS -DWEBP_HAVE_GL=1 -I"$src/../c" "$src/soft_vwebp.c" "$out/libwebp_c.a" -lpthread -lm -o "$out/soft_vwebp"
 gcc $CFLAGS -I"$sdl/include/SDL2" -I"$sdl/include" "$src/sdl_harness.c" "$root/imageio/imageio_util.c" \
   "$out/libwebp_c.a" "$sdl/lib/libSDL2.a" -lpthread -lm -ldl -o "$out/vwebp_sdl_c"
+# The original vwebp.c on real GLUT (freeglut) + the host's Mesa software OpenGL, when scripts/fetch-glut-sw.sh ran.
+gl="$here/third_party/glut-sw"
+if [ -f "$gl/libglut.a" ]; then
+  libdir="$(dirname "$(ldconfig -p | awk '/libGL\.so\.1 .*(aarch64|x86-64)/ {print $NF; exit}')")"
+  gcc $CFLAGS -DWEBP_HAVE_GL=1 -DFREEGLUT_STATIC -I"$gl/inc" -I"$gl/dl/mesa" -I"$here/third_party/freeglut/include" \
+    "$root/examples/vwebp.c" "$root/examples/example_util.c" "$root/imageio/imageio_util.c" \
+    "$out/libwebp_c.a" "$gl/libglut.a" "$libdir/libGL.so.1" "$libdir/libX11.so.6" -lm -lpthread -o "$out/vwebp_glut"
+  echo "built $out/vwebp_glut"
+fi
 echo "built $out/{soft_vwebp,vwebp_sdl_c}"

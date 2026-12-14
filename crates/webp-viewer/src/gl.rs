@@ -41,9 +41,10 @@ pub trait Gl {
     fn present(&mut self);
 }
 
-// Mesa's IROUND.
-fn round_half_up(v: f64) -> i32 {
-    (v + 0.5).floor() as i32
+// The pixel a bitmap's origin lands on: the raster position truncated towards minus infinity (what Mesa does for
+// glBitmap; checked against it on 3 image sizes, see README).
+fn first_pixel(v: f64) -> i32 {
+    v.floor() as i32
 }
 
 fn fnv64(rows: impl Iterator<Item = u8>) -> u64 {
@@ -165,7 +166,7 @@ impl Gl for RecordingGl {
 /// neighbour model of the same pipeline (window-pixel centres sampled through the zoom, 8-bit blending rounded to
 /// nearest), so results can differ from a given GPU by rounding. The overlay text (`glutBitmapCharacter` with
 /// `GLUT_BITMAP_9_BY_15`) is drawn into the buffer with freeglut's glyph table ([`crate::font`]); `glBitmap` places
-/// each glyph at the rounded raster position (as Mesa does) and advances the raster position by the glyph width.
+/// each glyph at the raster position truncated to a pixel (as Mesa does) and advances the raster position by the glyph width.
 pub struct SoftGl {
     pub screen: (i32, i32),
     pub width: i32,
@@ -207,6 +208,16 @@ impl SoftGl {
         self.fb = vec![0; self.width as usize * self.height as usize];
     }
 
+    // The raster position in window coordinates (origin bottom left). The viewport transform is done in single
+    // precision, as a GL implementation does it: `x * (w / 2) + w / 2`; this decides which side of a pixel centre
+    // positions such as -0.95 * 150 + 150 = 7.5 fall on.
+    fn raster_window(&self) -> (f64, f64) {
+        let half = |n: i32| n as f32 / 2.0;
+        let x = self.raster.0 * half(self.width) + half(self.width);
+        let y = self.raster.1 * half(self.height) + half(self.height);
+        (f64::from(x), f64::from(y))
+    }
+
     // Clip rectangle in top-left window coordinates: x0, y0, x1, y1.
     fn clip(&self) -> [i32; 4] {
         match self.scissor {
@@ -220,16 +231,24 @@ impl SoftGl {
         }
     }
 
-    fn blend(dst: u32, src: [f32; 3], a: f32) -> u32 {
+    // Source-over blending in 8-bit fixed point, as Mesa's llvmpipe does it (checked against it: 180,000 channel
+    // values matched): `div255(src * a) + div255(dst * (255 - a))` with `div255(x) = (x + (x >> 8) + 128) >> 8`.
+    fn blend(dst: u32, src: [u8; 3], a: u8) -> u32 {
+        let div255 = |x: u32| (x + (x >> 8) + 128) >> 8;
         let mut out = 0u32;
-        for (i, s) in src.iter().enumerate() {
+        for (i, &s) in src.iter().enumerate() {
             let shift = 16 - 8 * i as u32;
-            let d = ((dst >> shift) & 0xff) as f32 / 255.0;
-            let v = (s * a + d * (1.0 - a)) * 255.0 + 0.5;
-            out |= (v.clamp(0.0, 255.0) as u32) << shift;
+            let d = (dst >> shift) & 0xff;
+            let v = div255(u32::from(s) * u32::from(a)) + div255(d * (255 - u32::from(a)));
+            out |= v.min(255) << shift;
         }
         out
     }
+}
+
+/// A GL colour component in [0, 1] as an 8-bit value (round to nearest).
+fn unorm8(v: f32) -> u8 {
+    (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
 }
 
 impl Gl for SoftGl {
@@ -269,7 +288,11 @@ impl Gl for SoftGl {
         for yy in y0..y1 {
             for xx in x0..x1 {
                 let i = (yy * self.width + xx) as usize;
-                self.fb[i] = Self::blend(self.fb[i], [c[0], c[1], c[2]], c[3]);
+                self.fb[i] = Self::blend(
+                    self.fb[i],
+                    [unorm8(c[0]), unorm8(c[1]), unorm8(c[2])],
+                    unorm8(c[3]),
+                );
             }
         }
     }
@@ -289,10 +312,10 @@ impl Gl for SoftGl {
         self.row_length = n;
     }
     fn draw_pixels(&mut self, w: i32, h: i32, rgba: &[u8]) {
-        let (vw, vh) = (self.width as f64, self.height as f64);
+        let vh = f64::from(self.height);
         // Raster position in top-left window coordinates.
-        let sx = (f64::from(self.raster.0) + 1.0) / 2.0 * vw;
-        let sy = vh - (f64::from(self.raster.1) + 1.0) / 2.0 * vh;
+        let (rx, ry) = self.raster_window();
+        let (sx, sy) = (rx, vh - ry);
         let (zx, zy) = (f64::from(self.zoom.0), -f64::from(self.zoom.1)); // zy < 0 in the C: rows go down
         if zx <= 0.0 || zy <= 0.0 || w <= 0 || h <= 0 {
             return;
@@ -304,9 +327,9 @@ impl Gl for SoftGl {
         let y_lo = cy0.max(sy.floor() as i32);
         let y_hi = cy1.min((sy + zy * h as f64).ceil() as i32);
         for y in y_lo..y_hi {
-            // Tie rule (pixel centre exactly on a boundary between two image rows): the row whose edge lies on the
-            // lower side in GL window coordinates (origin bottom left) owns the pixel; hence ceil - 1, not floor.
-            let j = ((y as f64 + 0.5 - sy) / zy).ceil() - 1.0;
+            // Tie rule (pixel centre exactly on the boundary between two image rows): the row below the boundary
+            // on screen owns the pixel. Mesa's swrast does the same (checked against it, see README).
+            let j = ((y as f64 + 0.5 - sy) / zy).floor();
             if j < 0.0 || j >= h as f64 {
                 continue;
             }
@@ -317,24 +340,18 @@ impl Gl for SoftGl {
                     continue;
                 }
                 let p = &row[i as usize * 4..i as usize * 4 + 4];
-                let a = p[3] as f32 / 255.0;
-                let src = [
-                    p[0] as f32 / 255.0,
-                    p[1] as f32 / 255.0,
-                    p[2] as f32 / 255.0,
-                ];
                 let di = (y * self.width + x) as usize;
-                self.fb[di] = Self::blend(self.fb[di], src, a);
+                self.fb[di] = Self::blend(self.fb[di], [p[0], p[1], p[2]], p[3]);
             }
         }
     }
     fn text(&mut self, color: [f32; 4], s: &str) {
         self.overlay_pending.push(s.to_string());
         // Window coordinates of the raster position, origin at the bottom left.
-        let mut xw = (f64::from(self.raster.0) + 1.0) / 2.0 * f64::from(self.width);
-        let yw = (f64::from(self.raster.1) + 1.0) / 2.0 * f64::from(self.height);
-        let c8 = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
-        let px = (c8(color[0]) << 16) | (c8(color[1]) << 8) | c8(color[2]);
+        let (mut xw, yw) = self.raster_window();
+        let px = (u32::from(unorm8(color[0])) << 16)
+            | (u32::from(unorm8(color[1])) << 8)
+            | u32::from(unorm8(color[2]));
         let [cx0, cy0, cx1, cy1] = self.clip();
         for &byte in s.as_bytes() {
             // freeglut: characters 1..=255 only (the C `char` is unsigned on the platforms we compared on).
@@ -343,8 +360,8 @@ impl Gl for SoftGl {
             }
             let glyph = &crate::font_data::GLYPHS[byte as usize];
             let (ox, oy) = (
-                round_half_up(xw) - crate::font_data::XORIG,
-                round_half_up(yw) - crate::font_data::YORIG,
+                first_pixel(xw) - crate::font_data::XORIG,
+                first_pixel(yw) - crate::font_data::YORIG,
             );
             for row in 0..crate::font_data::HEIGHT {
                 let fy = self.height - 1 - (oy + row as i32);

@@ -30,7 +30,10 @@ fn screen_size() -> Option<(i32, i32)> {
             return None;
         }
         let screen = (xlib.XDefaultScreen)(dpy);
-        let size = ((xlib.XDisplayWidth)(dpy, screen), (xlib.XDisplayHeight)(dpy, screen));
+        let size = (
+            (xlib.XDisplayWidth)(dpy, screen),
+            (xlib.XDisplayHeight)(dpy, screen),
+        );
         (xlib.XCloseDisplay)(dpy);
         Some(size)
     }
@@ -154,7 +157,11 @@ pub fn show_image(ctx: &mut Ctx, img: &SdlImage, title: &str) -> bool {
     while window.is_open() {
         // SDL_KEYUP of SDLK_q (the key, whatever the shift state). A tap shorter than a frame is seen through the
         // character callback and counts as released as soon as the key is up.
-        if !typed.borrow_mut().drain(..).all(|c| c != 'q' as u32 && c != 'Q' as u32) {
+        if !typed
+            .borrow_mut()
+            .drain(..)
+            .all(|c| c != 'q' as u32 && c != 'Q' as u32)
+        {
             q_down = true;
         }
         if window.is_key_down(Key::Q) {

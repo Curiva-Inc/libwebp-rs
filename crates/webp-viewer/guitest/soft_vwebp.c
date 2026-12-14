@@ -57,20 +57,22 @@ static int in_scissor(int x, int y) {
   if (!g_scissor_on) return 1;
   return x >= g_sc[0] && x < g_sc[0] + g_sc[2] && y >= g_sc[1] && y < g_sc[1] + g_sc[3];
 }
-static void put(int x, int y, const float rgb[3], float a) {
+static uint8_t unorm8(float v) { v = v < 0 ? 0 : v > 1 ? 1 : v; return (uint8_t)(v * 255.f + 0.5f); }
+// 8-bit fixed-point source-over, as Mesa's llvmpipe does it: div255(s*a) + div255(d*(255-a)), div255(x) = (x + (x>>8) + 128) >> 8.
+static unsigned div255(unsigned x) { return (x + (x >> 8) + 128) >> 8; }
+static void put8(int x, int y, const uint8_t rgb[3], uint8_t a) {
   uint8_t* p;
   int i;
   if (!in_scissor(x, y)) return;
   p = g_fb + ((size_t)y * g_fb_w + x) * 3;
   for (i = 0; i < 3; ++i) {
-    if (g_blend && a < 1.f) {
-      float v = (rgb[i] * a + (p[i] / 255.f) * (1.f - a)) * 255.f + 0.5f;
-      p[i] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
-    } else {
-      float v = rgb[i] * 255.f + 0.5f;
-      p[i] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
-    }
+    unsigned v = g_blend ? div255(rgb[i] * (unsigned)a) + div255(p[i] * (255u - a)) : rgb[i];
+    p[i] = (uint8_t)(v > 255 ? 255 : v);
   }
+}
+static void put(int x, int y, const float rgb[3], float a) {
+  uint8_t c[3] = {unorm8(rgb[0]), unorm8(rgb[1]), unorm8(rgb[2])};
+  put8(x, y, c, unorm8(a));
 }
 
 void glutInit(int* argc, char** argv) { (void)argc; (void)argv; }
@@ -142,8 +144,9 @@ void glRecti(GLint x1, GLint y1, GLint x2, GLint y2) {
 void glScissor(GLint x, GLint y, GLsizei w, GLsizei h) { g_sc[0] = x; g_sc[1] = y; g_sc[2] = w; g_sc[3] = h; }
 void glPixelZoom(GLfloat x, GLfloat y) { g_zoom_x = x; g_zoom_y = y; }
 void glRasterPos2f(GLfloat x, GLfloat y) {
-  g_rpos[0] = g_vp[0] + ((double)x + 1) / 2 * g_vp[2];
-  g_rpos[1] = g_vp[1] + ((double)y + 1) / 2 * g_vp[3];
+  // Viewport transform in single precision, as a GL implementation does it.
+  g_rpos[0] = g_vp[0] + (double)(x * (g_vp[2] / 2.0f) + g_vp[2] / 2.0f);
+  g_rpos[1] = g_vp[1] + (double)(y * (g_vp[3] / 2.0f) + g_vp[3] / 2.0f);
 }
 void glPixelStorei(GLenum pname, GLint param) { if (pname == GL_UNPACK_ROW_LENGTH) g_rowlen = param; }
 void glDrawPixels(GLsizei w, GLsizei h, GLenum format, GLenum type, const GLvoid* data) {
@@ -156,10 +159,12 @@ void glDrawPixels(GLsizei w, GLsizei h, GLenum format, GLenum type, const GLvoid
     if (ya > yb) { t = ya; ya = yb; yb = t; }
     for (i = 0; i < w; ++i) {
       double xa = g_rpos[0] + i * (double)g_zoom_x, xb = g_rpos[0] + (i + 1) * (double)g_zoom_x;
-      float rgb[3] = {row[i * 4] / 255.f, row[i * 4 + 1] / 255.f, row[i * 4 + 2] / 255.f};
-      float a = row[i * 4 + 3] / 255.f;
-      for (y = (int)ceil(ya - 0.5); y < (int)ceil(yb - 0.5); ++y)
-        for (x = (int)ceil(xa - 0.5); x < (int)ceil(xb - 0.5); ++x) put(x, y, rgb, a);
+      uint8_t rgb[3] = {row[i * 4], row[i * 4 + 1], row[i * 4 + 2]};
+      uint8_t a = row[i * 4 + 3];
+      // Tie rules (pixel centre exactly on a boundary): left edge inclusive in x; in y (window y up) the upper edge
+      // is inclusive, i.e. the image row below the boundary on screen owns the pixel (what Mesa's swrast does).
+      for (y = (int)floor(ya - 0.5) + 1; y <= (int)floor(yb - 0.5); ++y)
+        for (x = (int)ceil(xa - 0.5); x < (int)ceil(xb - 0.5); ++x) put8(x, y, rgb, a);
     }
   }
 }
@@ -170,7 +175,8 @@ void glutBitmapCharacter(void* font, int c) {
   if (c < 1 || c > 255) return;
   g = kFont9x15[c];
   {
-    int ox = (int)floor(g_rpos[0] + 0.5) - kFont9x15_xorig, oy = (int)floor(g_rpos[1] + 0.5) - kFont9x15_yorig;
+    // glBitmap origin: the raster position truncated to a pixel (as Mesa does).
+    int ox = (int)floor(g_rpos[0]) - kFont9x15_xorig, oy = (int)floor(g_rpos[1]) - kFont9x15_yorig;
     for (row = 0; row < kFont9x15_height; ++row)
       for (col = 0; col < g[0]; ++col)
         if (g[1 + row * 2 + col / 8] & (0x80 >> (col % 8))) put(ox + col, oy + row, g_col, 1.f);

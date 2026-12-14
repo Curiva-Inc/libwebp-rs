@@ -21,6 +21,7 @@ out = [
     f"pub const HEIGHT: usize = {height};",
     f"pub const XORIG: i32 = {xorig};",
     f"pub const YORIG: i32 = {yorig};",
+    "#[rustfmt::skip]",
     "pub static GLYPHS: [[u8; 33]; 256] = [",
 ]
 for idx, (n, body) in enumerate(glyphs):

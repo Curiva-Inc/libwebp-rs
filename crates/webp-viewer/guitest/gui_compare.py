@@ -87,6 +87,7 @@ def make_inputs():
         return p
 
     out["lossy_syn"] = enc("lossy_syn", 300, 200, 1, "none", "-q", "70")
+    out["big_syn"] = enc("big_syn", 2100, 1300, 9, "none", "-q", "60")
     out["lossy_hiq"] = enc("lossy_hiq", 300, 200, 7, "gray", "-q", "99", "-sns", "0")
     out["lossy_lowq"] = enc("lossy_lowq", 300, 200, 5, "none", "-q", "3")
     out["lossy_alpha_lowq"] = enc("lossy_alpha_lowq", 300, 200, 6, "soft", "-q", "5", "-alpha_q", "4")
@@ -139,20 +140,47 @@ def c_frames(args, keys="", steps=100, screen="1920x1080", tag="c"):
     return frames, times
 
 
+GLUT = ORACLE / "vwebp_glut"
+HAVE_GLUT = GLUT.exists()
+
+
 class Rust:
-    def __init__(self, xc, args, tag, env_extra=None):
+    """A running viewer: the Rust vwebp (`kind` 'rust') or the original C vwebp on real freeglut + Mesa software
+    OpenGL ('glut')."""
+
+    def __init__(self, xc, args, tag, kind="rust"):
         env = dict(os.environ, DISPLAY=xc.display_name)
         env.pop("WAYLAND_DISPLAY", None)
-        env.update(env_extra or {})
-        self.log = open(TMP / f"rust-{tag}.log", "wb")
-        self.proc = subprocess.Popen([str(VWEBP), *map(str, args)], env=env, stdout=self.log, stderr=subprocess.STDOUT)
+        if kind == "glut":
+            env["LIBGL_ALWAYS_SOFTWARE"] = "1"
+        self.kind = kind
+        self.log = open(TMP / f"{kind}-{tag}.log", "wb")
+        exe = VWEBP if kind == "rust" else GLUT
+        self.proc = subprocess.Popen([str(exe), *map(str, args)], env=env, stdout=self.log, stderr=subprocess.STDOUT)
         self.xc = xc
         self.win = xc.find_window(" - WebP viewer", 10)
         if self.win is None:
-            raise RuntimeError("no window; rc=%r log=%s" % (self.proc.poll(), (TMP / f"rust-{tag}.log").read_text()))
+            raise RuntimeError("no window; rc=%r log=%s" % (self.proc.poll(), (TMP / f"{kind}-{tag}.log").read_text()))
+        # Wait for the first real frame: a window that has not been drawn yet is flat.
+        end = time.time() + 15
+        while time.time() < end and len(np.unique(self.shot_once().reshape(-1, 3), axis=0)) < 8:
+            time.sleep(0.1)
+
+    def shot_once(self):
+        if self.kind == "glut":  # GLX windows cannot be read with GetImage: read the screen where the window is
+            return self.xc.capture_root_rect(self.win)
+        return self.xc.capture(self.win)
 
     def shot(self):
-        return self.xc.capture(self.win)
+        """A capture of a settled window: two consecutive captures 80 ms apart must agree."""
+        prev = self.shot_once()
+        for _ in range(30):
+            time.sleep(0.08)
+            cur = self.shot_once()
+            if cur.shape == prev.shape and np.array_equal(cur, prev):
+                return cur
+            prev = cur
+        return prev
 
     def alive(self):
         return self.proc.poll() is None
@@ -181,57 +209,72 @@ def check_frames(scn, what, got, want):
 KEYSYM = {"i": "i", "b": "b", "d": "d", "c": "c", "q": "q", "Q": "Q"}
 
 
-def still_scenario(xc, name, path, flags=(), events=(), screen="1920x1080"):
+def drive_still(xc, kind, name, path, flags, events):
+    """Opens the viewer, applies the events like a user and returns [initial frame, frame after each event], plus the
+    exit code of a final 'q'."""
+    r = Rust(xc, [path, *flags], name, kind)
+    settle = 0.5 if kind == "rust" else 1.0
+    time.sleep(settle)
+    frames = [r.shot()]
+    for e in events:
+        if e[0] == "key":
+            xc.key(r.win, KEYSYM[e[1]])
+        else:
+            xc.resize(r.win, e[1], e[2])
+        time.sleep(0.3 if e == ("key", "c") else settle - 0.05)
+        frames.append(r.shot())
+    return frames, r.finish()
+
+
+def still_scenario(xc, name, path, flags=(), events=(), screen="1920x1080", use_glut=True):
     """events: list of ('key', k) / ('resize', w, h); every event produces one redisplay in the C (except 'c')."""
     c_keys = []
     step = 1
     for e in events:
-        if e[0] == "key":
-            c_keys.append(f"{step}:{ord(e[1])}")
-        else:
-            c_keys.append(f"{step}:r{e[1]}x{e[2]}")
+        c_keys.append(f"{step}:{ord(e[1])}" if e[0] == "key" else f"{step}:r{e[1]}x{e[2]}")
         step += 1
     want, _ = c_frames([path, *flags], ",".join(c_keys), tag=name)
     if len(want) < 1:
         record(name, "C produced frames", False)
         return
+    # Index of the C present each event leads to ('c' without an ICC profile redraws nothing).
+    idx, order = 0, [0]
+    for e in events:
+        if e != ("key", "c"):
+            idx += 1
+        order.append(idx)
     # Sanity: the overlay (-info / key 'i') really changes the C's picture, so matching it means something.
     shown_info = "-info" in flags
-    idx = 0
-    for e in events:
+    for k, e in enumerate(events):
         if e == ("key", "i"):
             shown_info = not shown_info
-            if shown_info and idx + 1 < len(want):
-                record(name, "C overlay frame differs from the one before it", not np.array_equal(want[idx], want[idx + 1]))
-        if e[0] == "resize" or e[1] != "c":
-            idx += 1
+            if shown_info and order[k + 1] < len(want):
+                record(name, "C overlay frame differs from the one before it", not np.array_equal(want[order[k]], want[order[k + 1]]))
     note = ""
     if flags:
         plain, _ = c_frames([path], "", tag=name + "-plain")
         note = "(flags change the C's pixels vs default: %s)" % ("yes" if not np.array_equal(plain[0], want[0]) else "no")
-    r = Rust(xc, [path, *flags], name)
-    time.sleep(0.5)
-    expect_i = 0
-    st = check_frames(name, "initial frame vs C vwebp.c " + note, r.shot(), want[expect_i])
-    for e in events:
-        if e[0] == "key":
-            xc.key(r.win, KEYSYM[e[1]])
-            if e[1] == "c":  # no ICC profile in these files: nothing is redrawn
-                time.sleep(0.3)
-                check_frames(name, "after key 'c' (no redisplay, unchanged)", r.shot(), want[expect_i])
-                continue
-            label = f"after key '{e[1]}'"
-        else:
-            xc.resize(r.win, e[1], e[2])
-            label = f"after resize to {e[1]}x{e[2]}"
-        expect_i += 1
-        time.sleep(0.45)
-        if expect_i >= len(want):
-            record(name, label, False, "C produced fewer frames")
+    got, rc = drive_still(xc, "rust", name, path, flags, events)
+    labels = ["initial frame"] + [f"after key '{e[1]}'" if e[0] == "key" else f"after resize to {e[1]}x{e[2]}" for e in events]
+    for k, (g, lab) in enumerate(zip(got, labels)):
+        if order[k] >= len(want):
+            record(name, lab, False, "C produced fewer frames")
             continue
-        check_frames(name, label + " vs C", r.shot(), want[expect_i])
-    rc = r.finish()
+        check_frames(name, lab + " vs C vwebp.c on the software-GL model " + (note if k == 0 else ""), g, want[order[k]])
     record(name, "q quits with exit code 0", rc == 0, f"rc={rc}")
+    if HAVE_GLUT and use_glut:
+        gl_got, _ = drive_still(xc, "glut", name, path, flags, events)
+        for k, lab in enumerate(labels):
+            # freeglut puts the window at (-1,-1): its captures lack the first row and column.
+            if order[k] < len(want):
+                st = diff_stats(gl_got[k], want[order[k]][1:, 1:])
+                if st[0] != "exact" and os.environ.get("GUITEST_KEEP"):
+                    np.save(TMP / f"keep-{name}-{k}-glut.npy", gl_got[k])
+                    np.save(TMP / f"keep-{name}-{k}-model.npy", want[order[k]][1:, 1:])
+                record(name, "[real GL] " + lab + ": C vwebp.c on Mesa/freeglut vs the software-GL model", st[0] == "exact", str(st))
+            st = diff_stats(got[k][1:, 1:], gl_got[k])
+            record(name, "[real GL] " + lab + ": Rust window vs C vwebp.c on Mesa/freeglut", st[0] == "exact", str(st))
+
 
 
 # ---- animation scenarios ---------------------------------------------------------------------------------------
@@ -254,7 +297,7 @@ def anim_scenario(xc, name, path, flags=(), seconds=4.0, steps=100, finite=False
     t0 = time.time()
     last = None
     while time.time() - t0 < seconds:
-        img = r.shot()
+        img = r.shot_once()
         if last is None or not np.array_equal(img, last):
             seen.append(img)
             st.append(int((time.time() - t0) * 1000))
@@ -401,7 +444,7 @@ def anim_d_scenario(xc, name, path, seconds=3.0):
     t0 = time.time()
     last = None
     while time.time() - t0 < seconds:
-        img = r.shot()
+        img = r.shot_once()
         if last is None or not np.array_equal(img, last):
             seen.append(img)
             last = img
@@ -435,10 +478,25 @@ def main():
                 nm = f"flags{''.join(flags)}-{tag}"
                 tests.append((nm, lambda n=nm, p=path, f=flags: still_scenario(xc, n, p, f, [])))
         # resize (nearest-neighbour GL pixel zoom) and a file larger than the screen
-        tests.append(("resize-lossy", lambda: still_scenario(xc, "resize-lossy", inputs["lossy_alpha_syn"], (), [("resize", 450, 300), ("key", "i"), ("resize", 150, 100), ("resize", 301, 203)])))
-        tests.append(("resize-td", lambda: still_scenario(xc, "resize-td", TD / "lossless1.webp", ("-info",), [("resize", 700, 400), ("key", "i"), ("resize", 1000, 307)])))
-        tests.append(("screen-fit-bryce", lambda: still_scenario(xc, "screen-fit-bryce", TD / "bryce.webp", (), [("key", "i")])))
-        tests.append(("screen-fit-2048-alpha", lambda: still_scenario(xc, "screen-fit-2048-alpha", TD / "lossless_big_random_alpha.webp", (), [("key", "i")])))
+        # Real GL: opaque images only after a resize. vwebp.c redraws without clearing when a second display callback
+        # arrives (the window system sends an expose after a resize), which double-blends translucent images; that
+        # is the C's own behaviour (TODO webp:365 in vwebp.c) and not deterministic, so translucent resize cases are
+        # compared with the software model only.
+        tests.append(("resize-lossy", lambda: still_scenario(xc, "resize-lossy", inputs["lossy_syn"], (), [("resize", 412, 280), ("key", "i"), ("resize", 236, 152), ("resize", 304, 208)])))
+        tests.append(("resize-alpha-model", lambda: still_scenario(xc, "resize-alpha-model", inputs["lossy_alpha_syn"], (), [("resize", 412, 280), ("key", "i"), ("resize", 236, 152), ("resize", 304, 208)], use_glut=False)))
+        # Scaling by factors that put a window pixel centre exactly on an image-pixel boundary (zoom 1.5 and 0.5; a
+        # canvas dimension c scaled to w has such ties when v2(c) >= 1 + v2(w), v2 = exponent of 2): which side wins
+        # is implementation detail of a real GL (Mesa decided it differently on some rows/columns), so these are
+        # compared with the software model only. The other resize tests use sizes without ties and compare with
+        # real GL exactly.
+        tests.append(("resize-ties", lambda: still_scenario(xc, "resize-ties", inputs["lossy_alpha_syn"], (), [("resize", 450, 300), ("resize", 150, 100)], use_glut=False)))
+        tests.append(("resize-td", lambda: still_scenario(xc, "resize-td", TD / "vp80-00-comprehensive-001.webp", ("-info",), [("resize", 192, 160), ("key", "i"), ("resize", 320, 272), ("resize", 176, 144)])))
+        tests.append(("resize-td-alpha-model", lambda: still_scenario(xc, "resize-td-alpha-model", TD / "lossless1.webp", ("-info",), [("resize", 712, 412), ("key", "i"), ("resize", 1000, 300)], use_glut=False)))
+        # Larger than the 1920x1080 screen: the window is shrunk to fit and the image drawn scaled down. bryce
+        # (11158x2156) and the 2048x2048 file have boundary ties when scaled (model-only); the synthetic 2100x1300 does not.
+        tests.append(("screen-fit-syn", lambda: still_scenario(xc, "screen-fit-syn", inputs["big_syn"], (), [("key", "i")])))
+        tests.append(("screen-fit-bryce", lambda: still_scenario(xc, "screen-fit-bryce", TD / "bryce.webp", (), [("key", "i")], use_glut=False)))
+        tests.append(("screen-fit-2048-alpha", lambda: still_scenario(xc, "screen-fit-2048-alpha", TD / "lossless_big_random_alpha.webp", (), [("key", "i")], use_glut=False)))
         tests.append(("info-flag", lambda: still_scenario(xc, "info-flag", TD / "vp80-00-comprehensive-001.webp", ("-info",), [("key", "i"), ("key", "i")])))
         # animations
         tests.append(("anim-full", lambda: anim_scenario(xc, "anim-full", inputs["anim_full"], seconds=4.0)))
@@ -494,4 +552,5 @@ def main():
     sys.exit(1 if failures else 0)
 
 
-main()
+if __name__ == "__main__":
+    main()

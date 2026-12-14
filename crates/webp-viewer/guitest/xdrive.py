@@ -97,6 +97,17 @@ class XClient:
         a = np.frombuffer(img.data, dtype=np.uint8).reshape(g.height, g.width, 4)
         return a[:, :, 2::-1].copy()  # BGRX -> RGB
 
+    def capture_root_rect(self, win):
+        """The part of the window that is on the screen, read from the root window (GLX windows cannot be read with
+        GetImage). freeglut places a window at (-1,-1) when no window manager does, so the first row and column are
+        off-screen: the result is the window minus those, i.e. frame[1:, 1:]."""
+        g = win.get_geometry()
+        x0, y0 = max(g.x, 0), max(g.y, 0)
+        w, h = g.width - (x0 - g.x), g.height - (y0 - g.y)
+        img = self.root.get_image(x0, y0, w, h, X.ZPixmap, 0xFFFFFFFF)
+        a = np.frombuffer(img.data, dtype=np.uint8).reshape(h, w, 4)
+        return a[:, :, 2::-1].copy()
+
     def move_pointer_into(self, win):
         g = win.get_geometry()
         xtest.fake_input(self.d, X.MotionNotify, 0, X.CurrentTime, self.root, g.x + g.width // 2, g.y + g.height // 2)
