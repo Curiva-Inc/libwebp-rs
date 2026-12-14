@@ -17,3 +17,6 @@ webp-oracle = { path = "../webp-oracle" }
 webp = { path = "../webp" }
 jpeg-encoder = "0.7.1"
 webp-imageio = { path = "../webp-imageio", features = ["oracle-codecs"] }
+rs-zlib = { path = "../rs-zlib" }
+rs-libpng = { path = "../rs-libpng" }
+zlib-png-oracle = { path = "../zlib-png-oracle" }

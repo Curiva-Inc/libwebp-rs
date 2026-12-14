@@ -1,0 +1,10 @@
+//! Pure-Rust port of zlib 1.3.1 (madler/zlib tag v1.3.1). Zero dependencies, no `unsafe`.
+//! Compressed bytes and inflate behaviour are checked against the original C by the differential tests in
+//! `crates/webp-difftest/tests/zlib_*.rs` (see `scripts/fetch-zlib-png.sh`).
+#![forbid(unsafe_code)]
+
+pub mod adler32;
+pub mod crc32;
+
+pub use adler32::{adler32, adler32_combine, adler32_z};
+pub use crc32::{crc32, crc32_combine, crc32_combine_gen, crc32_combine_op, crc32_z, get_crc_table};

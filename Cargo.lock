@@ -350,19 +350,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "libpng-sys"
-version = "1.1.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2e8d56e0541e2b1d73868e7b877624e1f9ce8787a91acdb867c30c579349d38b"
-dependencies = [
- "cc",
- "dunce",
- "libc",
- "libz-sys",
- "pkg-config",
-]
-
-[[package]]
 name = "libredox"
 version = "0.1.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -372,18 +359,6 @@ dependencies = [
  "libc",
  "plain",
  "redox_syscall",
-]
-
-[[package]]
-name = "libz-sys"
-version = "1.1.33"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fee3f59f4321dab0c78d828942e7aa09d0bd8ad6e78a501977e6bf3d02938045"
-dependencies = [
- "cc",
- "libc",
- "pkg-config",
- "vcpkg",
 ]
 
 [[package]]
@@ -593,6 +568,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rs-libpng"
+version = "0.1.0"
+dependencies = [
+ "rs-zlib",
+]
+
+[[package]]
+name = "rs-zlib"
+version = "0.1.0"
+
+[[package]]
 name = "rustix"
 version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -772,12 +758,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
-name = "vcpkg"
-version = "0.2.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
-
-[[package]]
 name = "version-compare"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -940,9 +920,12 @@ name = "webp-difftest"
 version = "0.1.0"
 dependencies = [
  "jpeg-encoder",
+ "rs-libpng",
+ "rs-zlib",
  "webp",
  "webp-imageio",
  "webp-oracle",
+ "zlib-png-oracle",
 ]
 
 [[package]]
@@ -951,12 +934,12 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "jpeg-decoder",
- "libpng-sys",
  "mozjpeg-sys",
  "png",
  "tiff",
  "webp",
  "webp-oracle",
+ "zlib-png-oracle",
 ]
 
 [[package]]
@@ -1075,6 +1058,13 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "zlib-png-oracle"
+version = "0.1.0"
+dependencies = [
+ "cc",
 ]
 
 [[package]]
