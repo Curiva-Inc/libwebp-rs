@@ -60,6 +60,11 @@ These are fetched by `scripts/fetch-upstream-test-deps.sh` / `scripts/build-upst
 - Pinned original: libtiff v4.7.2, commit d01a94be176f5f6a87f7ee1c0b32e65416aa2b4d.
 - Not legal advice: the human owner / counsel should confirm the attribution wording before the repository is announced.
 
+## Zig and qemu-user (MIPS verification tools, never linked or redistributed)
+
+- `scripts/fetch-mips-tools.sh` downloads, sha256-checked, Zig 0.17.1 (MIT licence; its bundled clang is used only as a MIPS cross C compiler) and the Ubuntu package qemu-user-static 8.2.2+ds-0ubuntu1.20 (QEMU is GPL-2.0 with parts under other licences; only the `qemu-mipsel-static` binary is run) into the git-ignored `third_party/mips-tools/`.
+- They are used to build and run the MIPS test programs of `crates/webp-mips-check` and the MIPS differential tests. Nothing from either is part of this repository, linked into any crate, or published; the GPL applies to the qemu binary only, which is executed as a separate program.
+
 ## libwebp-test-data (test input only)
 
 - `scripts/fetch-test-data.sh` clones Google's `libwebp-test-data` repository (https://chromium.googlesource.com/webm/libwebp-test-data) at commit 06ddd96e276c2c638a72d39d3c0f340afd61978c into the git-ignored `third_party/libwebp-test-data/`. The real-corpus tests read the files from there (`$WEBP_TEST_DATA`) and never copy, commit or redistribute them.
