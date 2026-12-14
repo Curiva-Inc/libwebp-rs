@@ -23,3 +23,9 @@ pub(crate) fn pre_decode(_t: &mut Tiff, _s: u16) -> bool {
 pub(crate) fn decode(_t: &mut Tiff, _buf: &mut [u8], _occ: i64, _s: u16) -> i32 {
     0
 }
+
+/// `JPEGVSetField(TIFFTAG_JPEGCOLORMODE)` followed by `JPEGResetUpsampled`.
+pub(crate) fn set_color_mode(t: &mut Tiff, mode: u16) -> bool {
+    t.codec_state.jpeg.colormode = mode;
+    true
+}

@@ -235,6 +235,9 @@ impl<'a> Tiff<'a> {
                 }
             }
             CodecKind::Jpeg => {
+                if tag == TIFFTAG_JPEGCOLORMODE {
+                    return crate::jpeg::set_color_mode(self, v.u32() as u16);
+                }
                 if tag == TIFFTAG_JPEGTABLES {
                     if let V::Bytes(_, d) = &v {
                         self.ctags.jpegtables = d.clone();
@@ -811,6 +814,9 @@ impl<'a> Tiff<'a> {
                 }
             }
             CodecKind::Jpeg => {
+                if tag == TIFFTAG_JPEGCOLORMODE {
+                    return Some(V::U16(self.codec_state.jpeg.colormode));
+                }
                 if tag == TIFFTAG_JPEGTABLES {
                     let d = self.ctags.jpegtables.clone();
                     return Some(V::Bytes(d.len() as u32, d));

@@ -2,6 +2,7 @@
 #![allow(clippy::too_many_arguments, clippy::needless_range_loop, clippy::manual_range_contains)]
 
 mod codecs;
+mod color;
 pub mod consts;
 mod dir;
 mod dirread;
@@ -9,6 +10,7 @@ mod fax3;
 mod fax3sm;
 mod fieldinfo;
 mod fieldtab;
+mod getimage;
 mod jpeg;
 mod lzw;
 mod predict;

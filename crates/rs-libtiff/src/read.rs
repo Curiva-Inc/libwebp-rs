@@ -408,4 +408,147 @@ impl<'a> Tiff<'a> {
         }
         self.read_raw_strip1(strip, buf, bytecountm, module)
     }
+
+    /// `_TIFFReadEncodedStripAndAllocBuffer`: when `buf` is `None` the buffer
+    /// (`bufsizetoalloc` zeroed bytes) is allocated only after the strip was
+    /// read successfully.
+    pub(crate) fn read_encoded_strip_alloc(
+        &mut self,
+        strip: u32,
+        buf: &mut Option<Vec<u8>>,
+        bufsizetoalloc: i64,
+        size_to_read: i64,
+    ) -> i64 {
+        if let Some(b) = buf.as_mut() {
+            return self.read_encoded_strip(strip, b, size_to_read);
+        }
+        let (mut this_stripsize, plane) = match self.read_encoded_strip_get_strip_size(strip) {
+            Some(x) => x,
+            None => return -1,
+        };
+        if size_to_read != -1 && size_to_read < this_stripsize {
+            this_stripsize = size_to_read;
+        }
+        if !self.fill_strip(strip) {
+            return -1;
+        }
+        if bufsizetoalloc > 100 * 1024 * 1024 {
+            let ratio = crate::codecs::max_compression_ratio(self);
+            if ratio > 0 && (self.rawdatasize() as u64) < (this_stripsize as u64) / ratio {
+                self.err(
+                    &self.name.clone(),
+                    format!(
+                        "Likely invalid strip byte count for strip {}. Uncompressed strip size is {}, compressed one is {}",
+                        strip, this_stripsize as u64, self.rawdatasize() as u64
+                    ),
+                );
+                return -1;
+            }
+        }
+        if bufsizetoalloc < 0 || bufsizetoalloc < this_stripsize {
+            // The C code would write past its allocation; refuse instead.
+            self.err(&self.name.clone(), "No space for strip buffer".into());
+            return -1;
+        }
+        *buf = Some(vec![0u8; bufsizetoalloc as usize]);
+        let b = buf.as_mut().unwrap();
+        if crate::codecs::decode_strip(self, &mut b[..this_stripsize as usize], plane) <= 0 {
+            return -1;
+        }
+        self.post_decode(b, this_stripsize);
+        this_stripsize
+    }
+
+    /// `TIFFReadTile`.
+    pub(crate) fn read_tile(&mut self, buf: &mut [u8], x: u32, y: u32, z: u32, s: u16) -> i64 {
+        if !self.check_read(true) || !self.check_tile(x, y, z, s) {
+            return -1;
+        }
+        let tile = self.compute_tile(x, y, z, s);
+        self.read_encoded_tile(tile, buf, -1)
+    }
+
+    /// `_TIFFReadTileAndAllocBuffer`.
+    pub(crate) fn read_tile_alloc(
+        &mut self,
+        buf: &mut Option<Vec<u8>>,
+        bufsizetoalloc: i64,
+        x: u32,
+        y: u32,
+        z: u32,
+        s: u16,
+    ) -> i64 {
+        if !self.check_read(true) || !self.check_tile(x, y, z, s) {
+            return -1;
+        }
+        let tile = self.compute_tile(x, y, z, s);
+        self.read_encoded_tile_alloc(tile, buf, bufsizetoalloc, -1)
+    }
+
+    /// `_TIFFReadEncodedTileAndAllocBuffer`.
+    pub(crate) fn read_encoded_tile_alloc(
+        &mut self,
+        tile: u32,
+        buf: &mut Option<Vec<u8>>,
+        bufsizetoalloc: i64,
+        size_to_read: i64,
+    ) -> i64 {
+        let module = "_TIFFReadEncodedTileAndAllocBuffer";
+        let tilesize = self.dir.tilesize;
+        if let Some(b) = buf.as_mut() {
+            return self.read_encoded_tile(tile, b, size_to_read);
+        }
+        if !self.check_read(true) {
+            return -1;
+        }
+        if tile >= self.dir.nstrips {
+            self.err(module, format!("{}: Tile out of range, max {}", tile, self.dir.nstrips));
+            return -1;
+        }
+        if !self.fill_tile(tile) {
+            return -1;
+        }
+        let name = self.name.clone();
+        if self.dir.compression == COMPRESSION_NONE as u16 {
+            if self.rawdatasize() != tilesize {
+                self.err(
+                    &name,
+                    format!(
+                        "Invalid tile byte count for tile {}. Expected {}, got {}",
+                        tile, tilesize as u64, self.rawdatasize() as u64
+                    ),
+                );
+                return -1;
+            }
+        } else if bufsizetoalloc > 100 * 1024 * 1024 {
+            let ratio = crate::codecs::max_compression_ratio(self);
+            if ratio > 0 && (self.rawdatasize() as u64) < (tilesize as u64) / ratio {
+                self.err(
+                    &name,
+                    format!(
+                        "Likely invalid tile byte count for tile {}. Uncompressed tile size is {}, compressed one is {}",
+                        tile, tilesize as u64, self.rawdatasize() as u64
+                    ),
+                );
+                return -1;
+            }
+        }
+        let mut size_to_read = size_to_read;
+        if size_to_read == -1 || size_to_read > tilesize {
+            size_to_read = tilesize;
+        }
+        if bufsizetoalloc < 0 || bufsizetoalloc < size_to_read {
+            self.err(&name, "No space for tile buffer".into());
+            return -1;
+        }
+        *buf = Some(vec![0u8; bufsizetoalloc as usize]);
+        let b = buf.as_mut().unwrap();
+        let plane = (tile / self.dir.stripsperimage) as u16;
+        if crate::codecs::decode_tile(self, &mut b[..size_to_read as usize], plane) > 0 {
+            self.post_decode(b, size_to_read);
+            size_to_read
+        } else {
+            -1
+        }
+    }
 }
