@@ -26,7 +26,7 @@ sources: oracle/libwebp/COPYING, oracle/libwebp/PATENTS, oracle/libwebp/AUTHORS
 - **SDL2 release-2.32.10** (`third_party/sdl2`, `scripts/fetch-sdl.sh`, commit 5d249570393f7a37e037abf22cd6012a4cc56a71): zlib licence (`LICENSE.sdl2`). Test oracle only (the original `extras/vwebp_sdl.c` / `webp_to_sdl.c` are built against it); not linked into any crate.
 - **Headers used only to compile the freeglut oracle** (`scripts/fetch-glut-sw.sh`, hashes pinned in the script): X11 headers from xorgproto 2026.1 and libX11 1.8.14 (MIT/X11 licences), GL/GLX/KHR headers from Mesa 25.0.7 (MIT) and `GL/glu.h` from mesa-glu 9.0.3 (SGI Free Software License B 2.0, MIT-style). Nothing from them is redistributed in this repository (everything lives in the git-ignored `third_party/`).
 - **minifb 0.28** (MIT/Apache-2.0) and **x11-dl 2.21** (MIT): the optional window layer (`gui` feature) of the viewer crate only. No library crate (`webp`, `webp-capi`, ...) depends on them.
-- **python-xlib 0.33** (LGPL-2.1+) and **numpy** (BSD-3-Clause): used by the test driver `crates/webp-viewer/guitest/*.py`, installed by `scripts/test-viewer-gui.sh` into the git-ignored `third_party/pylib`; not distributed.
+- **x11rb 0.13** (MIT/Apache-2.0, pure-Rust X11 protocol client, with `x11rb-protocol`, `gethostname`, `rustix`, `bitflags` and `linux-raw-sys`): used by the test driver `crates/xtask-env` (`cargo xtask-env test-viewer-gui`) to drive and capture the viewer windows under Xvfb; test tooling only, no library crate depends on it.
 
 
 ## Third-party sources used only by the upstream-test harness (appended, upstream-tests branch)

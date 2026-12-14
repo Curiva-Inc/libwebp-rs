@@ -43,3 +43,5 @@ cc = "1"
 webp-viewer = { path = ".", features = ["oracle"] }
 webp-difftest = { path = "../webp-difftest" }
 webp-oracle = { path = "../webp-oracle" }
+# The Xvfb window harness (`cargo xtask-env test-viewer-gui`), called in-process by tests/gui_xvfb.rs.
+xtask-env = { path = "../xtask-env" }

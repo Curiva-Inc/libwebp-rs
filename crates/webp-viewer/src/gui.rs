@@ -1,7 +1,7 @@
 // Software-window layer for vwebp / vwebp_sdl (replaces the C's OpenGL/GLUT and SDL2 calls).
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 //! Window layer built on `minifb` (a software-rendered window; a third-party dependency of this crate only, behind
-//! the `gui` feature), compiled with `--features gui`. Exercised under Xvfb by `guitest/gui_compare.py`.
+//! the `gui` feature), compiled with `--features gui`. Exercised under Xvfb by `cargo xtask-env test-viewer-gui` (`crates/xtask-env/src/gui`).
 //!
 //! DEVIATIONS from the C: the screen size comes from Xlib on X11 (`x11-dl`) and is assumed to be 1920x1080 elsewhere
 //! (minifb cannot query it); minifb draws the frame buffer itself, so there is no GLUT/OpenGL (the `SoftGl` model
