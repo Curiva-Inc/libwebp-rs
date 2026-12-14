@@ -18,7 +18,13 @@ fn neon_rescaler_matches_scalar() {
             pick(&mut rng),
             pick(&mut rng),
         );
-        let nch = [1, 1, 3, 4, 2][rng.below(5) as usize];
+        // libwebp's rescaler runs with 1 or 4 channels. The C SSE2 expand loop treats every count other than 4 as one
+        // channel, so on x86 (where the port follows it, checked by dsp_pixel_rescaler) 2 and 3 differ from scalar.
+        let nch = if cfg!(any(target_arch = "x86", target_arch = "x86_64")) {
+            [1, 1, 4, 4, 1]
+        } else {
+            [1, 1, 3, 4, 2]
+        }[rng.below(5) as usize];
         let dst_stride = dw * nch + rng.below(5) as i32;
         let src_stride = (sw * nch) as usize + rng.below(4) as usize;
         let src = rng.bytes(src_stride * sh as usize + 4);

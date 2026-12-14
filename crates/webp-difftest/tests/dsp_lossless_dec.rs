@@ -177,6 +177,15 @@ fn dsp_lossless_dec_predictor_add() {
                     // always the scalar C. This layout overlaps `upper[w]` with `out[0]` (num_pixels == width), which
                     // the decoder never does; there the C NEON (reads the row above before writing) and the C scalar
                     // (sequential) legitimately differ, so each Rust path is compared to its matching C table.
+                    // On x86 the overlapping layout (gap 0) is left out for both tables: `out` is `restrict` in the C, so
+                    // the result of a call that writes `out[0]` and reads it back as `upper[w]` depends on how clang
+                    // schedules the loads (the SSE2 code reads 4 `upper` pixels ahead of the stores; the scalar C is
+                    // vectorised the same way at -O1 and up). The decoder never calls it that way: its calls start at
+                    // x >= 1, so `upper[num_pixels]` is `out[0]` written by an earlier call. The gapped layout
+                    // (gap 3, no overlap) is still compared on both tables.
+                    if gap == 0 && cfg!(any(target_arch = "x86", target_arch = "x86_64")) {
+                        continue;
+                    }
                     let run = |rbuf: &mut Vec<u32>| rs::vp8l_predictor_add(mode, &inp, rbuf, out_pos, upper_pos, w);
                     if table == 0 && cfg!(feature = "simd") {
                         run(&mut rbuf);

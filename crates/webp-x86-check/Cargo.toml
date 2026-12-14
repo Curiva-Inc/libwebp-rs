@@ -1,0 +1,18 @@
+[package]
+name = "webp-x86-check"
+description = "Runs the differential tests for the x86-64 SIMD backends: port vs the original C libwebp built with its SSE2/SSE4.1/AVX2 code, both under qemu-user."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+default-run = "webp-x86-check"
+
+[[bin]]
+name = "webp-x86-check"
+path = "src/main.rs"
+
+[[bin]]
+name = "x86-zigcc"
+path = "src/bin/x86-zigcc.rs"
+
+[dependencies]

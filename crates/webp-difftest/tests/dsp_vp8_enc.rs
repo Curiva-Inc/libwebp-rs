@@ -276,23 +276,33 @@ fn dsp_vp8_enc_intra_preds_match_c() {
         let dst0 = vec_u8(&mut r, PRED_BUF, (c / 7) as u32);
         // left: corner + 16 (+ 8 more for the chroma V block, whose corner is left[15] => index 16);
         // chroma needs left[-1 .. 24) so 25 bytes; luma16 needs left[-1 .. 16) .
-        let left = vec_u8(&mut r, 1 + 24, st);
-        let top = vec_u8(&mut r, 16, st / 3);
+        // `left` (index 1), `top` and `dst` are 16-byte aligned: the C SSE2 code uses aligned loads/stores on them.
+        let left_buf = Aligned16::new(&vec_u8(&mut r, 1 + 24, st), 1);
+        let top_buf = Aligned16::new(&vec_u8(&mut r, 16, st / 3), 0);
+        let (left, top) = (left_buf.as_slice(), top_buf.as_slice());
         for (has_left, has_top) in [(true, true), (true, false), (false, true), (false, false)] {
-            let l = has_left.then_some(&left[..]);
-            let t = has_top.then_some(&top[..]);
+            let l = has_left.then_some(left);
+            let t = has_top.then_some(top);
             let lp = l.map_or(std::ptr::null(), |s| s.as_ptr());
             let tp = t.map_or(std::ptr::null(), |s| s.as_ptr());
             // luma 16
-            let (mut a, mut b) = (dst0.clone(), dst0.clone());
-            unsafe { shim_vp8enc_pred_luma16(a.as_mut_ptr(), lp, tp) };
+            let (mut a, mut b) = (Aligned16::new(&dst0, 0), dst0.clone());
+            unsafe { shim_vp8enc_pred_luma16(a.as_mut_slice().as_mut_ptr(), lp, tp) };
             vp8_enc_pred_luma16(&mut b, l, t);
-            assert_eq!(a, b, "Intra16Preds left={has_left} top={has_top}");
+            assert_eq!(
+                a.as_slice(),
+                &b[..],
+                "Intra16Preds left={has_left} top={has_top}"
+            );
             // chroma 8
-            let (mut a, mut b) = (dst0.clone(), dst0.clone());
-            unsafe { shim_vp8enc_pred_chroma8(a.as_mut_ptr(), lp, tp) };
+            let (mut a, mut b) = (Aligned16::new(&dst0, 0), dst0.clone());
+            unsafe { shim_vp8enc_pred_chroma8(a.as_mut_slice().as_mut_ptr(), lp, tp) };
             vp8_enc_pred_chroma8(&mut b, l, t);
-            assert_eq!(a, b, "IntraChromaPreds left={has_left} top={has_top}");
+            assert_eq!(
+                a.as_slice(),
+                &b[..],
+                "IntraChromaPreds left={has_left} top={has_top}"
+            );
             cases += 2;
         }
         // luma 4: top[-5 .. 8)

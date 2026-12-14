@@ -107,3 +107,31 @@ pub fn vec_i16(r: &mut Rng, n: usize, style: u32) -> Vec<i16> {
     fill_i16(r, &mut v, style);
     v
 }
+
+/// A copy of a byte buffer placed so that the byte at index `phase` is 16-byte aligned. The C x86 SSE2 code of the
+/// intra predictors (`enc_sse2.c`) loads and stores the work buffers with `movdqa`, as the encoder always passes
+/// aligned ones; an unaligned pointer is a fault there (and in `qemu-user`), not a mismatch.
+pub struct Aligned16 {
+    buf: Vec<u8>,
+    off: usize,
+    len: usize,
+}
+
+impl Aligned16 {
+    pub fn new(src: &[u8], phase: usize) -> Self {
+        let mut buf = vec![0u8; src.len() + 32];
+        let off = (16 - (buf.as_ptr() as usize + phase) % 16) % 16;
+        buf[off..off + src.len()].copy_from_slice(src);
+        Aligned16 {
+            buf,
+            off,
+            len: src.len(),
+        }
+    }
+    pub fn as_slice(&self) -> &[u8] {
+        &self.buf[self.off..self.off + self.len]
+    }
+    pub fn as_mut_slice(&mut self) -> &mut [u8] {
+        &mut self.buf[self.off..self.off + self.len]
+    }
+}

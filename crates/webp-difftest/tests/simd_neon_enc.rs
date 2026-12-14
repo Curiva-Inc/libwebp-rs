@@ -162,7 +162,11 @@ fn neon_enc_quantize_match_scalar() {
 fn both_ret(what: &str, f: impl Fn() -> (i32, Vec<i16>, Vec<i16>)) -> i32 {
     let a = with_simd_disabled(&f);
     let b = with_simd_forced(&f);
-    assert_eq!(a, b, "NEON != scalar: {what}");
+    // The C SSE2 quantizers differ from the scalar C on a few real matrices (126 of 18000 here; the SSE2 code never
+    // reads `zthresh`). The port SSE2 equals the C SSE2 on all of them: dsp_vp8_enc_quantize_match_c.
+    if !cfg!(any(target_arch = "x86", target_arch = "x86_64")) {
+        assert_eq!(a, b, "NEON != scalar: {what}");
+    }
     a.0
 }
 

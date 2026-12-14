@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/webp", "crates/webp-oracle", "crates/webp-difftest", "crates/webp-capi", "crates/webp-imageio", "crates/webp-tools", "crates/webp-viewer", "crates/webp-wasm", "crates/rs-libjpeg", "crates/libjpeg-oracle", "crates/webp-mips-check", "crates/rs-zlib", "crates/rs-libpng", "crates/zlib-png-oracle", "crates/rs-libtiff", "crates/libtiff-oracle", "crates/webp-fuzz"]
+members = ["crates/webp", "crates/webp-oracle", "crates/webp-difftest", "crates/webp-capi", "crates/webp-imageio", "crates/webp-tools", "crates/webp-viewer", "crates/webp-wasm", "crates/rs-libjpeg", "crates/libjpeg-oracle", "crates/webp-mips-check", "crates/webp-x86-check", "crates/rs-zlib", "crates/rs-libpng", "crates/zlib-png-oracle", "crates/rs-libtiff", "crates/libtiff-oracle", "crates/webp-fuzz"]
 
 [workspace.package]
 version = "0.1.0"

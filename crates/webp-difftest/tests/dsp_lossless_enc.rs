@@ -357,8 +357,16 @@ fn dsp_lossless_enc_entropy() {
             "shannon"
         );
         n += 1;
-        // extra_cost needs even length >= 6 and a population of that size
-        let el = 6 + 2 * r.range(40) as usize;
+        // extra_cost needs even length >= 6 and a population of that size; the x86 SSE4.1 version (C: `assert(length
+        // % 8 == 0)`, it ignores a tail) a multiple of 8. The encoder only calls it with 24 or 40.
+        let el = if cfg!(all(
+            feature = "simd",
+            any(target_arch = "x86", target_arch = "x86_64")
+        )) {
+            8 * (1 + r.range(8) as usize)
+        } else {
+            6 + 2 * r.range(40) as usize
+        };
         let pop = histo(&mut r, el, style);
         assert_eq!(
             rs::vp8l_extra_cost(&pop, el),
@@ -424,16 +432,26 @@ fn dsp_lossless_enc_vectors() {
         for it in 0..80u32 {
             let a = histo(&mut r, size + 1, it);
             let b = histo(&mut r, size + 1, it + 3);
-            let mut c = vec![0xaaaa_aaaau32; size + 1];
-            let mut x = c.clone();
-            unsafe { VP8LAddVector(a.as_ptr(), b.as_ptr(), c.as_mut_ptr(), size as c_int) };
-            rs::vp8l_add_vector(&a, &b, &mut x, size);
-            assert_eq!(x, c, "add_vector {size}");
-            let mut c = b.clone();
-            let mut x = b.clone();
-            unsafe { VP8LAddVectorEq(a.as_ptr(), c.as_mut_ptr(), size as c_int) };
-            rs::vp8l_add_vector_eq(&a, &mut x, size);
-            assert_eq!(x, c, "add_vector_eq {size}");
+            // The C x86 AddVector / AddVectorEq (SSE2: size >= 16, AVX2: size >= 32; both: even) assert their size
+            // (and loop forever below it): histograms are never smaller than 40 entries. Neither the scalar nor
+            // the NEON C has that precondition.
+            let c_x86_simd = cfg!(all(
+                feature = "simd",
+                any(target_arch = "x86", target_arch = "x86_64")
+            ));
+            if !c_x86_simd || (size >= 32 && size % 2 == 0) {
+                let mut c = vec![0xaaaa_aaaau32; size + 1];
+                let mut x = c.clone();
+                unsafe { VP8LAddVector(a.as_ptr(), b.as_ptr(), c.as_mut_ptr(), size as c_int) };
+                rs::vp8l_add_vector(&a, &b, &mut x, size);
+                assert_eq!(x, c, "add_vector {size}");
+                let mut c = b.clone();
+                let mut x = b.clone();
+                unsafe { VP8LAddVectorEq(a.as_ptr(), c.as_mut_ptr(), size as c_int) };
+                rs::vp8l_add_vector_eq(&a, &mut x, size);
+                assert_eq!(x, c, "add_vector_eq {size}");
+                n += 2;
+            }
             // mismatch: copy then perturb one position (or none)
             let mut b2 = a.clone();
             if size > 0 && it % 5 != 0 {
@@ -445,7 +463,7 @@ fn dsp_lossless_enc_vectors() {
                 unsafe { VP8LVectorMismatch(a.as_ptr(), b2.as_ptr(), size as c_int) },
                 "mismatch {size}"
             );
-            n += 3;
+            n += 1;
         }
     }
     eprintln!("dsp_lossless_enc_vectors: {n} differential cases matched");
