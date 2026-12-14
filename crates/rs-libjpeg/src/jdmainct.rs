@@ -59,10 +59,9 @@ impl MainController {
             let [x0s, x1s] = &mut self.xbuffer;
             let xbuf0 = &mut x0s[ci];
             let xbuf1 = &mut x1s[ci];
-            for i in 0..rgroup * (m + 2) {
-                xbuf0[i + rgroup] = buf[i];
-                xbuf1[i + rgroup] = buf[i];
-            }
+            let n = rgroup * (m + 2);
+            xbuf0[rgroup..rgroup + n].copy_from_slice(&buf[..n]);
+            xbuf1[rgroup..rgroup + n].copy_from_slice(&buf[..n]);
             for i in 0..rgroup * 2 {
                 xbuf1[rgroup * (m - 2) + i + rgroup] = buf[rgroup * m + i];
                 xbuf1[rgroup * m + i + rgroup] = buf[rgroup * (m - 2) + i];

@@ -7,7 +7,7 @@ fn message_codes_match_c_enum() {
     let mut n = 0;
     for line in src.lines() {
         if let Some(rest) = line.strip_prefix("pub const ") {
-            let (name, val) = rest.split_once(": i32 = ").unwrap();
+            let Some((name, val)) = rest.split_once(": i32 = ") else { continue };
             if !(name.starts_with("JERR_") || name.starts_with("JWRN_") || name.starts_with("JTRC_") || name.starts_with("JMSG_")) {
                 continue;
             }

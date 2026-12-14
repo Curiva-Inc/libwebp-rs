@@ -7,7 +7,16 @@
 //!
 //! Deviations from the C are listed in the crate README section of the repo and marked `// DEVIATION:`.
 #![deny(unsafe_code)]
-#![allow(clippy::too_many_arguments, clippy::needless_range_loop, non_snake_case, non_upper_case_globals)]
+// The port deliberately keeps the C control flow (late-initialised locals, separate branches with equal bodies, the
+// C's argument lists) so that each routine can be compared with its C original line by line.
+#![allow(
+    clippy::too_many_arguments,
+    clippy::needless_range_loop,
+    clippy::needless_late_init,
+    clippy::if_same_then_else,
+    non_snake_case,
+    non_upper_case_globals
+)]
 
 #[macro_use]
 mod macros;

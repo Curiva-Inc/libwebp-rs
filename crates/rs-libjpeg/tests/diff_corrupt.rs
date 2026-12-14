@@ -118,7 +118,7 @@ fn mutated_streams() {
     );
     let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
     for m in &mism {
-        let k = m.splitn(2, ": ").nth(1).unwrap_or("?").split(':').next().unwrap_or("?").to_string();
+        let k = m.split_once(": ").map_or("?", |x| x.1).split(':').next().unwrap_or("?").to_string();
         *kinds.entry(k).or_default() += 1;
     }
     eprintln!("  mismatch kinds: {kinds:?}");

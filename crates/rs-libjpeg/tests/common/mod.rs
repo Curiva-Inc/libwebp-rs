@@ -50,8 +50,7 @@ fn snapshot(cinfo: &mut Decompress, r: &mut DecodeResult, o: &DecodeOptions, run
         r.max_v_samp_factor = cinfo.max_v_samp_factor;
         r.total_imcu_rows = cinfo.total_iMCU_rows;
         let n = (cinfo.num_components.max(0) as usize).min(cinfo.comp_info.len()).min(10);
-        for ci in 0..n {
-            let p = &cinfo.comp_info[ci];
+        for p in cinfo.comp_info.iter().take(n) {
             r.components.push(oj::ComponentInfo {
                 component_id: p.component_id,
                 component_index: p.component_index,
@@ -166,8 +165,11 @@ fn steps(
     let per = if o.rows_per_call == 0 { 1 } else { o.rows_per_call } as usize;
     let mut bufs: Vec<Vec<u8>> = vec![vec![0u8; stride]; per];
     while cinfo.output_scanline < cinfo.output_height
-        && o.max_rows.map_or(true, |m| cinfo.output_scanline < m)
+        && o.max_rows.is_none_or(|m| cinfo.output_scanline < m)
     {
+        for b in bufs.iter_mut() {
+            b.fill(0);
+        }
         let n = {
             let mut refs: Vec<&mut [u8]> = bufs.iter_mut().map(|b| &mut b[..]).collect();
             rj::jpeg_read_scanlines(cinfo, &mut refs, per as u32)?
@@ -184,7 +186,7 @@ fn steps(
         for b in bufs.iter().take(n) {
             r.pixels.extend_from_slice(b);
         }
-        r.rows_read = if stride > 0 { (r.pixels.len() / stride) as u32 } else { cinfo.output_scanline };
+        r.rows_read = r.pixels.len().checked_div(stride).map_or(cinfo.output_scanline, |v| v as u32);
     }
     if r.zero_read || r.pixel_limit_hit {
         return Ok(());
@@ -206,10 +208,7 @@ fn steps(
 
 /// The Rust-port counterpart of `libjpeg_oracle::decode`.
 pub fn rs_decode(data: &[u8], o: &DecodeOptions) -> DecodeResult {
-    let mut r = DecodeResult::default();
-    r.finish_result = -1;
-    r.start_decompress_result = -1;
-    r.read_header_result = -1;
+    let mut r = DecodeResult { finish_result: -1, start_decompress_result: -1, read_header_result: -1, ..Default::default() };
     if o.require_soi && (data.len() < 2 || data[0] != 0xFF || data[1] != 0xD8) {
         r.precheck_failed = true;
         return r;
@@ -618,7 +617,7 @@ pub fn real_images() -> Vec<(String, Vec<u8>)> {
         let mut names: Vec<_> = rd.filter_map(|e| e.ok()).map(|e| e.path()).collect();
         names.sort();
         for p in names {
-            if p.extension().map_or(false, |e| e == "jpg" || e == "jpeg") {
+            if p.extension().is_some_and(|e| e == "jpg" || e == "jpeg") {
                 if let Ok(b) = std::fs::read(&p) {
                     v.push((p.file_name().unwrap().to_string_lossy().into_owned(), b));
                 }

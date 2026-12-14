@@ -375,6 +375,8 @@ oj_decode_result *oj_decode(const uint8_t *data, size_t size, const oj_decode_op
     while (st->cinfo.output_scanline < st->cinfo.output_height &&
            (o->max_rows < 0 || st->cinfo.output_scanline < (unsigned int)o->max_rows)) {
       JDIMENSION n;
+      /* Zero the row buffers so bytes the decoder does not write (e.g. the tail of an RGB565 row) are defined. */
+      memset(st->rowbuf, 0, stride * per + 1);
       if (api == 8) {
         n = jpeg_read_scanlines(&st->cinfo, (JSAMPARRAY)st->rows, per);
       } else if (api == 12) {

@@ -633,8 +633,7 @@ pub fn jinit_d_coef_controller(cinfo: &mut Decompress, need_full_buffer: bool) -
     // DEVIATION: the C checks the precision against the 8/12/16-bit instantiation selected by jdmaster.c; every
     // reachable precision matches its instantiation there, so no check fires. This port has only the 8-bit sample
     // path and rejects precision > 8 in `jpeg_read_scanlines`, like the 8-bit C API.
-    let mut c = CoefController::default();
-    c.mcu_buffer = vec![[0; DCTSIZE2]; D_MAX_BLOCKS_IN_MCU];
+    let mut c = CoefController { mcu_buffer: vec![[0; DCTSIZE2]; D_MAX_BLOCKS_IN_MCU], ..Default::default() };
     if need_full_buffer {
         for ci in 0..cinfo.num_components as usize {
             let comp = &cinfo.comp_info[ci];

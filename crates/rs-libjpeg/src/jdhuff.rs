@@ -843,8 +843,8 @@ mod tests {
         jpeg_make_d_derived_tbl(&mut c, true, 0, &mut dc).unwrap();
         jpeg_make_d_derived_tbl(&mut c, false, 0, &mut ac).unwrap();
         let d = dc[0].as_ref().unwrap();
-        assert_eq!(d.lookup[0b0000_0000], (2 << 8) | 0);
-        assert_eq!(d.lookup[0b0011_1111], (2 << 8) | 0);
+        assert_eq!(d.lookup[0b0000_0000], 2 << 8);
+        assert_eq!(d.lookup[0b0011_1111], 2 << 8);
         assert_eq!(d.lookup[0b0100_0000], (3 << 8) | 1);
         assert_eq!(d.lookup[0b1100_0000], (3 << 8) | 5);
         assert_eq!(d.lookup[0b1110_0000], (4 << 8) | 6);
@@ -860,7 +860,7 @@ mod tests {
         assert_eq!(a.lookup[0b0000_0000], (2 << 8) | 1);
         assert_eq!(a.lookup[0b0100_0000], (2 << 8) | 2);
         assert_eq!(a.lookup[0b1000_0000], (3 << 8) | 3);
-        assert_eq!(a.lookup[0b1010_0000], (4 << 8) | 0);
+        assert_eq!(a.lookup[0b1010_0000], 4 << 8);
     }
 
     #[test]
@@ -893,7 +893,7 @@ mod tests {
         let mut cur = 0u8;
         let mut n = 0;
         let pad = (8 - bits.len() % 8) % 8;
-        for ch in bits.chars().chain(std::iter::repeat('1').take(pad)) {
+        for ch in bits.chars().chain(std::iter::repeat_n('1', pad)) {
             cur = (cur << 1) | (ch == '1') as u8;
             n += 1;
             if n == 8 {

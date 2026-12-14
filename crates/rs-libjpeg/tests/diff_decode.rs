@@ -11,16 +11,20 @@ use oj::{DecodeOptions, EofMode, ReadApi};
 struct Tally {
     name: &'static str,
     cases: usize,
+    c_ok: usize,
     mismatches: Vec<String>,
 }
 
 impl Tally {
     fn new(name: &'static str) -> Tally {
-        Tally { name, cases: 0, mismatches: Vec::new() }
+        Tally { name, cases: 0, c_ok: 0, mismatches: Vec::new() }
     }
     fn run(&mut self, label: &str, data: &[u8], o: &DecodeOptions) {
         self.cases += 1;
         let c = oj::decode(data, o);
+        if c.ok {
+            self.c_ok += 1;
+        }
         let r = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rs_decode(data, o))) {
             Ok(r) => r,
             Err(_) => {
@@ -33,7 +37,14 @@ impl Tally {
         }
     }
     fn finish(self) {
-        eprintln!("{}: {} cases compared, {} mismatches", self.name, self.cases, self.mismatches.len());
+        eprintln!(
+            "{}: {} cases compared ({} succeeded in C, {} failed in C), {} mismatches",
+            self.name,
+            self.cases,
+            self.c_ok,
+            self.cases - self.c_ok,
+            self.mismatches.len()
+        );
         for m in self.mismatches.iter().take(15) {
             eprintln!("  MISMATCH {m}");
         }
@@ -54,7 +65,9 @@ fn corpus_jpegdec_configuration() {
     o.read_icc = true;
     let mut corpus = build_corpus(1200);
     corpus.extend(build_special_corpus());
+    let n_real = real_images().len();
     corpus.extend(real_images());
+    eprintln!("corpus_jpegdec_configuration: {} files ({} from the libjpeg-turbo testimages directory)", corpus.len(), n_real);
     for (name, data) in &corpus {
         t.run(name, data, &o);
     }
@@ -238,5 +251,27 @@ fn lossless_and_high_precision() {
         let o = DecodeOptions { stop_after_header: true, ..jpegdec_opts() };
         t.run(&format!("{name} headers"), data, &o);
     }
+    t.finish();
+}
+
+#[test]
+fn larger_images() {
+    // Sizes well beyond the 8x8 / 16x16 MCU edge cases: many iMCU rows, many MCUs per row, restart intervals.
+    let mut t = Tally::new("larger_images");
+    let mut n_files = 0;
+    for (w, h) in [(257u32, 193u32), (640, 480), (1023, 31), (31, 1023)] {
+        for (si, &s) in [Samp::S444, Samp::S422, Samp::S420, Samp::S440, Samp::S411, Samp::Gray].iter().enumerate() {
+            for (mi, &m) in [Mode::Baseline, Mode::Progressive, Mode::Arith, Mode::RstRows(2), Mode::ProgRst(7)].iter().enumerate() {
+                let p = params(w, h, s, m, 40 + 10 * (si as i32), oj::SynthKind::Photo, (w + h) as u64 + (si * 8 + mi) as u64);
+                let Ok(j) = oj::compress(&p) else { continue };
+                n_files += 1;
+                for (dct, fancy, rows) in [(0, true, 1u32), (0, false, 16), (1, true, 3), (2, true, 1)] {
+                    let o = DecodeOptions { dct_method: dct, do_fancy_upsampling: fancy, rows_per_call: rows, ..jpegdec_opts() };
+                    t.run(&format!("{w}x{h} {s:?} {m:?} dct={dct} fancy={fancy} rows={rows}"), &j, &o);
+                }
+            }
+        }
+    }
+    eprintln!("larger_images: {n_files} files");
     t.finish();
 }
