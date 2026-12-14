@@ -357,6 +357,9 @@ pub unsafe extern "C" fn WebPAnimDecoderGetInfo(
         (*info).loop_count = i.loop_count;
         (*info).bgcolor = i.bgcolor;
         (*info).frame_count = i.frame_count;
+        // DEVIATION: C leaves `pad` untouched (whatever the caller's struct held); zeroing it makes two infos of the
+        // same animation compare equal with memcmp(), which upstream's test_animdecoder relies on.
+        (*info).pad = [0; 4];
     }
     1
 }

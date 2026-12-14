@@ -78,8 +78,8 @@ claim below is "N cases matched", never "identical".
   SIMD build (no x86 C compiler on the host) and **not** run on real x86 hardware or 32-bit x86 (compile-checked
   only for x86-64). One known emulator-related deviation: the sharpyuv AVX2 table gather uses element-wise loads
   (`USE_HW_GATHER = false` in `sharpyuv/avx2.rs`) because `_mm256_i32gather_epi32` disagreed with scalar under qemu.
-- The test corpus is synthetic (Google's test-data tarball was unavailable), and several large corpora are
-  sampled by stride rather than exhaustive.
+- The differential-test corpus is mostly synthetic and several large corpora are sampled by stride rather than
+  exhaustive. Upstream's own test suite (below) does run on the real `libwebp-test-data`.
 - Picture views (`WebPPictureView`) alias their source (planes are `Plane`s: shared storage plus an offset), like
   the C. The one behaviour that differs: a view that outlives its source stays valid (C leaves it dangling).
 
@@ -163,6 +163,29 @@ it checks the port, compiled for the target, against a table of what the C produ
 0 mismatches, also under wasmtime for `wasm32-wasip1`); it also checks that `thread_level` / `use_threads` fall back to
 running inline where threads do not exist. The HTML page was loaded in headless Chromium and rendered the sample; its
 pixels were not compared programmatically (the decode path it uses is the one `node_vs_c` compares).
+
+## Upstream test suite
+
+`scripts/run-upstream-tests.sh` runs libwebp's own tests (`oracle/libwebp/tests/`: GoogleTest binaries, `bit_test`,
+`dsp_test`, the `test_*.sh` shell tests) twice and prints a per-test table:
+
+- **control**: upstream's CMake build (`-DWEBP_BUILD_TESTS=ON`) against the C library;
+- **port**: the same unmodified test sources (plus the shared `imageio`/`examples` helpers) built by the wrapper
+  `upstream-tests/CMakeLists.txt` against the Rust C ABI (`libwebp_rs.a`), and the shell tests run with the Rust command
+  line tools (`WEBP_BINDIR`). A small shim (`upstream-tests/port_shim/`) provides the few non-public symbols those
+  shared helpers reference.
+
+A test that fails on the port but passes on the control is a port bug. Tests that use libwebp-internal symbols
+cannot link against the public API: they are ported to Rust tests (`crates/webp/tests/upstream_*.rs`, run by the
+script through `cargo test`), or listed as UNSUPPORTED with the reason in the table.
+
+```
+scripts/fetch-oracle.sh      # the script itself fetches and builds GoogleTest, abseil, libyuv, libpng, ... (pinned)
+WEBP_TEST_DATA=/path/to/libwebp-test-data scripts/run-upstream-tests.sh -j 4
+scripts/run-upstream-tests.sh --port-only --ctest-args "-R test_mux"
+```
+
+The test data (`libwebp-test-data`) and the pinned third-party sources live in the git-ignored `third_party/`.
 
 ## Licence
 

@@ -27,3 +27,19 @@ sources: oracle/libwebp/COPYING, oracle/libwebp/PATENTS, oracle/libwebp/AUTHORS
 - **Headers used only to compile the freeglut oracle** (`scripts/fetch-glut-sw.sh`, hashes pinned in the script): X11 headers from xorgproto 2026.1 and libX11 1.8.14 (MIT/X11 licences), GL/GLX/KHR headers from Mesa 25.0.7 (MIT) and `GL/glu.h` from mesa-glu 9.0.3 (SGI Free Software License B 2.0, MIT-style). Nothing from them is redistributed in this repository (everything lives in the git-ignored `third_party/`).
 - **minifb 0.28** (MIT/Apache-2.0) and **x11-dl 2.21** (MIT): the optional window layer (`gui` feature) of the viewer crate only. No library crate (`webp`, `webp-capi`, ...) depends on them.
 - **python-xlib 0.33** (LGPL-2.1+) and **numpy** (BSD-3-Clause): used by the test driver `crates/webp-viewer/guitest/*.py`, installed by `scripts/test-viewer-gui.sh` into the git-ignored `third_party/pylib`; not distributed.
+
+
+## Third-party sources used only by the upstream-test harness (appended, upstream-tests branch)
+
+These are fetched by `scripts/fetch-upstream-test-deps.sh` / `scripts/build-upstream-test-deps.sh` into the git-ignored `third_party/` and used only to build and run upstream libwebp's own test suite (`scripts/run-upstream-tests.sh`). None of them is linked into the ported library crates, which keep zero third-party dependencies. Their licence texts are kept in the repository root:
+
+| Component | Pin | Licence | File |
+| --- | --- | --- | --- |
+| googletest | 063de7e9578f82b369302001269680b4b1553359 (v1.18.0) | BSD-3-Clause | `LICENSE.googletest` |
+| abseil-cpp | 2065f4ded0558c6f89fee67c8e5228feb4eb960e | Apache-2.0 | `LICENSE.abseil` |
+| libyuv | 6c353fe691509afe8501424e8ac6845712eb6d83 | BSD-3-Clause | `LICENSE.libyuv` |
+| libpng | 1.6.50 (tarball sha256-pinned) | libpng licence | `LICENSE.libpng` |
+| libjpeg-turbo | 3.1.1 (tarball sha256-pinned) | IJG + BSD-3-Clause (+ zlib) | `LICENSE.libjpeg-turbo` |
+| libtiff | 4.7.0 (tarball sha256-pinned) | libtiff licence (BSD-style) | `LICENSE.libtiff` |
+| giflib | 5.2.2 (tarball sha256-pinned) | MIT | `LICENSE.giflib` |
+| libwebp-test-data | 06ddd96e276c2c638a72d39d3c0f340afd61978c plus 13 sha256-checked files | test images, as published by upstream | not redistributed (fetched at test time) |
