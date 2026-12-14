@@ -336,3 +336,92 @@ pub fn adler32_combine(a: u32, b: u32, len2: i64) -> u32 {
     // SAFETY: plain FFI.
     unsafe { zp_adler32_combine(a as c_ulong, b as c_ulong, len2 as c_long) as u32 }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// libpng section (rs-libpng read-path tests): direct "read with these options" entry and a libpng writer driven by
+// a tag/length description. The matching C code is the libpng section at the end of c/zp_shim.c.
+pub mod libpng {
+    use std::ffi::c_int;
+
+    extern "C" {
+        fn zp_png_read(
+            data: *const u8,
+            size: usize,
+            flags: u32,
+            scrn_gamma: f64,
+            file_gamma: f64,
+            malloc_max: usize,
+            cache_max: u32,
+            out: *mut *mut u8,
+            out_len: *mut usize,
+        ) -> c_int;
+        fn zp_png_gen(
+            w: u32,
+            h: u32,
+            bit_depth: c_int,
+            color_type: c_int,
+            interlace: c_int,
+            rows: *const u8,
+            rowbytes: usize,
+            tlv: *const u8,
+            tlv_len: usize,
+            out: *mut *mut u8,
+            out_len: *mut usize,
+            log: *mut *mut u8,
+            log_len: *mut usize,
+        ) -> c_int;
+        fn zp_gen_free(p: *mut u8);
+    }
+
+    pub const STRIP16: u32 = 0x1;
+    pub const PACKING: u32 = 0x2;
+    pub const PALETTE_TO_RGB: u32 = 0x4;
+    pub const EXPAND_GRAY: u32 = 0x8;
+    pub const GRAY_TO_RGB: u32 = 0x10;
+    pub const TRNS_TO_ALPHA: u32 = 0x20;
+    pub const STRIP_ALPHA: u32 = 0x40;
+    pub const INTERLACE: u32 = 0x80;
+    pub const GAMMA: u32 = 0x100;
+    pub const DIMS_ONLY: u32 = 0x200;
+    pub const EXPAND: u32 = 0x400;
+    pub const NO_ROWS: u32 = 0x800;
+    pub const TRNS_IF_VALID: u32 = 0x1000;
+
+    /// Copies a malloc'd C buffer into a `Vec` and frees it.
+    fn take(p: *mut u8, n: usize) -> Vec<u8> {
+        if p.is_null() {
+            return Vec::new();
+        }
+        // SAFETY: `p` points to `n` initialised bytes allocated by the shim's malloc.
+        let v = unsafe { std::slice::from_raw_parts(p, n) }.to_vec();
+        // SAFETY: `p` came from the shim's realloc and is not used again.
+        unsafe { zp_gen_free(p) };
+        v
+    }
+
+    /// Reads `data` through the original libpng with the given options. Returns (png_error not raised, report text:
+    /// the `E:`/`W:` message log, status line, info dumps and the rows read, see `zp_png_read`).
+    pub fn read(data: &[u8], flags: u32, scrn_gamma: f64, file_gamma: f64, malloc_max: usize, cache_max: u32) -> (bool, String) {
+        let mut out = std::ptr::null_mut();
+        let mut n = 0usize;
+        // SAFETY: `data` is a valid slice; `out`/`n` are valid out-parameters.
+        let ok = unsafe { zp_png_read(data.as_ptr(), data.len(), flags, scrn_gamma, file_gamma, malloc_max, cache_max, &mut out, &mut n) };
+        (ok != 0, String::from_utf8_lossy(&take(out, n)).into_owned())
+    }
+
+    /// Writes a PNG with the original libpng. `rows` are `h` rows of `rowbytes` bytes; `tlv` describes the chunks
+    /// and settings (see `tests/imageio_png_support`). Returns (ok, file bytes, message log).
+    #[allow(clippy::too_many_arguments)]
+    pub fn generate(w: u32, h: u32, bit_depth: i32, color_type: i32, interlace: i32, rows: &[u8], rowbytes: usize, tlv: &[u8]) -> (bool, Vec<u8>, String) {
+        let (mut out, mut log) = (std::ptr::null_mut(), std::ptr::null_mut());
+        let (mut n, mut ln) = (0usize, 0usize);
+        // SAFETY: `rows` holds h*rowbytes bytes (the caller guarantees it, checked below); tlv is a valid slice.
+        assert!(rows.len() >= h as usize * rowbytes);
+        let ok = unsafe {
+            zp_png_gen(w, h, bit_depth, color_type, interlace, rows.as_ptr(), rowbytes, tlv.as_ptr(), tlv.len(), &mut out, &mut n, &mut log, &mut ln)
+        };
+        let data = take(out, n);
+        let log = String::from_utf8_lossy(&take(log, ln)).into_owned();
+        (ok != 0, data, log)
+    }
+}
