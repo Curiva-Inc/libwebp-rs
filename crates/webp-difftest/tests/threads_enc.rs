@@ -55,7 +55,7 @@ fn threads_enc_lossy_matches() {
                 for (ki, &k) in KINDS.iter().enumerate() {
                     for (ai, &a) in ALPHAS.iter().enumerate() {
                         n += 1;
-                        if !n.is_multiple_of(3) {
+                        if !webp_difftest::keep(n, 3) {
                             continue;
                         }
                         let (w, h) = SIZES[(n as usize + ki + ai) % SIZES.len()];

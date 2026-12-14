@@ -41,7 +41,7 @@ fn shard(k: usize, n: usize) {
         }
         let f = oracle::get_features(orig);
         let area = (f[1].max(1) * f[2].max(1)) as usize;
-        if area > 40 * 40 && orig.len() > 4000 && i % 4 != 0 {
+        if area > 40 * 40 && orig.len() > 4000 && !webp_difftest::keep(i, 4) {
             continue; // keep the damaged-input run fast: mostly small files
         }
         let mut rng = Rng(0xbadc0de0 + i as u64 * 131 + 9);

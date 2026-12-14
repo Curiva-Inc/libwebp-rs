@@ -304,7 +304,7 @@ fn threads_dec_incremental_matches() {
     let mut cases = 0;
     let mut rng = Rng(0x1dec);
     for (i, (name, data)) in corpus.iter().enumerate() {
-        if i % 3 != 0 {
+        if !webp_difftest::keep(i, 3) {
             continue;
         }
         let n = data.len() as i32;

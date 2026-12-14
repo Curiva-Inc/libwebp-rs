@@ -75,7 +75,7 @@ fn enc_picture_distortion_rgba_matches_c() {
     for (zi, &(w, h)) in SIZES.iter().enumerate() {
         for (ki, &k) in KINDS.iter().enumerate() {
             for (ai, &al) in ALPHAS.iter().enumerate() {
-                if (zi + ki + ai) % 2 != 0 {
+                if !webp_difftest::keep(zi + ki + ai, 2) {
                     continue;
                 }
                 let a = image(k, al, w, h, (zi * 9 + ki) as u64 + 1);

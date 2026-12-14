@@ -120,7 +120,7 @@ fn dec_vp8_endtoend_alpha() {
 #[test]
 fn dec_vp8_endtoend_truncated() {
     let mut cases = 0;
-    for (name, file, _) in lossy_files().iter().step_by(7) {
+    for (name, file, _) in lossy_files().iter().step_by(if webp_difftest::real::full() { 1 } else { 7 }) {
         let n = file.len();
         for k in [0usize, 11, 12, 20, 21, 30, 40, n / 3, n / 2, n - 1] {
             if k >= n {
