@@ -1,5 +1,6 @@
-//! Self-contained tests that need no C oracle: TIFF reader (functional smoke test; the differential tests against C libtiff are in
-//! crates/libtiff-oracle), PNG writer round trip (pixels compared by decoding), dispatch and file helpers.
+//! Self-contained tests that need no C oracle: TIFF reader (functional smoke test; the differential tests against
+//! C libtiff are in crates/libtiff-oracle), PNG writer round trip (read back with the PNG reader), dispatch and file
+//! helpers.
 use std::io::Cursor;
 use webp::dec::buffer::{WebPDecBuffer, WebPRGBABuffer, MODE_RGB, MODE_RGBA};
 use webp::enc::picture::webp_picture_init;
@@ -145,28 +146,8 @@ fn png_writer_round_trip() {
         };
         let mut out = Vec::new();
         assert!(webp_write_png(&mut out, &buf));
-        let mut dec = png::Decoder::new(Cursor::new(&out[..]))
-            .read_info()
-            .unwrap();
-        let mut px = vec![0u8; dec.output_buffer_size().unwrap()];
-        let info = dec.next_frame(&mut px).unwrap();
-        assert_eq!((info.width as usize, info.height as usize), (w, h));
-        assert_eq!(
-            info.color_type,
-            if bpp == 4 {
-                png::ColorType::Rgba
-            } else {
-                png::ColorType::Rgb
-            }
-        );
-        for y in 0..h {
-            assert_eq!(
-                &px[y * w * bpp..(y + 1) * w * bpp],
-                &rgba[y * stride..y * stride + w * bpp],
-                "row {y}"
-            );
-        }
-        // and the C reader path (our PNG reader) gets the same pixels back
+        // the PNG reader (rs-libpng) gets the same pixels back; the bytes themselves are compared with the C libpng
+        // writer in crates/webp-difftest/tests/imageio_png_write.rs
         let (rw, rh, back, _) = read(&out, true).unwrap();
         assert_eq!((rw as usize, rh as usize), (w, h));
         for y in 0..h {

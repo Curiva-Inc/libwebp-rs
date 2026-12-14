@@ -26,6 +26,10 @@ mod swab;
 mod tiff;
 pub mod traits;
 mod zip;
+#[cfg(feature = "zlib")]
+mod zlib_engine;
+#[cfg(feature = "zlib")]
+pub use zlib_engine::register_rs_zlib;
 
 pub use dir::V;
 pub use tiff::{set_sinks, take_captured, Directory, MemIo, Sink, Tiff, TiffIo};

@@ -1,0 +1,10 @@
+[package]
+name = "rs-libpng"
+description = "Pure-Rust port of libpng 1.6.59 (the read and write paths used by libwebp's imageio), on top of rs-zlib."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rs-zlib = { path = "../rs-zlib" }

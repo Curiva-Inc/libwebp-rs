@@ -189,3 +189,129 @@ fn vwebp_sdl_matches_the_c_source_literals() {
     assert!(String::from_utf8_lossy(&ctx.stderr).contains("Error decoding file"));
     assert!(webp_to_sdl_decode(&mut Ctx::new(b""), b"short").is_none());
 }
+
+// ---- overlay font and blending -------------------------------------------------------------------------------
+
+/// The glyph table is generated from freeglut's source; check the whole table against that source when it has been
+/// fetched (scripts/fetch-freeglut.sh), by parsing the C array initialisers independently of the generator.
+#[test]
+fn font_table_matches_freeglut_source() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../third_party/freeglut/src/fg_font_data.c");
+    let Ok(src) = std::fs::read_to_string(&path) else {
+        eprintln!("SKIPPED font_table_matches_freeglut_source: run scripts/fetch-freeglut.sh");
+        assert!(std::env::var("REQUIRE_GUI_TESTS").is_err());
+        return;
+    };
+    let mut seen = 0;
+    for line in src.lines() {
+        let Some(rest) = line.strip_prefix("static const GLubyte Fixed9x15_Character_") else {
+            continue;
+        };
+        let (idx, rest) = rest.split_once("[]").unwrap();
+        let body = rest.split_once('{').unwrap().1.split_once('}').unwrap().0;
+        let vals: Vec<u8> = body.split(',').map(|v| v.trim().parse().unwrap()).collect();
+        assert_eq!(
+            vals.as_slice(),
+            &webp_viewer::font::GLYPHS[idx.parse::<usize>().unwrap()][..]
+        );
+        seen += 1;
+    }
+    assert_eq!(seen, 256);
+    assert_eq!(webp_viewer::font::HEIGHT, 16);
+    assert_eq!(webp_viewer::font::text_width("Dimension:"), 90);
+}
+
+/// `-info` draws the overlay into the window: magenta (0.9, 0, 0.9) pixels, one per set glyph bit, nothing outside
+/// the text rows, and the same picture without the overlay when it is switched off again.
+#[test]
+fn info_overlay_is_drawn_into_the_window() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("vwebp-soft");
+    std::fs::create_dir_all(&dir).unwrap();
+    // A window tall enough that the three text lines (10% of the height apart) do not overlap: >= 160 rows.
+    let corpus = corpus(53);
+    let (_, data) = corpus
+        .iter()
+        .find(|(_, d)| decode_rgba(d).is_some_and(|i| i.height >= 200 && i.width >= 200))
+        .expect("a corpus image of at least 200x200");
+    let p = dir.join("info.webp");
+    std::fs::write(&p, data).unwrap();
+    let path = p.to_str().unwrap().to_string();
+    let mut ctx = Ctx::new(b"");
+    let mut gl = SoftGl::new(1920, 1080);
+    let mut frames: Vec<Vec<u32>> = Vec::new();
+    main_with(
+        &mut ctx,
+        std::slice::from_ref(&path),
+        &mut |ctx, v, name| {
+            v.start_display(&mut gl, name);
+            let (w, h) = (gl.width, gl.height);
+            v.handle_reshape(&mut gl, w, h);
+            v.handle_display(&mut gl);
+            frames.push(gl.fb.clone());
+            v.handle_key(ctx, b'i');
+            v.handle_display(&mut gl);
+            frames.push(gl.fb.clone());
+            v.handle_key(ctx, b'i');
+            v.handle_display(&mut gl);
+            frames.push(gl.fb.clone());
+            0
+        },
+    );
+    assert_eq!(frames[0], frames[2]);
+    assert_ne!(frames[0], frames[1]);
+    let magenta = (230u32 << 16) | 230;
+    let (w, h) = (gl.width as usize, gl.height as usize);
+    // Every pixel that differs is magenta, and those pixels lie in the top quarter.
+    let mut changed = 0;
+    for (i, (a, b)) in frames[0].iter().zip(&frames[1]).enumerate() {
+        if a != b {
+            assert_eq!(*b, magenta);
+            assert!(i / w < h / 4, "overlay pixel in row {}", i / w);
+            changed += 1;
+        }
+    }
+    let magenta_total = frames[1].iter().filter(|&&p| p == magenta).count();
+    assert!(changed > 0 && magenta_total >= changed);
+    // The text lines do not overlap, so every set glyph bit of a line that fits in the window is one changed pixel.
+    let bits = |s: &str| -> usize {
+        s.bytes()
+            .map(|b| {
+                webp_viewer::font::GLYPHS[b as usize][1..]
+                    .iter()
+                    .map(|x| x.count_ones() as usize)
+                    .sum::<usize>()
+            })
+            .sum()
+    };
+    // The file-name line may be wider than the window (it is clipped): count the "Dimension:" line only.
+    let (iw, ih) = (gl.width, gl.height);
+    let want = bits(&format!("Dimension:{iw} x {ih}"));
+    assert!(
+        changed >= want,
+        "{changed} changed pixels, {want} glyph bits in the dimension line"
+    );
+}
+
+/// Source-over blending is done in 8-bit fixed point like Mesa's llvmpipe: `div255(s * a) + div255(d * (255 - a))`.
+#[test]
+fn blending_uses_the_fixed_point_formula() {
+    let div255 = |x: u32| (x + (x >> 8) + 128) >> 8;
+    let mut gl = SoftGl::new(64, 64);
+    gl.create_window(8, 8, "t");
+    for dst in [0u8, 128, 192, 255] {
+        for a in (0..=255u32).step_by(5).chain([1, 2, 254, 255]) {
+            for s in [0u8, 1, 77, 128, 200, 254, 255] {
+                gl.clear();
+                gl.checker_rect(-100, -100, 100, 100, dst);
+                gl.set_row_length(1);
+                gl.pixel_zoom(1.0, -1.0);
+                gl.raster_pos(-1.0, 1.0);
+                gl.draw_pixels(1, 1, &[s, s, s, a as u8]);
+                let want = div255(u32::from(s) * a) + div255(u32::from(dst) * (255 - a));
+                let got = gl.fb[0] & 0xff;
+                assert_eq!(got, want.min(255), "s={s} a={a} dst={dst}");
+            }
+        }
+    }
+}

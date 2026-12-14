@@ -167,3 +167,11 @@ fn anim_encoder_c_programs_match() {
         lines.iter().sum::<usize>()
     );
 }
+
+#[test]
+fn upstream_regression_c_program_matches() {
+    // Port bugs found by running upstream's own test suite through the C ABI: caller-owned WebPMuxGetFrame data,
+    // negative strides and bogus declared sizes of external buffers, bounds-checked pictures, huge ARGB allocation.
+    let n = compare("upstream_regress", "self-contained", &[]);
+    println!("upstream_regress: matching output ({n} output lines compared)");
+}

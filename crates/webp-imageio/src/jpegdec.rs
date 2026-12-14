@@ -1,59 +1,22 @@
 // Port of imageio/jpegdec.c and jpegdec.h (libwebp).
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
-//! JPEG reader on top of the `jpeg-decoder` crate (the C uses libjpeg). Metadata (EXIF, XMP, ICC) is extracted
-//! from the APP1/APP2 marker segments exactly like the C (`ExtractMetadataFromJPEG`).
-//!
-//! DEVIATION (pixels): `jpeg-decoder` is not libjpeg. Its IDCT and chroma upsampling are its own
-//! implementations, so decoded RGB can differ from libjpeg-turbo's `islow` IDCT + fancy upsampling by small
-//! amounts; see the difftest `imageio_jpeg` for the measured mismatch rate. Image dimensions, colour-space
-//! detection, metadata and accept/reject decisions are compared case by case there.
+//! JPEG reader on top of `rs-libjpeg`, the pure-Rust port of the libjpeg-turbo decoder (the C uses libjpeg).
+//! The call sequence mirrors `ReadJPEGInternal`: custom error manager (prints `libjpeg error: ...`), APP1/APP2 saved
+//! only when metadata is requested, `out_color_space = JCS_RGB`, `do_fancy_upsampling = TRUE`, one
+//! `jpeg_read_scanlines` call per row, metadata extracted from the saved markers (`ExtractMetadataFromJPEG`).
 use crate::imageio_util::img_io_util_check_size_arguments_overflow;
 use crate::metadata::{metadata_copy, metadata_free, Metadata, MetadataPayload};
+use rs_libjpeg::{self as rj, msg, Decompress, EofMode, JpegError};
 use webp::enc::picture::WebPPicture;
 use webp::enc::picture_csp::webp_picture_import_rgb;
 
 const JPEG_APP1: u8 = 0xE1;
 const JPEG_APP2: u8 = 0xE2;
 
-// A saved marker (C: jpeg_saved_marker_ptr): marker code and payload (without the 2 length bytes).
+// A saved marker (C: jpeg_saved_marker_ptr): marker code and saved payload (without the 2 length bytes).
 struct Marker<'a> {
     marker: u8,
     data: &'a [u8],
-}
-
-// Walks the marker segments up to EOI (libjpeg saves APP1/APP2 wherever they occur, including between scans).
-fn scan_markers(data: &[u8]) -> Vec<Marker<'_>> {
-    let mut out = Vec::new();
-    let mut p = 2usize; // after SOI
-    while p + 1 < data.len() {
-        if data[p] != 0xFF {
-            p += 1;
-            continue;
-        }
-        let m = data[p + 1];
-        match m {
-            0xFF => p += 1,                      // fill byte
-            0x00 | 0x01 | 0xD0..=0xD8 => p += 2, // stuffed byte / TEM / RSTn / SOI: no payload
-            0xD9 => break,                       // EOI
-            _ => {
-                if p + 4 > data.len() {
-                    break;
-                }
-                let len = ((data[p + 2] as usize) << 8) | data[p + 3] as usize;
-                if len < 2 || p + 2 + len > data.len() {
-                    break;
-                }
-                if m == JPEG_APP1 || m == JPEG_APP2 {
-                    out.push(Marker {
-                        marker: m,
-                        data: &data[p + 4..p + 2 + len],
-                    });
-                }
-                p += 2 + len;
-            }
-        }
-    }
-    out
 }
 
 // C: jpegdec.c:StoreICCP
@@ -119,8 +82,15 @@ fn store_iccp(markers: &[Marker], iccp: &mut MetadataPayload) -> bool {
 }
 
 // C: jpegdec.c:ExtractMetadataFromJPEG
-fn extract_metadata_from_jpeg(data: &[u8], metadata: &mut Metadata) -> bool {
-    let markers = scan_markers(data);
+fn extract_metadata_from_jpeg(cinfo: &Decompress, metadata: &mut Metadata) -> bool {
+    let markers: Vec<Marker> = cinfo
+        .marker_list
+        .iter()
+        .map(|m| Marker {
+            marker: m.marker,
+            data: &m.data,
+        })
+        .collect();
     // Treat ICC profiles separately as they may be segmented and out of order.
     if !store_iccp(&markers, &mut metadata.iccp) {
         return false;
@@ -157,6 +127,66 @@ fn extract_metadata_from_jpeg(data: &[u8], metadata: &mut Metadata) -> bool {
     true
 }
 
+// C: jpegdec.c:my_error_exit (the longjmp becomes the `Err` the caller propagates).
+fn report_error(cinfo: &Decompress, e: JpegError, silent_message: bool) {
+    eprint!("libjpeg error: ");
+    if !silent_message {
+        eprintln!("{}", cinfo.err.format_message());
+    }
+    if e.code == msg::JERR_INPUT_EOF || e.code == msg::JERR_FILE_READ {
+        eprintln!("`jpegtran -copy all` MAY be able to process this file.");
+    }
+}
+
+// The body of ReadJPEGInternal between jpeg_create_decompress and jpeg_destroy_decompress; `Ok(false)` is the
+// C `goto Error` without a libjpeg error, `Err` a libjpeg error (longjmp).
+fn decode_body(
+    cinfo: &mut Decompress,
+    pic: &mut WebPPicture,
+    metadata: &mut Option<&mut Metadata>,
+    rgb: &mut Vec<u8>,
+    dims: &mut (i32, i32, i64),
+) -> Result<bool, JpegError> {
+    rj::jpeg_read_header(cinfo, true)?;
+    cinfo.out_color_space = rj::JCS_RGB;
+    cinfo.do_fancy_upsampling = true;
+    rj::jpeg_start_decompress(cinfo)?;
+    if cinfo.output_components != 3 {
+        return Ok(false);
+    }
+    let width = cinfo.output_width as i32;
+    let height = cinfo.output_height as i32;
+    let stride = cinfo.output_width as i64 * cinfo.output_components as i64;
+    *dims = (width, height, stride);
+    if stride != stride as i32 as i64
+        || !img_io_util_check_size_arguments_overflow(stride as u64, height as usize)
+    {
+        return Ok(false);
+    }
+    // malloc((size_t)stride * height)
+    let total = stride as usize * height as usize;
+    if rgb.try_reserve_exact(total).is_err() {
+        return Ok(false);
+    }
+    let mut row = vec![0u8; stride as usize];
+    while cinfo.output_scanline < cinfo.output_height {
+        let n = rj::jpeg_read_scanlines(cinfo, &mut [&mut row[..]], 1)?;
+        if n != 1 {
+            return Ok(false);
+        }
+        rgb.extend_from_slice(&row);
+    }
+    if let Some(m) = metadata.as_deref_mut() {
+        if !extract_metadata_from_jpeg(cinfo, m) {
+            eprintln!("Error extracting JPEG metadata!");
+            return Ok(false);
+        }
+    }
+    rj::jpeg_finish_decompress(cinfo)?;
+    let _ = pic;
+    Ok(true)
+}
+
 fn read_jpeg_internal(
     data: &[u8],
     pic: Option<&mut WebPPicture>,
@@ -166,59 +196,75 @@ fn read_jpeg_internal(
     if data.len() < 2 || data[0] != 0xFF || data[1] != 0xD8 {
         return false;
     }
+    if pic.is_none() && dims_out.is_none() {
+        return false;
+    }
     let mut metadata = metadata;
-    let fail = |metadata: Option<&mut Metadata>| {
-        if let Some(m) = metadata {
-            metadata_free(m);
-        }
-        false
-    };
-    let mut decoder = jpeg_decoder::Decoder::new(data);
-    if decoder.read_info().is_err() {
-        return fail(metadata.as_deref_mut());
+    let silent = pic.is_none();
+    let mut cinfo = Decompress::new(data, EofMode::Error);
+    if silent {
+        cinfo.err.output = rj::error::OutputMode::Silent;
     }
-    let Some(info) = decoder.info() else {
-        return fail(metadata.as_deref_mut());
+    // SaveMetadataMarkers
+    if metadata.is_some() {
+        for m in [JPEG_APP1, JPEG_APP2] {
+            if let Err(e) = rj::jpeg_save_markers(&mut cinfo, m as i32, 0xffff) {
+                report_error(&cinfo, e, silent);
+                if let Some(m) = metadata.as_deref_mut() {
+                    metadata_free(m);
+                }
+                return false;
+            }
+        }
+    }
+    let Some(pic) = pic else {
+        // dimensions only: jpeg_read_header, report the size, destroy
+        return match rj::jpeg_read_header(&mut cinfo, true) {
+            Ok(_) => {
+                if let Some(d) = dims_out {
+                    *d = (cinfo.image_width as i32, cinfo.image_height as i32);
+                }
+                true
+            }
+            Err(e) => {
+                report_error(&cinfo, e, true);
+                false
+            }
+        };
     };
+    let mut rgb: Vec<u8> = Vec::new();
+    let mut dims = (0, 0, 0i64);
+    match decode_body(&mut cinfo, pic, &mut metadata, &mut rgb, &mut dims) {
+        Ok(true) => {}
+        Ok(false) => {
+            if let Some(m) = metadata.as_deref_mut() {
+                metadata_free(m);
+            }
+            return false;
+        }
+        Err(e) => {
+            report_error(&cinfo, e, silent);
+            if let Some(m) = metadata.as_deref_mut() {
+                metadata_free(m);
+            }
+            return false;
+        }
+    }
     if let Some(d) = dims_out {
-        *d = (info.width as i32, info.height as i32);
-    }
-    let Some(pic) = pic else { return true };
-
-    let Ok(pixels) = decoder.decode() else {
-        return fail(metadata.as_deref_mut());
-    };
-    let info = decoder.info().unwrap_or(info);
-    let (width, height) = (info.width as usize, info.height as usize);
-    // out_color_space = JCS_RGB: gray is replicated; CMYK/YCCK cannot be converted by libjpeg (error).
-    let rgb: Vec<u8> = match info.pixel_format {
-        jpeg_decoder::PixelFormat::RGB24 => pixels,
-        jpeg_decoder::PixelFormat::L8 => pixels.iter().flat_map(|&g| [g, g, g]).collect(),
-        _ => return fail(metadata.as_deref_mut()),
-    };
-    let stride = width as i64 * 3;
-    if stride != stride as i32 as i64
-        || !img_io_util_check_size_arguments_overflow(stride as u64, height)
-    {
-        return fail(metadata.as_deref_mut());
-    }
-    if rgb.len() != stride as usize * height {
-        return fail(metadata.as_deref_mut());
-    }
-    if let Some(m) = metadata.as_deref_mut() {
-        if !extract_metadata_from_jpeg(data, m) {
-            eprintln!("Error extracting JPEG metadata!");
-            return fail(Some(m));
-        }
+        *d = (cinfo.image_width as i32, cinfo.image_height as i32);
     }
     // WebP conversion.
-    pic.width = width as i32;
-    pic.height = height as i32;
+    let (width, height, stride) = dims;
+    pic.width = width;
+    pic.height = height;
     let ok = webp_picture_import_rgb(pic, &rgb, stride as i32);
     if !ok {
         pic.width = 0; // WebPPictureImportRGB() barely touches 'pic' on failure.
         pic.height = 0;
-        return fail(metadata);
+        if let Some(m) = metadata {
+            metadata_free(m);
+        }
+        return false;
     }
     true
 }

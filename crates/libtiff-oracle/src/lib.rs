@@ -17,6 +17,9 @@ pub mod adapters;
 /// original C `cwebp` with TIFF input support.
 pub const PREFIX: &str = env!("LIBTIFF_ORACLE_PREFIX");
 
+/// Path of the static zlib that the prefix's libtiff needs at link time (empty without the `zip` feature).
+pub const ZLIB_ARCHIVE: &str = env!("LIBTIFF_ORACLE_ZLIB");
+
 extern crate webp_oracle; // links the C libwebp that the original tiffdec.c calls into
 
 static LOCK: Mutex<()> = Mutex::new(());

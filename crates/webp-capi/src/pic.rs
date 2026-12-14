@@ -33,6 +33,13 @@ pub struct Entry {
     /// a view) are written back to the caller's memory when that memory was external (a view).
     orig: [Plane<u8>; 4],
     orig_argb: Plane<u32>,
+    /// The caller's plane pointers failed the C memory-bounds check (see [`c_validate_picture`]): nothing was copied in
+    /// and [`pic_out`] writes only the error code back.
+    bad_bounds: bool,
+    /// Original (negative) strides of planes that were flipped into positive-stride copies at copy-in:
+    /// `[y, uv, a, argb]`, 0 = not flipped. The port has no negative strides; the boundary flips row order instead
+    /// and [`pic_out`] flips back whatever it writes into the caller's memory.
+    neg: [c_int; 4],
 }
 
 impl Entry {
@@ -50,22 +57,148 @@ impl Entry {
             argb_len: 0,
             orig: Default::default(),
             orig_argb: Plane::new(),
+            bad_bounds: false,
+            neg: [0; 4],
         }
     }
+}
+
+/// `CheckMemoryBounds` of src/enc/picture_enc.c: true when `ptr` is NULL or a `width` x `height` plane of `step`-byte
+/// samples with `stride` fits in the address space (no wrap-around), judged on the ADDRESS the caller supplied.
+fn c_check_memory_bounds(ptr: *const u8, stride: c_int, step: c_int, width: c_int, height: c_int) -> bool {
+    if ptr.is_null() {
+        return true;
+    }
+    if width <= 0 || height <= 0 || step <= 0 {
+        return false;
+    }
+    if stride > i32::MAX / step || stride < -(i32::MAX / step) {
+        return false;
+    }
+    let stride = stride * step;
+    if !webp::utils::misc::check_stride(stride, step, width) {
+        return false;
+    }
+    let abs_stride = i64::from(stride).unsigned_abs();
+    let row_span = (height as u64 - 1) * abs_stride;
+    let width_bytes = width as u64 * step as u64;
+    if row_span > (isize::MAX as u64) - width_bytes {
+        return false;
+    }
+    let total_bytes = row_span + width_bytes;
+    let addr = ptr as usize as u64;
+    if stride >= 0 {
+        addr <= u64::MAX - total_bytes
+    } else {
+        addr >= row_span && addr <= u64::MAX - width_bytes
+    }
+}
+
+/// `WebPValidatePicture` of src/enc/picture_enc.c on the C struct: the error to record, or `None` when valid.
+///
+/// # Safety
+/// `p` must point to a valid `WebPPicture` (the plane pointers are only compared, never dereferenced).
+pub unsafe fn c_validate_picture(p: *const WebPPicture) -> Option<EncodingError> {
+    // SAFETY: valid picture (see above).
+    let c = unsafe { &*p };
+    if c.width <= 0 || c.width > i32::MAX / 4 || c.height <= 0 || c.height > i32::MAX / 4 {
+        return Some(EncodingError::BadDimension);
+    }
+    // WEBP_YUV420 = 0, WEBP_YUV420A = 4.
+    if c.colorspace != 0 && c.colorspace != 4 {
+        return Some(EncodingError::InvalidConfiguration);
+    }
+    let ok = if c.use_argb != 0 {
+        c_check_memory_bounds(c.argb as *const u8, c.argb_stride, 4, c.width, c.height)
+    } else {
+        let (uw, uh) = ((c.width + 1) >> 1, (c.height + 1) >> 1);
+        c_check_memory_bounds(c.y, c.y_stride, 1, c.width, c.height)
+            && c_check_memory_bounds(c.u, c.uv_stride, 1, uw, uh)
+            && c_check_memory_bounds(c.v, c.uv_stride, 1, uw, uh)
+            && c_check_memory_bounds(c.a, c.a_stride, 1, c.width, c.height)
+    };
+    if ok {
+        None
+    } else {
+        Some(EncodingError::BadDimension)
+    }
+}
+
+/// `WebPValidateAllocatedPicture` of src/enc/picture_enc.c on the C struct.
+///
+/// # Safety
+/// As [`c_validate_picture`].
+pub unsafe fn c_validate_allocated_picture(p: *const WebPPicture) -> Option<EncodingError> {
+    // SAFETY: valid picture (see above).
+    if let Some(e) = unsafe { c_validate_picture(p) } {
+        return Some(e);
+    }
+    // SAFETY: valid picture (see above).
+    let c = unsafe { &*p };
+    let missing = if c.use_argb != 0 {
+        c.argb.is_null()
+    } else {
+        c.y.is_null() || c.u.is_null() || c.v.is_null() || (c.colorspace & 4 != 0 && c.a.is_null())
+    };
+    missing.then_some(EncodingError::NullParameter)
 }
 
 fn plane_len(w: c_int, h: c_int, stride: c_int) -> usize {
     // Bytes (or elements) addressed by a w x h plane with `stride`; 1 (non-empty, but too short) when the
     // geometry is not representable so the port's own bounds check rejects it like C's CheckMemoryBounds.
-    if w <= 0 || h <= 0 || stride < 0 {
+    if w <= 0 || h <= 0 {
         return 1;
     }
-    let need = (h as u64 - 1) * stride as u64 + w as u64;
+    let need = (h as u64 - 1) * stride.unsigned_abs() as u64 + w as u64;
     if need > (isize::MAX as u64) / 8 {
         1
     } else {
         need as usize
     }
+}
+
+/// Copies a `w` x `h` plane (rows `|stride|` apart in `src`, i.e. the flipped copy) back to the caller's memory,
+/// undoing the flip when the caller's stride was `neg` (< 0); `neg == 0` copies the whole slice as is.
+///
+/// # Safety
+/// `dst` must address the plane the data was copied in from, with the same geometry.
+unsafe fn copy_back<T: Copy>(src: &[T], dst: *mut T, neg: c_int, w: usize, h: usize) {
+    if neg == 0 {
+        // SAFETY: same extent as the copy-in (caller contract).
+        unsafe { ptr::copy_nonoverlapping(src.as_ptr(), dst, src.len()) };
+        return;
+    }
+    let abs = neg.unsigned_abs() as usize;
+    for row in 0..h {
+        // SAFETY: row `row` of the caller's plane starts `row * neg` elements from `dst` (negative stride).
+        unsafe {
+            ptr::copy_nonoverlapping(
+                src.as_ptr().add(row * abs),
+                dst.offset(row as isize * neg as isize),
+                w,
+            )
+        };
+    }
+}
+
+/// Reads a `w` x `h` plane with a negative `stride` into a positive-stride (row `r` at `r * |stride|`) vector.
+///
+/// # Safety
+/// The plane must be valid for the C contract of a negative-stride plane (rows at `p + r * stride`).
+unsafe fn flip_in<T: Copy + Default>(p: *const T, stride: c_int, w: usize, h: usize) -> Vec<T> {
+    let abs = stride.unsigned_abs() as usize;
+    let mut v = vec![T::default(); (h - 1) * abs + w];
+    for row in 0..h {
+        // SAFETY: row `row` starts `row * stride` elements from `p` and holds `w` elements.
+        unsafe {
+            ptr::copy_nonoverlapping(
+                p.offset(row as isize * stride as isize),
+                v.as_mut_ptr().add(row * abs),
+                w,
+            )
+        };
+    }
+    v
 }
 
 fn error_from_c(c: c_int) -> EncodingError {
@@ -159,6 +292,42 @@ pub unsafe fn pic_in(p: *const WebPPicture, with_planes: bool) -> (rp::WebPPictu
         ..Default::default()
     };
     let mut e = Entry::empty();
+    // C validates the picture (including the plane ADDRESSES) before touching any pixel; do the same before reading
+    // the caller's planes. A picture that fails the bounds check is presented to the port with one-element
+    // placeholder planes and the maximal stride, which its own validation rejects with BAD_DIMENSION (geometry and
+    // the rest of the picture stay as given); [`pic_out`] then writes back only the error code.
+    // SAFETY: `p` is valid (see above); pointers are not dereferenced.
+    if with_planes
+        && unsafe { c_validate_picture(p) } == Some(EncodingError::BadDimension)
+        && c.width > 0
+        && c.height > 0
+    {
+        e.bad_bounds = true;
+        e.y = c.y;
+        e.u = c.u;
+        e.v = c.v;
+        e.a = c.a;
+        e.argb = c.argb;
+        let ph = |p: *const u8| {
+            if p.is_null() {
+                Plane::new()
+            } else {
+                Plane::from_vec(vec![0u8])
+            }
+        };
+        r.y = ph(c.y);
+        r.u = ph(c.u);
+        r.v = ph(c.v);
+        r.a = ph(c.a);
+        if !c.argb.is_null() {
+            r.argb = Plane::from_vec(vec![0u32]);
+        }
+        r.y_stride = i32::MAX;
+        r.uv_stride = i32::MAX;
+        r.a_stride = i32::MAX;
+        r.argb_stride = i32::MAX;
+        return (r, e);
+    }
     e.y = c.y;
     e.u = c.u;
     e.v = c.v;
@@ -191,20 +360,44 @@ pub unsafe fn pic_in(p: *const WebPPicture, with_planes: bool) -> (rp::WebPPictu
                 plane_len(w, h, c.a_stride)
             },
         ];
-        // SAFETY: each non-NULL plane is valid for the extent computed from the picture geometry.
-        let cp = |p: *mut u8, n: usize| Plane::from_vec(unsafe { slice_in(p, n) }.to_vec());
-        // A `len == 1` placeholder (bad geometry) may over-read nothing: slice of 1 byte at a non-NULL pointer.
-        r.y = cp(c.y, lens[0]);
-        r.u = cp(c.u, lens[1]);
-        r.v = cp(c.v, lens[2]);
-        r.a = cp(c.a, lens[3]);
+        // SAFETY: each non-NULL plane is valid for the extent computed from the picture geometry (the bounds check
+        // above passed); negative strides are flipped into positive-stride copies.
+        let cp = |p: *mut u8, n: usize, stride: c_int, pw: c_int, ph: c_int| {
+            if stride < 0 && !p.is_null() {
+                Plane::from_vec(unsafe { flip_in(p as *const u8, stride, pw as usize, ph as usize) })
+            } else {
+                Plane::from_vec(unsafe { slice_in(p, n) }.to_vec())
+            }
+        };
+        r.y = cp(c.y, lens[0], c.y_stride, w, h);
+        r.u = cp(c.u, lens[1], c.uv_stride, uw, uh);
+        r.v = cp(c.v, lens[2], c.uv_stride, uw, uh);
+        r.a = cp(c.a, lens[3], c.a_stride, w, h);
         e.lens = lens;
         e.orig = [r.y.alias(), r.u.alias(), r.v.alias(), r.a.alias()];
+        if c.y_stride < 0 && !c.y.is_null() {
+            e.neg[0] = c.y_stride;
+            r.y_stride = -c.y_stride;
+        }
+        if c.uv_stride < 0 && (!c.u.is_null() || !c.v.is_null()) {
+            e.neg[1] = c.uv_stride;
+            r.uv_stride = -c.uv_stride;
+        }
+        if c.a_stride < 0 && !c.a.is_null() {
+            e.neg[2] = c.a_stride;
+            r.a_stride = -c.a_stride;
+        }
         if !c.argb.is_null() {
             let n = plane_len(w, h, c.argb_stride);
             e.argb_len = n;
             // SAFETY: `argb` is a valid, 4-byte aligned plane of `n` pixels (WebPPicture contract).
-            r.argb = Plane::from_vec(unsafe { std::slice::from_raw_parts(c.argb, n) }.to_vec());
+            r.argb = if c.argb_stride < 0 {
+                e.neg[3] = c.argb_stride;
+                r.argb_stride = -c.argb_stride;
+                Plane::from_vec(unsafe { flip_in(c.argb as *const u32, c.argb_stride, w as usize, h as usize) })
+            } else {
+                Plane::from_vec(unsafe { std::slice::from_raw_parts(c.argb, n) }.to_vec())
+            };
             e.orig_argb = r.argb.alias();
         }
         if !c.extra_info.is_null() && c.extra_info_type > 0 && w > 0 && h > 0 {
@@ -249,6 +442,13 @@ pub unsafe fn pic_out_error(p: *mut WebPPicture, r: &rp::WebPPicture) {
     unsafe { (*p).error_code = r.error_code as c_int };
 }
 
+/// Plane geometries `[(w, h); 4]` of y, u, v, a for the copy-back of flipped planes.
+fn plane_dims(r: &rp::WebPPicture) -> [(usize, usize); 4] {
+    let (w, h) = (r.width.max(0) as usize, r.height.max(0) as usize);
+    let (uw, uh) = ((w + 1) >> 1, (h + 1) >> 1);
+    [(w, h), (uw, uh), (uw, uh), (w, h)]
+}
+
 /// Copy-out: scalar fields, stats, extra info and the planes (see module docs for the ownership rules).
 ///
 /// # Safety
@@ -257,6 +457,10 @@ pub unsafe fn pic_out_error(p: *mut WebPPicture, r: &rp::WebPPicture) {
 pub unsafe fn pic_out(p: *mut WebPPicture, r: &rp::WebPPicture, entry: &Entry) {
     // SAFETY: `p` valid and writable (see above).
     let c = unsafe { &mut *p };
+    if entry.bad_bounds {
+        c.error_code = r.error_code as c_int;
+        return;
+    }
     c.use_argb = r.use_argb;
     c.colorspace = r.colorspace;
     c.width = r.width;
@@ -265,6 +469,19 @@ pub unsafe fn pic_out(p: *mut WebPPicture, r: &rp::WebPPicture, entry: &Entry) {
     c.uv_stride = r.uv_stride;
     c.a_stride = r.a_stride;
     c.argb_stride = r.argb_stride;
+    // Flipped (negative-stride) planes keep the caller's stride as long as the picture still views the caller's planes.
+    if entry.neg[0] != 0 && !r.owns_yuva {
+        c.y_stride = entry.neg[0];
+    }
+    if entry.neg[1] != 0 && !r.owns_yuva {
+        c.uv_stride = entry.neg[1];
+    }
+    if entry.neg[2] != 0 && !r.owns_yuva {
+        c.a_stride = entry.neg[2];
+    }
+    if entry.neg[3] != 0 && !r.owns_argb {
+        c.argb_stride = entry.neg[3];
+    }
     c.extra_info_type = r.extra_info_type;
     c.error_code = r.error_code as c_int;
     if !c.stats.is_null() {
@@ -296,10 +513,12 @@ pub unsafe fn pic_out(p: *mut WebPPicture, r: &rp::WebPPicture, entry: &Entry) {
     } else if !r.owns_yuva {
         // A view / external planes: contents go back to the caller's memory, pointers stay.
         let ptrs = [entry.y, entry.u, entry.v, entry.a];
+        let dims = plane_dims(r);
+        let negs = [entry.neg[0], entry.neg[1], entry.neg[1], entry.neg[2]];
         for (i, pl) in planes.iter().enumerate() {
             if !ptrs[i].is_null() && pl.len() == entry.lens[i] {
-                // SAFETY: the plane was copied in from `ptrs[i]` with exactly this length.
-                unsafe { ptr::copy_nonoverlapping(pl.as_ptr(), ptrs[i], pl.len()) };
+                // SAFETY: the plane was copied in from `ptrs[i]` with exactly this geometry.
+                unsafe { copy_back(pl, ptrs[i], negs[i], dims[i].0, dims[i].1) };
             }
         }
         c.y = entry.y;
@@ -312,11 +531,13 @@ pub unsafe fn pic_out(p: *mut WebPPicture, r: &rp::WebPPicture, entry: &Entry) {
             // The caller's planes were external (a view) and the picture now owns new ones: C edited the old
             // planes in place before replacing them.
             let ptrs = [entry.y, entry.u, entry.v, entry.a];
+            let dims = plane_dims(r);
+            let negs = [entry.neg[0], entry.neg[1], entry.neg[1], entry.neg[2]];
             for (i, orig) in entry.orig.iter().enumerate() {
                 if !ptrs[i].is_null() && !orig.is_empty() && orig.len() == entry.lens[i] {
                     let o = orig.read();
-                    // SAFETY: copied in from `ptrs[i]` with exactly this length.
-                    unsafe { ptr::copy_nonoverlapping(o.as_ptr(), ptrs[i], o.len()) };
+                    // SAFETY: copied in from `ptrs[i]` with exactly this geometry.
+                    unsafe { copy_back(&o, ptrs[i], negs[i], dims[i].0, dims[i].1) };
                 }
             }
         }
@@ -369,8 +590,8 @@ pub unsafe fn pic_out(p: *mut WebPPicture, r: &rp::WebPPicture, entry: &Entry) {
         c.memory_argb_ = ptr::null_mut();
     } else if !r.owns_argb {
         if !entry.argb.is_null() && pargb.len() == entry.argb_len {
-            // SAFETY: copied in from `entry.argb` with exactly this length.
-            unsafe { ptr::copy_nonoverlapping(pargb.as_ptr(), entry.argb, pargb.len()) };
+            // SAFETY: copied in from `entry.argb` with exactly this geometry.
+            unsafe { copy_back(&pargb, entry.argb, entry.neg[3], r.width as usize, r.height as usize) };
         }
         c.argb = entry.argb;
         c.memory_argb_ = entry.memory_argb;
@@ -382,8 +603,8 @@ pub unsafe fn pic_out(p: *mut WebPPicture, r: &rp::WebPPicture, entry: &Entry) {
         {
             // External planes (a view) replaced by owned ones: write back C's in-place edits of the old plane.
             let o = entry.orig_argb.read();
-            // SAFETY: copied in from `entry.argb` with exactly this length.
-            unsafe { ptr::copy_nonoverlapping(o.as_ptr(), entry.argb, o.len()) };
+            // SAFETY: copied in from `entry.argb` with exactly this geometry.
+            unsafe { copy_back(&o, entry.argb, entry.neg[3], r.width as usize, r.height as usize) };
         }
         let reuse =
             !entry.memory_argb.is_null() && entry.argb_len == r.argb.len() && !entry.argb.is_null();

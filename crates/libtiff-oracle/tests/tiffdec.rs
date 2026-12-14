@@ -276,3 +276,108 @@ fn tiffdec_matches_c_on_writer_output() {
     assert!(decoded > files / 2);
     assert!(mismatches.is_empty());
 }
+
+/// Deflate and Adobe-deflate TIFFs (predictors 1/2/3, 8..64-bit samples, gray/palette/RGB/RGBA/CMYK/YCbCr/Lab, strips
+/// and tiles, contiguous and separate planes), intact and damaged: the Rust reader (rs-zlib inflating) against the
+/// original `tiffdec.c` on the C libtiff built with zlib.
+#[cfg(feature = "zip")]
+#[test]
+fn tiffdec_matches_c_on_deflate() {
+    let cols = colours();
+    let mut rng = Rng(0xdef1_a7e5);
+    let (mut files, mut decoded, mut damaged, mut damaged_decoded, mut not_writable) = (0, 0, 0, 0, 0);
+    let mut by_pred = [0usize; 4];
+    let mut tiled = 0;
+    let mut mismatches = Vec::new();
+    for i in 0..9000usize {
+        let mut spec;
+        if i % 4 == 3 {
+            // predictor 3 (floating point) needs float samples: no photometric in the colour table has them
+            let bps = rng.pick(&[16u16, 32, 64]);
+            let spp = rng.pick(&[1u16, 3]);
+            let (w, h) = rng.pick(&[(1u32, 1u32), (13, 7), (16, 16), (33, 31)]);
+            spec = o::Spec { width: w, height: h, spp, bps, photometric: if spp == 1 { 1 } else { 2 }, ..Default::default() };
+            spec.sampleformat = 3;
+            spec.predictor = 3;
+        } else {
+            let col = cols[i % cols.len()];
+            spec = make_spec(col, &mut rng);
+            spec.predictor = if col.bps >= 8 { rng.pick(&[0, 1, 2, 2]) } else { 0 };
+        }
+        spec.compression = rng.pick(&[COMP_DEFLATE, COMP_ADOBE_DEFLATE]);
+        spec.zip_level = rng.pick(&[0, 1, 6, 9]);
+        if spec.tile_w == 0 && rng.next() % 3 == 0 {
+            spec.tile_w = 16;
+            spec.tile_h = 16;
+        }
+        let (icc, xmp) = make_metadata(&mut rng);
+        let Some((data, _)) = o::write(&spec, &icc, &xmp) else {
+            not_writable += 1;
+            continue;
+        };
+        files += 1;
+        by_pred[spec.predictor as usize] += 1;
+        tiled += (spec.tile_w != 0) as usize;
+        let (keep_alpha, use_argb) = (rng.next() % 2 == 0, rng.next() % 2 == 0);
+        if o::dec(&data, keep_alpha, use_argb, true).ok {
+            decoded += 1;
+        }
+        if let Some(m) = compare(&data, keep_alpha, use_argb, true) {
+            mismatches.push(format!("{}: {m}", describe(&spec)));
+        }
+        if i % 2 == 0 {
+            for _ in 0..3 {
+                let d = mutate(&data, &mut rng);
+                damaged += 1;
+                if o::dec(&d, keep_alpha, use_argb, true).ok {
+                    damaged_decoded += 1;
+                }
+                if let Some(m) = compare(&d, keep_alpha, use_argb, true) {
+                    mismatches.push(format!("damaged {}: {m}", describe(&spec)));
+                }
+            }
+        }
+    }
+    eprintln!(
+        "tiffdec deflate: {files} files ({decoded} decoded by C; predictor 0/1/2/3: {by_pred:?}; {tiled} tiled; {not_writable} not writable by C) + {damaged} damaged variants ({damaged_decoded} decoded by C), {} mismatches",
+        mismatches.len()
+    );
+    for m in mismatches.iter().take(10) {
+        eprintln!("  MISMATCH {m}");
+    }
+    assert!(mismatches.is_empty());
+}
+
+/// JPEG-in-TIFF is not ported: the Rust reader must fail cleanly (no panic) with the explicit "not yet wired" message,
+/// whatever the file looks like, while the C reader decodes it.
+#[cfg(feature = "jpeg")]
+#[test]
+fn jpeg_in_tiff_fails_cleanly() {
+    let mut rng = Rng(0x1ff0_0007);
+    let (mut n, mut c_ok) = (0, 0);
+    for i in 0..60usize {
+        let (photometric, spp) = [(2u16, 3u16), (6, 3), (1, 1)][i % 3];
+        let mut s = o::Spec { width: 16 + (i as u32 % 3) * 9, height: 8 + (i as u32 % 5) * 7, spp, bps: 8, photometric, ..Default::default() };
+        s.compression = COMP_JPEG;
+        s.jpeg_quality = 75;
+        s.seed = rng.next() | 1;
+        s.entropy = 2;
+        if i % 2 == 0 {
+            s.tile_w = 16;
+            s.tile_h = 16;
+        }
+        let Some((data, _)) = o::write(&s, &[], &[]) else { continue };
+        n += 1;
+        c_ok += o::dec(&data, true, true, false).ok as usize;
+        let p = port_dec(&data, true, true, false);
+        assert!(!p.ok, "{}: port unexpectedly decoded a JPEG-in-TIFF", describe(&s));
+        assert!(
+            p.log.iter().any(|l| l.contains("JPEG decoding is not yet wired")),
+            "{}: missing explicit message, log {:?}",
+            describe(&s),
+            p.log
+        );
+    }
+    eprintln!("jpeg-in-tiff: {n} files, all failed cleanly in the port with the 'not yet wired' message ({c_ok} decoded by C)");
+    assert!(n > 20);
+}

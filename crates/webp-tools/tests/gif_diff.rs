@@ -344,14 +344,23 @@ fn anim_dump_png_frames_match_pam_frames() {
             .files
             .get(&pam_name)
             .unwrap_or_else(|| panic!("no C frame {pam_name}"));
-        let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
-        dec.set_transformations(png::Transformations::EXPAND);
-        let mut rd = dec.read_info().unwrap();
-        let mut buf = vec![0; rd.output_buffer_size().unwrap()];
-        let info = rd.next_frame(&mut buf).unwrap();
-        assert_eq!(info.color_type, png::ColorType::Rgba);
+        // decode with the rs-libpng based PNG reader (ARGB picture); transparent pixels carry no RGB in the import
+        let mut pic = webp::enc::picture::webp_picture_init();
+        assert!(webp_imageio::image_dec::webp_read_image(bytes, &mut pic, true, true, None), "{name}");
         let hdr_end = want.windows(7).position(|w| w == b"ENDHDR\n").unwrap() + 7;
-        assert_eq!(&buf[..info.buffer_size()], &want[hdr_end..], "{name}");
+        let want_px = &want[hdr_end..];
+        assert_eq!(want_px.len(), pic.width as usize * pic.height as usize * 4, "{name}");
+        for y in 0..pic.height as usize {
+            for x in 0..pic.width as usize {
+                let p = pic.argb.read()[y * pic.argb_stride as usize + x];
+                let got = [(p >> 16) as u8, (p >> 8) as u8, p as u8, (p >> 24) as u8];
+                let w = &want_px[(y * pic.width as usize + x) * 4..][..4];
+                assert_eq!(got[3], w[3], "{name} alpha at {x},{y}");
+                if w[3] != 0 {
+                    assert_eq!(&got[..3], &w[..3], "{name} rgb at {x},{y}");
+                }
+            }
+        }
         frames += 1;
     }
     assert_eq!(frames, pam.files.len());

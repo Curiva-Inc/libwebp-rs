@@ -1,6 +1,6 @@
 // cwebp with TIFF input: the Rust tool (rs-libtiff based reader) against the original C cwebp built with the original
-// libtiff (same pinned sources as libtiff-oracle, built without Deflate/JPEG; the Rust tool has no Deflate/JPEG engine
-// registered either, so the corpus uses uncompressed / PackBits / LZW / CCITT G4 files).
+// libtiff (same pinned sources as libtiff-oracle, built with Deflate and without JPEG: the Rust reader has no JPEG-in-TIFF
+// engine, so the corpus uses uncompressed / PackBits / LZW / CCITT G4 / Deflate / Adobe-deflate files).
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 mod common;
 use common::*;
@@ -10,10 +10,16 @@ use std::process::{Command, Stdio};
 
 /// Builds the original `cwebp` (libwebp's CMake build) against the libtiff prefix of `libtiff-oracle`.
 fn build_c_cwebp() -> PathBuf {
-    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("oracle-tools-tiff");
+    // One build directory per libtiff prefix, rebuilt when the prefix library is newer than the tool.
+    let tag = lt::PREFIX.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("oracle-tools-tiff-{tag:016x}"));
     let build = root.join("build");
-    if build.join("cwebp").exists() {
-        return build;
+    let mtime = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let lib = Path::new(lt::PREFIX).join("lib/libtiff.a");
+    if let (Some(t), Some(l)) = (mtime(&build.join("cwebp")), mtime(&lib)) {
+        if t > l {
+            return build;
+        }
     }
     std::fs::create_dir_all(&build).unwrap();
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../oracle/libwebp");
@@ -40,6 +46,8 @@ fn build_c_cwebp() -> PathBuf {
         ])
         .arg(format!("-DTIFF_INCLUDE_DIR={}", prefix.join("include").display()))
         .arg(format!("-DTIFF_LIBRARY_RELEASE={}", prefix.join("lib/libtiff.a").display()))
+        // libtiff's Deflate codec needs zlib: appended after the libraries on the link line
+        .arg(format!("-DCMAKE_C_STANDARD_LIBRARIES={}", lt::ZLIB_ARCHIVE))
         .stdout(Stdio::null())
         .status()
         .expect("cmake not found");
@@ -105,26 +113,33 @@ fn cwebp_tiff_matches_c() {
     std::env::set_var("WEBP_ORACLE_TOOLS", &c_build);
     // Sanity: the C tool really reads TIFF here (a plain RGB file converts successfully), so the comparison below is
     // not between two identical failures.
-    let probe = lt::write(&lt::Spec { width: 17, height: 9, spp: 3, bps: 8, photometric: 2, ..Default::default() }, &[], &[])
+    for (name, compression) in [("plain", 1u16), ("deflate", 8), ("adobe-deflate", 32946)] {
+        let probe = lt::write(
+            &lt::Spec { width: 17, height: 9, spp: 3, bps: 8, photometric: 2, compression, ..Default::default() },
+            &[],
+            &[],
+        )
         .expect("probe tiff")
         .0;
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("oracle-tools-tiff/probe");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("p.tif"), &probe).unwrap();
-    let st = Command::new(c_build.join("cwebp"))
-        .current_dir(&dir)
-        .args(["p.tif", "-o", "p.webp"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .unwrap();
-    assert!(st.success() && dir.join("p.webp").exists(), "C cwebp could not read a plain RGB TIFF");
+        let dir = c_build.join("probe");
+        std::fs::create_dir_all(&dir).unwrap();
+        let _ = std::fs::remove_file(dir.join("p.webp"));
+        std::fs::write(dir.join("p.tif"), &probe).unwrap();
+        let st = Command::new(c_build.join("cwebp"))
+            .current_dir(&dir)
+            .args(["p.tif", "-o", "p.webp"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(st.success() && dir.join("p.webp").exists(), "C cwebp could not read a {name} RGB TIFF");
+    }
     let cols = colours();
     let mut rng = Lcg(0x71ff_cebb);
     let dims = [(1u32, 1u32), (13, 7), (16, 16), (33, 31), (40, 24), (64, 5), (3, 64), (32, 48), (65, 33)];
     let mut b = Batch::new("cwebp_tiff");
-    let (mut files, mut skipped, mut readable) = (0usize, 0usize, 0usize);
-    for i in 0..700usize {
+    let (mut files, mut skipped, mut readable, mut deflate_files, mut deflate_readable) = (0usize, 0usize, 0usize, 0usize, 0usize);
+    for i in 0..1000usize {
         let (photometric, spp, bps, extras, palette) = cols[i % cols.len()];
         let (w, h) = rng.pick(&dims);
         let mut s = lt::Spec { width: w, height: h, spp, bps, photometric, ..Default::default() };
@@ -148,9 +163,9 @@ fn cwebp_tiff_matches_c() {
         s.compression = if bps == 1 && spp == 1 && photometric < 2 && rng.next().is_multiple_of(3) {
             4 // CCITT G4
         } else {
-            rng.pick(&[1u16, 1, 32773, 5, 5])
+            rng.pick(&[1u16, 1, 32773, 5, 5, 8, 32946, 32946])
         };
-        if s.compression == 5 && bps >= 8 && rng.next().is_multiple_of(2) {
+        if matches!(s.compression, 5 | 8 | 32946) && bps >= 8 && rng.next().is_multiple_of(2) {
             s.predictor = 2;
         }
         if photometric == 6 {
@@ -170,7 +185,12 @@ fn cwebp_tiff_matches_c() {
             continue;
         };
         files += 1;
-        readable += lt::dec(&data, true, true, false).ok as usize;
+        let c_ok = lt::dec(&data, true, true, false).ok;
+        readable += c_ok as usize;
+        if matches!(s.compression, 8 | 32946) {
+            deflate_files += 1;
+            deflate_readable += c_ok as usize;
+        }
         let mut variants: Vec<Vec<&str>> = vec![vec!["-q", "75"], vec!["-lossless"]];
         if with_meta {
             variants.push(vec!["-q", "60", "-metadata", "all"]);
@@ -184,6 +204,6 @@ fn cwebp_tiff_matches_c() {
             b.case("cwebp", &args, &[("in.tif", &data)], b"");
         }
     }
-    eprintln!("cwebp_tiff: {files} TIFF files ({readable} readable by the C reader, {skipped} not writable by C libtiff)");
+    eprintln!("cwebp_tiff: {files} TIFF files ({readable} readable by the C reader; {deflate_files} Deflate/Adobe-deflate files, {deflate_readable} readable; {skipped} not writable by C libtiff)");
     b.finish();
 }

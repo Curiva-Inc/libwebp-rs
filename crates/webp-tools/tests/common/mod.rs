@@ -80,6 +80,117 @@ pub fn oracle_dir() -> &'static Path {
     })
 }
 
+/// Directory holding the C `cwebp` and `dwebp` built with the pinned libpng 1.6.59 + zlib 1.3.1 (static; both are
+/// CMake-built from `third_party/`, see `scripts/fetch-zlib-png.sh`), or `$WEBP_ORACLE_PNG_TOOLS`.
+pub fn oracle_png_dir() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        if let Ok(d) = std::env::var("WEBP_ORACLE_PNG_TOOLS") {
+            return PathBuf::from(d);
+        }
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let tp = repo.join("third_party");
+        for (d, f) in [("zlib", "deflate.c"), ("libpng", "png.c")] {
+            assert!(
+                tp.join(d).join(f).exists(),
+                "third_party/{d} missing: run scripts/fetch-zlib-png.sh"
+            );
+        }
+        let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("oracle-png-tools");
+        let prefix = root.join("prefix");
+        let build = root.join("build");
+        if !build.join("cwebp").exists() || !build.join("dwebp").exists() {
+            std::fs::create_dir_all(&root).unwrap();
+            if !prefix.join("lib/libpng.a").exists() {
+                let zb = root.join("zbuild");
+                run_ok(
+                    Command::new("cmake")
+                        .arg("-S")
+                        .arg(tp.join("zlib"))
+                        .arg("-B")
+                        .arg(&zb)
+                        .arg("-DCMAKE_BUILD_TYPE=Release")
+                        .arg(format!("-DCMAKE_INSTALL_PREFIX={}", prefix.display()))
+                        .arg("-DZLIB_BUILD_EXAMPLES=OFF"),
+                    "cmake configure (zlib)",
+                );
+                run_ok(
+                    Command::new("cmake")
+                        .arg("--build")
+                        .arg(&zb)
+                        .args(["-j4", "--target", "install"]),
+                    "cmake build (zlib)",
+                );
+                let pb = root.join("pbuild");
+                run_ok(
+                    Command::new("cmake")
+                        .arg("-S")
+                        .arg(tp.join("libpng"))
+                        .arg("-B")
+                        .arg(&pb)
+                        .args([
+                            "-DCMAKE_BUILD_TYPE=Release",
+                            "-DPNG_SHARED=OFF",
+                            "-DPNG_STATIC=ON",
+                            "-DPNG_TESTS=OFF",
+                            "-DPNG_TOOLS=OFF",
+                            "-DPNG_FRAMEWORK=OFF",
+                            "-DPNG_HARDWARE_OPTIMIZATIONS=OFF",
+                            "-DZLIB_USE_STATIC_LIBS=ON",
+                        ])
+                        .arg(format!("-DCMAKE_INSTALL_PREFIX={}", prefix.display()))
+                        .arg(format!("-DCMAKE_PREFIX_PATH={}", prefix.display())),
+                    "cmake configure (libpng)",
+                );
+                run_ok(
+                    Command::new("cmake")
+                        .arg("--build")
+                        .arg(&pb)
+                        .args(["-j4", "--target", "install"]),
+                    "cmake build (libpng)",
+                );
+            }
+            std::fs::create_dir_all(&build).unwrap();
+            run_ok(
+                Command::new("cmake")
+                    .arg("-S")
+                    .arg(repo.join("oracle/libwebp"))
+                    .arg("-B")
+                    .arg(&build)
+                    .args([
+                        "-DCMAKE_BUILD_TYPE=Release",
+                        "-DZLIB_USE_STATIC_LIBS=ON",
+                        "-DWEBP_BUILD_CWEBP=ON",
+                        "-DWEBP_BUILD_DWEBP=ON",
+                        "-DWEBP_BUILD_WEBPINFO=OFF",
+                        "-DWEBP_BUILD_WEBPMUX=OFF",
+                        "-DWEBP_BUILD_ANIM_UTILS=OFF",
+                        "-DWEBP_BUILD_GIF2WEBP=OFF",
+                        "-DWEBP_BUILD_IMG2WEBP=OFF",
+                        "-DWEBP_BUILD_VWEBP=OFF",
+                        "-DWEBP_BUILD_EXTRAS=OFF",
+                        "-DBUILD_SHARED_LIBS=OFF",
+                    ])
+                    .arg(format!("-DCMAKE_PREFIX_PATH={}", prefix.display())),
+                "cmake configure (png tools)",
+            );
+            let cache = std::fs::read_to_string(build.join("CMakeCache.txt")).unwrap();
+            assert!(
+                cache.contains("PNG_LIBRARY") && !cache.contains("PNG_LIBRARY-NOTFOUND"),
+                "libpng was not found by the libwebp build"
+            );
+            run_ok(
+                Command::new("cmake")
+                    .arg("--build")
+                    .arg(&build)
+                    .args(["-j4", "--target", "cwebp", "dwebp"]),
+                "cmake build (png tools)",
+            );
+        }
+        build
+    })
+}
+
 pub fn oracle_bin(tool: &str) -> PathBuf {
     match tool {
         "gif2webp" | "anim_dump" | "anim_diff" => oracle_gif_dir().join(tool),
@@ -240,6 +351,111 @@ pub fn oracle_gif_dir() -> &'static Path {
     })
 }
 
+/// Prefix (`include/jpeglib.h`, `lib/libjpeg.a`) of the ORIGINAL libjpeg-turbo from `third_party/libjpeg-turbo`
+/// (fetched by `scripts/fetch-libjpeg.sh`), built with CMake as the libjpeg 6.2 API, SIMD off, no FMA contraction:
+/// the same configuration as `crates/libjpeg-oracle`.
+pub fn libjpeg_prefix() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("libjpeg-oracle");
+        let prefix = root.join("prefix");
+        if prefix.join("lib/libjpeg.a").exists() {
+            return prefix;
+        }
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/libjpeg-turbo");
+        assert!(
+            src.join("CMakeLists.txt").exists(),
+            "run scripts/fetch-libjpeg.sh first"
+        );
+        let build = root.join("build");
+        std::fs::create_dir_all(&build).unwrap();
+        run_ok(
+            Command::new("cmake")
+                .arg("-S")
+                .arg(&src)
+                .arg("-B")
+                .arg(&build)
+                .args([
+                    "-DCMAKE_BUILD_TYPE=Release",
+                    "-DCMAKE_C_FLAGS=-ffp-contract=off",
+                    "-DWITH_SIMD=0",
+                    "-DENABLE_SHARED=0",
+                    "-DENABLE_STATIC=1",
+                    "-DWITH_TURBOJPEG=0",
+                    "-DWITH_JAVA=0",
+                    "-DWITH_TOOLS=0",
+                    "-DWITH_TESTS=0",
+                ])
+                .arg(format!("-DCMAKE_INSTALL_PREFIX={}", prefix.display())),
+            "cmake configure (libjpeg-turbo)",
+        );
+        run_ok(
+            Command::new("cmake")
+                .arg("--build")
+                .arg(&build)
+                .args(["-j4", "--target", "install"]),
+            "cmake build (libjpeg-turbo)",
+        );
+        prefix
+    })
+}
+
+/// Directory holding the C `cwebp` built against the pinned libjpeg-turbo above (scalar libwebp), or
+/// `$WEBP_ORACLE_JPEG_TOOLS`.
+pub fn oracle_jpeg_dir() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        if let Ok(d) = std::env::var("WEBP_ORACLE_JPEG_TOOLS") {
+            return PathBuf::from(d);
+        }
+        let prefix = libjpeg_prefix();
+        let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("oracle-jpeg-tools-build");
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../oracle/libwebp");
+        let build = tmp.join("build");
+        if !build.join("cwebp").exists() {
+            std::fs::create_dir_all(&build).unwrap();
+            run_ok(
+                Command::new("cmake")
+                    .arg("-S")
+                    .arg(&src)
+                    .arg("-B")
+                    .arg(&build)
+                    .args([
+                        "-DCMAKE_BUILD_TYPE=Release",
+                        "-DWEBP_ENABLE_SIMD=OFF",
+                        "-DWEBP_BUILD_CWEBP=ON",
+                        "-DWEBP_BUILD_DWEBP=OFF",
+                        "-DWEBP_BUILD_WEBPINFO=OFF",
+                        "-DWEBP_BUILD_WEBPMUX=OFF",
+                        "-DWEBP_BUILD_ANIM_UTILS=OFF",
+                        "-DWEBP_BUILD_GIF2WEBP=OFF",
+                        "-DWEBP_BUILD_IMG2WEBP=OFF",
+                        "-DWEBP_BUILD_VWEBP=OFF",
+                        "-DWEBP_BUILD_EXTRAS=OFF",
+                        "-DBUILD_SHARED_LIBS=OFF",
+                    ])
+                    .arg(format!(
+                        "-DJPEG_INCLUDE_DIR={}",
+                        prefix.join("include").display()
+                    ))
+                    .arg(format!(
+                        "-DJPEG_LIBRARY={}",
+                        prefix.join("lib/libjpeg.a").display()
+                    )),
+                "cmake configure (cwebp with pinned libjpeg)",
+            );
+            run_ok(
+                Command::new("cmake")
+                    .arg("--build")
+                    .arg(&build)
+                    .args(["-j4", "--target", "cwebp"]),
+                "cmake build (cwebp with pinned libjpeg)",
+            );
+        }
+        build
+    })
+}
+
 pub fn rust_bin(tool: &str) -> PathBuf {
     PathBuf::from(match tool {
         "cwebp" => env!("CARGO_BIN_EXE_cwebp"),
@@ -350,6 +566,11 @@ fn show(b: &[u8]) -> String {
     }
 }
 
+thread_local! {
+    /// Whether the C tool exited with status 0 in the last [`diff_case_with`] call on this thread.
+    static LAST_C_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Runs the tool both ways and returns a description of the first difference.
 pub fn diff_case(
     tool: &str,
@@ -357,8 +578,56 @@ pub fn diff_case(
     inputs: &[(&str, &[u8])],
     stdin: &[u8],
 ) -> Result<(), String> {
-    let o = run_bin(&oracle_bin(tool), args, inputs, stdin);
-    let r = run_bin(&rust_bin(tool), args, inputs, stdin);
+    diff_case_bins(
+        &oracle_bin(tool),
+        &rust_bin(tool),
+        tool,
+        args,
+        inputs,
+        stdin,
+    )
+}
+
+/// Like [`diff_case`] against the C tools built WITH libpng + zlib ([`oracle_png_dir`]).
+pub fn diff_case_png(
+    tool: &str,
+    args: &[&str],
+    inputs: &[(&str, &[u8])],
+    stdin: &[u8],
+) -> Result<(), String> {
+    diff_case_bins(
+        &oracle_png_dir().join(tool),
+        &rust_bin(tool),
+        tool,
+        args,
+        inputs,
+        stdin,
+    )
+}
+
+/// Like [`diff_case`] with an explicit C binary and the Rust tool of the same name.
+pub fn diff_case_with(
+    oracle: &Path,
+    tool: &str,
+    args: &[&str],
+    inputs: &[(&str, &[u8])],
+    stdin: &[u8],
+) -> Result<(), String> {
+    diff_case_bins(oracle, &rust_bin(tool), tool, args, inputs, stdin)
+}
+
+/// Like [`diff_case`] with explicit binaries for the C side and the Rust side.
+pub fn diff_case_bins(
+    oracle: &Path,
+    rust: &Path,
+    tool: &str,
+    args: &[&str],
+    inputs: &[(&str, &[u8])],
+    stdin: &[u8],
+) -> Result<(), String> {
+    let o = run_bin(oracle, args, inputs, stdin);
+    LAST_C_OK.with(|c| c.set(o.code == Some(0)));
+    let r = run_bin(rust, args, inputs, stdin);
     let ctx = format!("{tool} {args:?}");
     if o.code != r.code {
         return Err(format!(
@@ -407,6 +676,10 @@ pub struct Batch {
     pub name: &'static str,
     pub matched: usize,
     pub failures: Vec<String>,
+    /// Compare against the C tools built with libpng.
+    pub png: bool,
+    /// Matched cases in which the C tool itself exited with status 0 (the rest are matched failures).
+    pub c_succeeded: usize,
 }
 
 impl Batch {
@@ -415,19 +688,37 @@ impl Batch {
             name,
             matched: 0,
             failures: Vec::new(),
+            png: false,
+            c_succeeded: 0,
+        }
+    }
+    /// A batch whose C side is the libpng-enabled build.
+    pub fn new_png(name: &'static str) -> Self {
+        Batch {
+            png: true,
+            ..Self::new(name)
         }
     }
     pub fn case(&mut self, tool: &str, args: &[&str], inputs: &[(&str, &[u8])], stdin: &[u8]) {
-        match diff_case(tool, args, inputs, stdin) {
-            Ok(()) => self.matched += 1,
+        let r = if self.png {
+            diff_case_png(tool, args, inputs, stdin)
+        } else {
+            diff_case(tool, args, inputs, stdin)
+        };
+        match r {
+            Ok(()) => {
+                self.matched += 1;
+                self.c_succeeded += LAST_C_OK.with(|c| c.get()) as usize;
+            }
             Err(e) => self.failures.push(e),
         }
     }
     pub fn finish(self) {
         eprintln!(
-            "{}: {} differential cases matched, {} differed",
+            "{}: {} differential cases matched ({} of them with C exit status 0), {} differed",
             self.name,
             self.matched,
+            self.c_succeeded,
             self.failures.len()
         );
         if !self.failures.is_empty() {

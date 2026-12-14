@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <title>simple WebP decoding demo, using WebAssembly (Rust port of libwebp)</title>
+  <script type="module">
+'use strict';
+import { loadWebP } from './webp_wasm.js';
+
+// Decoder (the counterpart of upstream's Module.cwrap('WebPToSDL', ...)).
+const webp = await loadWebP('./webp_wasm.wasm');
+
+// Decodes a WebP into a canvas object and reports the timing.
+function decode(webp_data, canvas_id) {
+  var canvas = document.getElementById(canvas_id);
+  if (canvas == null) return;
+  var ctx = canvas.getContext('2d');
+  // clear previous picture (if any)
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // decode and measure timing
+  var start = performance.now();
+  var image = webp.decode(webp_data);
+  var decodeTime = Math.round(performance.now() - start);
+  var speed_result = document.getElementById('timing');
+  if (image == null) {
+    if (speed_result != null) speed_result.innerHTML = '<p>decoding failed (not a still WebP image)</p>';
+    return false;
+  }
+  canvas.width = image.width;
+  canvas.height = image.height;
+  ctx.putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
+  // display timing result
+  if (speed_result != null) {
+    speed_result.innerHTML = '<p>decoding time: ' + decodeTime + ' ms (' + image.width + 'x' + image.height + ').</p>';
+  }
+  return true;
+}
+
+async function loadfile(filename, canvas_id) {
+  var response = await fetch(filename);
+  if (!response.ok) return;
+  decode(new Uint8Array(await response.arrayBuffer()), canvas_id);
+}
+
+window.loadfile = loadfile;
+document.getElementById('version').textContent =
+    'libwebp decoder version 0x' + webp.version.toString(16);
+document.getElementById('file_input').addEventListener('change', async (e) => {
+  var file = e.target.files[0];
+  if (file) decode(new Uint8Array(await file.arrayBuffer()), 'output_canvas');
+});
+if (new URLSearchParams(location.search).has('autoload')) {
+  await loadfile('./test_webp_wasm.webp', 'output_canvas');
+}
+  </script>
+</head>
+
+<body>
+  <p>
+    <strong>WebP demo using WebAssembly</strong> -
+  </p>
+  <p>
+    WASM version of the WebP decoder: the Rust port of libwebp (crates/webp-wasm),
+    compiled for wasm32-unknown-unknown. No Emscripten, no SDL.
+  </p>
+  <p id="version"></p>
+  <p id="image_buttons">
+    <input type="button" value="test image!"
+           onclick="loadfile('./test_webp_wasm.webp', 'output_canvas')">
+    <input type="file" id="file_input" accept="image/webp,.webp">
+  </p>
+  <p id="timing">Timing: N/A</p>
+  <canvas id="output_canvas">Your browser does not support canvas</canvas>
+</body>
+</html>

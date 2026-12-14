@@ -9,8 +9,21 @@ use std::process::Command;
 const INTENTIONALLY_MISSING: &[&str] = &[];
 
 /// Names present in the staticlib that are not WEBP_EXTERN header functions but are part of this crate's
-/// own implementation of the C ABI (none are expected).
-const EXTRA_ALLOWED: &[&str] = &[];
+/// own implementation of the C ABI: internal (non-public) libwebp symbols that upstream's own test suite links
+/// against (see `internal.rs` and `upstream-tests/`); they are not part of the public ABI.
+const EXTRA_ALLOWED: &[&str] = &[
+    "WebPAllocateDecBuffer",
+    "WebPAnimEncoderRefineRect",
+    "WebPEncodingSetError",
+    "WebPISetIOHooks",
+    "WebPPictureAllocARGB",
+    "WebPReplaceTransparentPixels",
+    "WebPRescalerGetScaledDimensions",
+    "WebPSafeCalloc",
+    "WebPSafeMalloc",
+    "WebPValidateAllocatedPicture",
+    "WebPValidatePicture",
+];
 
 fn header_functions() -> BTreeSet<String> {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../oracle/libwebp/src/webp");

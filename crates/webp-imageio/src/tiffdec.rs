@@ -6,8 +6,8 @@
 //! extraction. Pixel conversion (every photometric, bit depth, planar configuration, orientation) is done by the
 //! rs-libtiff RGBA image reader, so there is no format restriction beyond the ones libtiff has.
 //!
-//! Deflate and JPEG-compressed TIFFs need the `Inflater` / `JpegStripDecoder` back-ends of rs-libtiff to be
-//! registered (see `rs_libtiff::traits`); until they are, such files fail with a "not yet wired" error message.
+//! Deflate / Adobe-deflate strips are inflated with `rs-zlib` (registered on first use). JPEG-in-TIFF is not ported
+//! yet and fails with a "not yet wired" libtiff error.
 use crate::imageio_util::img_io_util_check_size_arguments_overflow;
 use crate::metadata::{metadata_copy, metadata_free, Metadata};
 use rs_libtiff::consts::*;
@@ -79,6 +79,9 @@ fn read_tiff_internal(
     {
         return false;
     }
+    // Deflate/Adobe-deflate TIFFs are decoded with rs-zlib (JPEG-in-TIFF has no engine yet).
+    static ENGINES: std::sync::Once = std::sync::Once::new();
+    ENGINES.call_once(rs_libtiff::register_rs_zlib);
     // With no picture the C silences the libtiff handlers for the duration of the call.
     let prev = if pic.is_none() { Some(set_sinks(Sink::Quiet, Sink::Quiet)) } else { None };
     let ok = read_tiff_opened(data, pic, keep_alpha, metadata, dims_out);

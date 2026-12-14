@@ -3,8 +3,7 @@
 //! Output writers for decoded buffers: PNG, PAM, PPM, PGM (16-bit and YUV), BMP, TIFF, raw YUV and the
 //! alpha plane, plus the `WebPSaveImage` format dispatch.
 //!
-//! PNG is written with the `png` crate (the C uses libpng): the pixels are identical but the compressed
-//! bytes are not libpng's (different deflate implementation); compare PNG output by decoding.
+//! PNG is written with `rs-libpng` (port of libpng 1.6.59's writer over the `rs-zlib` deflate port).
 //!
 //! DEVIATION: the C `WebPDecBuffer` holds `RGBA` and `YUVA` in a union; here they are separate fields, so an
 //! RGBA writer given a YUV buffer (or the reverse) fails cleanly instead of reading aliased memory.
@@ -55,32 +54,40 @@ fn plane_row(plane: &[u8], off: usize, stride: i32, y: usize, len: usize) -> Opt
     plane.get(start..start.checked_add(len)?)
 }
 
-// C: image_enc.c:WebPWritePNG (libpng path)
+// C: image_enc.c:WebPWritePNG (libpng path), over the rs-libpng port of the libpng writer.
 pub fn webp_write_png(out: &mut dyn Write, buffer: &WebPDecBuffer) -> bool {
+    use rs_libpng::write::{
+        PngWrite, WriteInfo, PNG_COLOR_TYPE_RGB, PNG_COLOR_TYPE_RGBA, PNG_COMPRESSION_TYPE_DEFAULT,
+        PNG_FILTER_TYPE_DEFAULT, PNG_INTERLACE_NONE,
+    };
     let width = buffer.width as u32;
     let height = buffer.height as u32;
     let has_alpha = webp_is_alpha_mode(buffer.colorspace);
     let bpp = if has_alpha { 4 } else { 3 };
-    let mut data = Vec::with_capacity(width as usize * height as usize * bpp);
-    for y in 0..height as usize {
-        match rgba_row(buffer, y, width as usize * bpp) {
-            Some(r) => data.extend_from_slice(r),
-            None => return false,
+    let mut png = PngWrite::new(out);
+    let mut info = WriteInfo::new();
+    let mut run = || -> Result<(), rs_libpng::write::PngWriteError> {
+        png.set_ihdr(
+            &mut info,
+            width,
+            height,
+            8,
+            if has_alpha { PNG_COLOR_TYPE_RGBA } else { PNG_COLOR_TYPE_RGB },
+            PNG_INTERLACE_NONE,
+            PNG_COMPRESSION_TYPE_DEFAULT,
+            PNG_FILTER_TYPE_DEFAULT,
+        )?;
+        png.write_info(&info)?;
+        for y in 0..height as usize {
+            // (the C reads the rows through a raw pointer; a too-small buffer is a clean failure here)
+            let Some(r) = rgba_row(buffer, y, width as usize * bpp) else {
+                return Err(rs_libpng::write::PngWriteError("row buffer too short".into()));
+            };
+            png.write_row(r)?;
         }
-    }
-    let mut enc = png::Encoder::new(out, width, height);
-    enc.set_color(if has_alpha {
-        png::ColorType::Rgba
-    } else {
-        png::ColorType::Rgb
-    });
-    enc.set_depth(png::BitDepth::Eight);
-    enc.set_compression(png::Compression::Balanced);
-    enc.set_filter(png::Filter::Adaptive);
-    let Ok(mut writer) = enc.write_header() else {
-        return false;
+        png.write_end()
     };
-    writer.write_image_data(&data).is_ok() && writer.finish().is_ok()
+    run().is_ok()
 }
 
 // C: image_enc.c:WritePPMPAM
@@ -449,6 +456,15 @@ pub fn webp_save_image(
 ) -> bool {
     use WebPOutputFileFormat as F;
     let use_stdout = out_file_name == "-";
+    // C (HAVE_WINCODEC_H): PNG-family formats are written by WIC straight to the named file / stdout, so the
+    // output file is not opened here.
+    #[cfg(windows)]
+    if matches!(
+        format,
+        F::Png | F::Rgba | F::Bgra | F::Argb | F::PremulRgba | F::PremulBgra | F::PremulArgb
+    ) {
+        return crate::wicenc::webp_write_png_wic(out_file_name, use_stdout, buffer);
+    }
     let mut fout: Box<dyn Write> = if use_stdout {
         Box::new(std::io::stdout())
     } else {

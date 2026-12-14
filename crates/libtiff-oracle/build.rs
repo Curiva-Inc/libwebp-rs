@@ -149,11 +149,12 @@ fn main() {
     b.file(manifest.join("c/lt_shim.c"));
     b.compile("libtiff_oracle");
 
-    build_reference_prefix(&manifest, &out, &tiff_dir, &conf_without_codecs(&inc));
+    build_reference_prefix(&manifest, &out, &tiff_dir, &conf_without_jpeg(&inc, zip), zip);
 }
 
-/// `tif_config.h` is shared; `tiffconf.h` of the reference prefix has no Deflate/JPEG (see `build_reference_prefix`).
-fn conf_without_codecs(inc: &std::path::Path) -> PathBuf {
+/// `tif_config.h` is shared; `tiffconf.h` of the reference prefix has Deflate when `zip` is on but never JPEG
+/// (see `build_reference_prefix`).
+fn conf_without_jpeg(inc: &std::path::Path, _zip: bool) -> PathBuf {
     let ref_inc = inc.parent().unwrap().join("include_ref");
     std::fs::create_dir_all(&ref_inc).unwrap();
     std::fs::copy(inc.join("tif_config.h"), ref_inc.join("tif_config.h")).unwrap();
@@ -161,17 +162,18 @@ fn conf_without_codecs(inc: &std::path::Path) -> PathBuf {
     let tconf = std::fs::read_to_string(inc.join("tiffconf.h")).unwrap();
     let stripped: String = tconf
         .lines()
-        .filter(|l| !l.contains("ZIP_SUPPORT") && !l.contains("JPEG_SUPPORT"))
+        .filter(|l| !l.contains("JPEG_SUPPORT"))
         .map(|l| format!("{l}\n"))
         .collect();
     std::fs::write(ref_inc.join("tiffconf.h"), stripped).unwrap();
     ref_inc
 }
 
-/// A conventional install prefix (`include/*.h`, `lib/libtiff.a`) of the same libtiff sources, with no Deflate/JPEG,
+/// A conventional install prefix (`include/*.h`, `lib/libtiff.a`) of the same libtiff sources, with Deflate (when the
+/// `zip` feature is on; the zlib archive is exported as `LIBTIFF_ORACLE_ZLIB`) and no JPEG,
 /// so that libwebp's own CMake build can compile the original `cwebp` against it (tests/ in webp-tools). It is not
 /// linked into any Rust artifact (`cargo_metadata(false)`); its path is exported as `LIBTIFF_ORACLE_PREFIX`.
-fn build_reference_prefix(manifest: &std::path::Path, out: &std::path::Path, tiff_dir: &std::path::Path, ref_inc: &std::path::Path) {
+fn build_reference_prefix(manifest: &std::path::Path, out: &std::path::Path, tiff_dir: &std::path::Path, ref_inc: &std::path::Path, zip: bool) {
     let _ = manifest;
     let prefix = out.join("prefix");
     let (inc_dir, lib_dir) = (prefix.join("include"), prefix.join("lib"));
@@ -194,6 +196,18 @@ fn build_reference_prefix(manifest: &std::path::Path, out: &std::path::Path, tif
         .out_dir(&lib_dir);
     for f in LIBTIFF_FILES {
         b.file(tiff_dir.join(f));
+    }
+    if zip {
+        b.file(tiff_dir.join("tif_zip.c"));
+        if let Ok(v) = std::env::var("DEP_Z_INCLUDE") {
+            for p in std::env::split_paths(&v) {
+                b.include(p);
+            }
+        }
+        let root = PathBuf::from(std::env::var("DEP_Z_ROOT").expect("DEP_Z_ROOT not set (libz-sys)"));
+        println!("cargo:rustc-env=LIBTIFF_ORACLE_ZLIB={}", root.join("lib/libz.a").display());
+    } else {
+        println!("cargo:rustc-env=LIBTIFF_ORACLE_ZLIB=");
     }
     b.compile("tiff");
     println!("cargo:rustc-env=LIBTIFF_ORACLE_PREFIX={}", prefix.display());
