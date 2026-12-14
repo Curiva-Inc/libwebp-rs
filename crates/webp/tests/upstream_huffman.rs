@@ -20,8 +20,8 @@ fn do_build_table_test(code_lengths: &[i32], expected_result: i32) {
 // Converts a code lengths histogram into code lengths for each symbol (the output is big enough).
 fn code_lengths_hist_to_lengths(hist: &[i32], code_lengths: &mut [i32]) {
     let mut symbol = 0;
-    for i in 1..=MAX_ALLOWED_CODE_LENGTH as usize {
-        for _ in 0..hist[i] {
+    for (i, &count) in hist.iter().enumerate().take(MAX_ALLOWED_CODE_LENGTH as usize + 1).skip(1) {
+        for _ in 0..count {
             code_lengths[symbol] = i as i32;
             symbol += 1;
         }

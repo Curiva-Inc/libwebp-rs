@@ -76,6 +76,21 @@ pub(crate) unsafe fn data_in(d: &WebPData) -> RData {
     }
 }
 
+/// Like [`data_in`] for the calls that reject payloads above `MAX_CHUNK_PAYLOAD` with INVALID_ARGUMENT (SetChunk,
+/// SetImage, PushFrame, SetFrame): an oversized `WebPData` is presented as NULL (which those calls reject) WITHOUT
+/// reading its bytes, as C checks the size before touching the data.
+///
+/// # Safety
+/// `d.bytes` must be NULL, or `d.size > MAX_CHUNK_PAYLOAD`, or readable for `d.size` bytes.
+pub(crate) unsafe fn data_in_limited(d: &WebPData) -> RData {
+    if d.size > webp::types::MAX_CHUNK_PAYLOAD as usize {
+        RData { bytes: None }
+    } else {
+        // SAFETY: forwarded caller contract.
+        unsafe { data_in(d) }
+    }
+}
+
 /// # Safety
 /// `p` must be NULL or point to 4 readable bytes.
 unsafe fn fourcc_in(p: *const std::os::raw::c_char) -> Option<[u8; 4]> {
@@ -149,7 +164,7 @@ pub unsafe extern "C" fn WebPMuxSetChunk(
             err(me::webp_mux_set_chunk(
                 &mut (*mux).mux,
                 &cc,
-                &data_in(&*chunk_data),
+                &data_in_limited(&*chunk_data),
                 copy_data != 0,
             ))
         }
@@ -209,7 +224,7 @@ pub unsafe extern "C" fn WebPMuxSetImage(
         unsafe {
             err(me::webp_mux_set_image(
                 &mut (*mux).mux,
-                &data_in(&*bitstream),
+                &data_in_limited(&*bitstream),
                 copy_data != 0,
             ))
         }
@@ -219,7 +234,7 @@ pub unsafe extern "C" fn WebPMuxSetImage(
 fn frame_in(f: &WebPMuxFrameInfo) -> RFrame {
     RFrame {
         // SAFETY: `f.bitstream` is readable for its size (C contract).
-        bitstream: unsafe { data_in(&f.bitstream) },
+        bitstream: unsafe { data_in_limited(&f.bitstream) },
         x_offset: f.x_offset,
         y_offset: f.y_offset,
         duration: f.duration,
@@ -269,7 +284,23 @@ pub unsafe extern "C" fn WebPMuxGetFrame(
             let e = mr::webp_mux_get_frame(&h.mux, nth, &mut f);
             if e == WebPMuxError::Ok {
                 *frame = WebPMuxFrameInfo {
-                    bitstream: h.expose(&f.bitstream),
+                    // Caller-owned (WebPMalloc'ed; freed with WebPDataClear), NOT owned by the mux: see mux.h.
+                    bitstream: match &f.bitstream.bytes {
+                        None => WebPData {
+                            bytes: ptr::null(),
+                            size: 0,
+                        },
+                        Some(v) => {
+                            let p = malloc_copy(v);
+                            if p.is_null() {
+                                return err(WebPMuxError::MemoryError);
+                            }
+                            WebPData {
+                                bytes: p,
+                                size: v.len(),
+                            }
+                        }
+                    },
                     x_offset: f.x_offset,
                     y_offset: f.y_offset,
                     duration: f.duration,

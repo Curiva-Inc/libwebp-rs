@@ -59,12 +59,12 @@ find_package(JPEG REQUIRED)
 find_package(TIFF REQUIRED)
 find_library(GIF_LIB gif PATHS ${DEPS}/lib NO_DEFAULT_PATH REQUIRED)
 
-# --- libyuv (test_sharpyuv) -------------------------------------------------------------------------------------
+# -- libyuv (test_sharpyuv) -------------------------------------------------------------------------------------
 set(LIBYUV_DISABLE_JPEG ON CACHE BOOL "" FORCE)
 add_subdirectory(${LIBYUV_SRC} ${CMAKE_BINARY_DIR}/libyuv EXCLUDE_FROM_ALL)
 target_include_directories(yuv INTERFACE ${LIBYUV_SRC}/include)
 
-# --- The port, as every upstream library name ------------------------------------------------------------------
+# -- The port, as every upstream library name ------------------------------------------------------------------
 add_library(webp_rs STATIC IMPORTED)
 set_target_properties(webp_rs PROPERTIES IMPORTED_LOCATION ${RS_LIB})
 target_link_libraries(webp_rs INTERFACE Threads::Threads ${CMAKE_DL_LIBS} m)
@@ -73,7 +73,7 @@ foreach(n webp webpdecode webpdspdecode webpdsp webpencode webputils webputilsde
   target_link_libraries(${n} INTERFACE webp_rs)
 endforeach()
 
-# --- Upstream's helper libraries (C), compiled unmodified ------------------------------------------------------
+# -- Upstream's helper libraries (C), compiled unmodified ------------------------------------------------------
 add_library(imageioutil STATIC ${UP}/imageio/imageio_util.c)
 add_library(exampleutil STATIC ${UP}/examples/example_util.c)
 target_link_libraries(exampleutil PUBLIC imageioutil webp)
@@ -88,7 +88,7 @@ target_link_libraries(imageenc PUBLIC imageioutil webp PNG::PNG JPEG::JPEG TIFF:
 add_library(anim_util STATIC ${UP}/examples/anim_util.c ${UP}/examples/gifdec.c)
 target_link_libraries(anim_util PUBLIC exampleutil imagedec imageioutil webpdemux webp ${GIF_LIB})
 
-# --- Shared test helpers ---------------------------------------------------------------------------------------
+# -- Shared test helpers ---------------------------------------------------------------------------------------
 add_library(port_shim STATIC port_shim/port_internals.cc)
 target_link_libraries(port_shim PUBLIC webp)
 
@@ -108,7 +108,7 @@ target_link_libraries(
   PUBLIC file_utils imageenc port_shim webp absl::check absl::crc32c absl::log absl::random_random
          absl::str_format absl::strings)
 
-# --- Test registration: same names / environment / sharding as upstream's tests/CMakeLists.txt -----------------
+# -- Test registration: same names / environment / sharding as upstream's tests/CMakeLists.txt -----------------
 file(WRITE ${CMAKE_BINARY_DIR}/port-test-status.tsv "")
 function(port_record NAME STATUS WHY)
   file(APPEND ${CMAKE_BINARY_DIR}/port-test-status.tsv "${NAME}\t${STATUS}\t${WHY}\n")
@@ -116,10 +116,43 @@ endfunction()
 
 # Tests that cannot be built against the C ABI of the port (they need libwebp internals), with the reason.
 # They are covered by Rust ports instead (crates/webp/tests/upstream_*.rs); see upstream-tests/README.md.
-set(PORT_UNSUPPORTED "" CACHE STRING "name=reason;name=reason;...")
+set(PORT_UNSUPPORTED "" CACHE STRING "name=reason;name=reason;... (added to the built-in list below)")
+# Built-in list. "ported" = replaced by a Rust test of the same assertions in crates/webp/tests/.
+list(
+  APPEND PORT_UNSUPPORTED
+  "bit_test=C program using internal bit_writer_utils.h, ported: crates/webp/tests/upstream_bit_test.rs"
+  "dsp_test=C program using internal DSP function pointers, ported: crates/webp/tests/upstream_dsp_test.rs"
+  "test_huffman=internal huffman_utils.h, ported: crates/webp/tests/upstream_huffman.rs"
+  "test_lossless_transforms=internal VP8LInverseTransform, ported: crates/webp/tests/upstream_dsp_misc.rs"
+  "test_lossless_enc_dsp=internal VP8LAddVector*, ported: crates/webp/tests/upstream_dsp_misc.rs"
+  "test_filters=internal WebPFilters/Unfilters, QuantizeLevels, ported: crates/webp/tests/upstream_dsp_misc.rs"
+  "test_bits=internal bit reader/writer/utils, NOT ported"
+  "test_vp8=internal VP8 decoder object (VP8New/VP8GetHeaders...), NOT ported"
+  "test_rescaling=internal WebPRescaler/dsp function pointers, NOT ported"
+  "test_rescaler_speed=internal WebPRescaler benchmark, NOT ported"
+  "test_dsp_speed=internal DSP function-pointer consistency/benchmark  NOT ported (the C-vs-Rust DSP differential tests in crates/webp-difftest cover the same functions)"
+  "test_thread=tests the C WebPWorker implementation (thread_utils.h), NOT ported"
+  "test_worker_interface=tests the C WebPWorker implementation (thread_utils.h), NOT ported"
+  "test_lossless_malloc=compiles the C decoder sources with WEBP_MAX_ALLOCABLE_MEMORY (oracle-only), NOT ported"
+  "test_extras_api=needs the C extras library (internal sources), NOT ported")
+# Tests that build against the port but contain a few TESTs that use internal symbols: those are removed with a
+# gtest filter (and the link ignores their unresolved references); each is replaced by a Rust test.
+set(PORT_GTEST_EXCLUDE
+    "test_mux=MuxDemuxApi.RiffSizeAdditionBounds:MuxDemuxApi.ChunkListRiffSizeBounds:MuxDemuxApi.ImageRiffSizeBounds:MuxDemuxApi.ImageListRiffSizeBounds:MuxDemuxApi.CrossListRiffSizeBounds:MuxDemuxApi.RiffSizeIncludesHeaderAndPadding:MuxDemuxApi.SynthesizedBitstreamRiffSizeBounds:MuxDemuxApi.AssembleMultipleChunksAndFrames"
+    "test_lossless=WebPLossless.TestAPIError:WebPLossless.TestBadHeaders:WebPLossless.TestGoodImageInfo")
 function(port_unsupported NAME OUT)
   set(${OUT} "" PARENT_SCOPE)
   foreach(e ${PORT_UNSUPPORTED})
+    string(REGEX MATCH "^([^=]*)=(.*)$" _m "${e}")
+    if("${CMAKE_MATCH_1}" STREQUAL "${NAME}")
+      set(${OUT} "${CMAKE_MATCH_2}" PARENT_SCOPE)
+    endif()
+  endforeach()
+endfunction()
+
+function(port_gtest_exclude NAME OUT)
+  set(${OUT} "" PARENT_SCOPE)
+  foreach(e ${PORT_GTEST_EXCLUDE})
     string(REGEX MATCH "^([^=]*)=(.*)$" _m "${e}")
     if("${CMAKE_MATCH_1}" STREQUAL "${NAME}")
       set(${OUT} "${CMAKE_MATCH_2}" PARENT_SCOPE)
@@ -138,19 +171,29 @@ function(add_webp_cc_test TEST_NAME)
   target_link_libraries(
     ${TEST_NAME} PRIVATE test_utils webp webpdecode webpdsp webpencode webputils GTest::gtest
                          ${ARG_UNPARSED_ARGUMENTS})
+  set(_cmd ${TEST_NAME})
+  port_gtest_exclude(${TEST_NAME} _excl)
+  if(_excl)
+    set(_cmd ${TEST_NAME} "--gtest_filter=-${_excl}")
+    target_link_options(${TEST_NAME} PRIVATE -Wl,--unresolved-symbols=ignore-in-object-files)
+  endif()
   if(ARG_SHARD_COUNT AND ARG_SHARD_COUNT GREATER 1)
     math(EXPR _last_shard "${ARG_SHARD_COUNT} - 1")
     foreach(_shard RANGE 0 ${_last_shard})
       set(_shard_name "${TEST_NAME}_shard_${_shard}")
-      add_test(NAME ${_shard_name} COMMAND ${TEST_NAME})
+      add_test(NAME ${_shard_name} COMMAND ${_cmd})
       set(_shard_env ${WEBP_TEST_ENV} "GTEST_TOTAL_SHARDS=${ARG_SHARD_COUNT}" "GTEST_SHARD_INDEX=${_shard}")
       set_tests_properties(${_shard_name} PROPERTIES ENVIRONMENT "${_shard_env}")
     endforeach()
   else()
-    add_test(NAME ${TEST_NAME} COMMAND ${TEST_NAME})
+    add_test(NAME ${TEST_NAME} COMMAND ${_cmd})
     set_tests_properties(${TEST_NAME} PROPERTIES ENVIRONMENT "${WEBP_TEST_ENV}")
   endif()
-  port_record(${TEST_NAME} BUILT "")
+  if(_excl)
+    port_record(${TEST_NAME} BUILT "with internal-symbol TESTs excluded: ${_excl}")
+  else()
+    port_record(${TEST_NAME} BUILT "")
+  endif()
 endfunction()
 
 function(add_webp_gtest TEST_NAME)
@@ -173,6 +216,18 @@ function(add_webp_sh_test TEST_NAME)
   endif()
   port_record(${TEST_NAME} BUILT "")
 endfunction()
+
+# multi_instance_enc / multi_instance_dec (tests/multi_instance.cc includes examples/cwebp.c / dwebp.c and runs
+# them on N threads; the shell tests test_multi_instance_* call them as ${WEBP_BINDIR}/tests/multi_instance_*).
+file(MAKE_DIRECTORY ${WEBP_BINDIR}/tests)
+add_executable(multi_instance_enc ${UP}/tests/multi_instance.cc)
+target_compile_definitions(multi_instance_enc PRIVATE BUILD_ENC)
+target_link_libraries(multi_instance_enc PRIVATE exampleutil imagedec port_shim webp absl::check absl::flags absl::flags_parse)
+set_target_properties(multi_instance_enc PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${WEBP_BINDIR}/tests)
+add_executable(multi_instance_dec ${UP}/tests/multi_instance.cc)
+target_compile_definitions(multi_instance_dec PRIVATE BUILD_DEC)
+target_link_libraries(multi_instance_dec PRIVATE exampleutil imagedec imageenc port_shim webp absl::check absl::flags absl::flags_parse)
+set_target_properties(multi_instance_dec PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${WEBP_BINDIR}/tests)
 
 enable_testing()
 
@@ -219,6 +274,12 @@ add_webp_gtest(test_animcarryover imagedec libwebpmux webpdemux)
 add_webp_gtest(test_mux webpdemux)
 add_webp_gtest(test_animencoder webpdemux)
 add_webp_gtest(test_animdecoder anim_util webpdemux)
+
+# Not built at all against the port (see PORT_UNSUPPORTED): record them so the status table is complete.
+foreach(_n bit_test dsp_test test_lossless_malloc)
+  port_unsupported(${_n} _why)
+  port_record(${_n} UNSUPPORTED "${_why}")
+endforeach()
 
 # Shell tests (run against $WEBP_BINDIR, which holds the Rust CLI tools for the port).
 add_webp_sh_test(test_alpha)

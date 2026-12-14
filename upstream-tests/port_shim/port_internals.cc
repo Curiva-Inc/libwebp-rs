@@ -13,6 +13,9 @@
 #include <cstring>
 
 #include "src/webp/encode.h"
+#include "src/utils/thread_utils.h"
+#include <pthread.h>
+#include <stdlib.h>
 
 #include "src/dec/webpi_dec.h"
 #include "src/dsp/cpu.h"
@@ -196,5 +199,71 @@ void WebPCopyPixels(const WebPPicture* const src, WebPPicture* const dst) {
 void WebPResetDecParams(WebPDecParams* const params) {
   if (params != NULL) memset(params, 0, sizeof(*params));
 }
+
+// ---- WebPGetWorkerInterface, for tests/multi_instance.cc only -------------------------------------------------------
+// multi_instance.cc uses the C worker interface purely as a "run this function on N threads" launcher around the
+// library calls it stress-tests. This is a minimal pthread implementation of that launcher (test infrastructure; the
+// Rust library does not use it, it has its own worker in utils/thread.rs). It is NOT a substitute for
+// test_worker_interface / test_thread, which test the C worker implementation itself and are therefore not built
+// against the port.
+namespace {
+struct WorkerImpl {
+  pthread_t thread;
+  bool started;
+};
+
+void* WorkerMain(void* arg) {
+  WebPWorker* const w = static_cast<WebPWorker*>(arg);
+  w->had_error = !w->hook(w->data1, w->data2);
+  return nullptr;
+}
+
+void ShimInit(WebPWorker* const w) { memset(w, 0, sizeof(*w)); }
+
+int ShimSync(WebPWorker* const w) {
+  WorkerImpl* const impl = static_cast<WorkerImpl*>(w->impl);
+  if (impl != nullptr && impl->started) {
+    pthread_join(impl->thread, nullptr);
+    impl->started = false;
+  }
+  if (w->status == WORK) w->status = OK;
+  return !w->had_error;
+}
+
+int ShimReset(WebPWorker* const w) {
+  if (w->impl == nullptr) w->impl = calloc(1, sizeof(WorkerImpl));
+  if (w->impl == nullptr) return 0;
+  w->status = OK;
+  w->had_error = 0;
+  return 1;
+}
+
+void ShimLaunch(WebPWorker* const w) {
+  WorkerImpl* const impl = static_cast<WorkerImpl*>(w->impl);
+  w->status = WORK;
+  w->had_error = 0;
+  if (pthread_create(&impl->thread, nullptr, WorkerMain, w) == 0) {
+    impl->started = true;
+  } else {
+    w->had_error = 1;
+  }
+}
+
+void ShimExecute(WebPWorker* const w) {
+  w->had_error = !w->hook(w->data1, w->data2);
+}
+
+void ShimEnd(WebPWorker* const w) {
+  ShimSync(w);
+  free(w->impl);
+  w->impl = nullptr;
+  w->status = NOT_OK;
+}
+
+const WebPWorkerInterface kShimWorkerInterface = {ShimInit,   ShimReset,   ShimSync,
+                                                  ShimLaunch, ShimExecute, ShimEnd};
+}  // namespace
+
+const WebPWorkerInterface* WebPGetWorkerInterface(void) { return &kShimWorkerInterface; }
 
 }  // extern "C"

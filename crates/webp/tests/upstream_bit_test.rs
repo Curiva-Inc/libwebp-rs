@@ -55,7 +55,7 @@ impl<'a> Reader<'a> {
     fn get_value(&mut self, bits: i32) -> u32 {
         let mut v = 0u32;
         for _ in 0..bits {
-            v += v + self.get_bit(128);
+            v = 2 * v + self.get_bit(128); // C: v += v + VP8GetBit(...)
         }
         v
     }

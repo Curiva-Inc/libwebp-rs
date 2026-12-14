@@ -287,8 +287,8 @@ fn filters_quantize_and_dequantize_levels_bounds() {
     // Valid dequantization with <= 2 levels and > 2 levels.
     data.fill(128);
     assert!(webp_dequantize_levels(&mut data, 4, 4, 4, 50));
-    for i in 0..16 {
-        data[i] = (i % 3) as u8 * 100;
+    for (i, d) in data.iter_mut().enumerate().take(16) {
+        *d = (i % 3) as u8 * 100;
     }
     assert!(webp_dequantize_levels(&mut data, 4, 4, 4, 50));
 
