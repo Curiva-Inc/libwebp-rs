@@ -16,11 +16,12 @@ of the C: it lists only what the tests reached.
 
 ### 1. Partial incremental decode: chroma rows that were never written
 
-- Where: `WebPIDecGetYUVA` after `WebPIUpdate` / `WebPIAppend` returned `SUSPENDED`, with the decoder options
-  cropping at odd offsets and flipping enabled (`use_cropping`, `crop_left`/`crop_top` odd, `flip`), output colour
-  space YUV(A).
-- What the C does: the returned `u` and `v` pointers cover `(last_y + 1) / 2` rows, but the decoder has not yet
-  written one of those rows. The row holds whatever the allocator returned (uninitialised memory).
+- Where: `WebPIDecGetYUVA` after `WebPIUpdate` returned `SUSPENDED`, output colour space YUVA, with the decoder
+  options of the reproducer: bypass_filtering 1, no_fancy_upsampling 1, cropping to 18x13 at (5, 7), scaling to
+  90x68, flip 1, dithering 22 / alpha dithering 70. I did not isolate which of these options is needed.
+- What the C does: the `u` and `v` rows the call reports as available (`(last_y + 1) / 2`) include memory the
+  decoder has not written; it holds whatever the allocator returned (uninitialised memory). This explanation is
+  inferred from the observation (two C runs differ, port deterministic), not from reading the C code path.
 - Evidence: the same input gave different results in the same process after the heap was dirtied differently. Two C
   runs, chroma-row hash of the `u` plane: `310597498708437845` and `10312872163287255804`. The port's value was the
   same on every run. Reproducer: `crates/webp-fuzz/tests/fixtures/advanced_api--partial-idec-chroma-uninitialised.bin`
