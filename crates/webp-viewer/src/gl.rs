@@ -41,6 +41,11 @@ pub trait Gl {
     fn present(&mut self);
 }
 
+// Mesa's IROUND.
+fn round_half_up(v: f64) -> i32 {
+    (v + 0.5).floor() as i32
+}
+
 fn fnv64(rows: impl Iterator<Item = u8>) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
     for b in rows {
@@ -158,8 +163,9 @@ impl Gl for RecordingGl {
 ///
 /// DEVIATION: the C relies on the GL implementation for pixel zoom, scissoring and blending; this is a nearest-
 /// neighbour model of the same pipeline (window-pixel centres sampled through the zoom, 8-bit blending rounded to
-/// nearest), so results can differ from a given GPU by rounding. The C's `glutBitmapCharacter` overlay text is not
-/// drawn into the buffer (no bitmap font is bundled); the lines are collected in [`SoftGl::overlay`] instead.
+/// nearest), so results can differ from a given GPU by rounding. The overlay text (`glutBitmapCharacter` with
+/// `GLUT_BITMAP_9_BY_15`) is drawn into the buffer with freeglut's glyph table ([`crate::font`]); `glBitmap` places
+/// each glyph at the rounded raster position (as Mesa does) and advances the raster position by the glyph width.
 pub struct SoftGl {
     pub screen: (i32, i32),
     pub width: i32,
@@ -167,8 +173,9 @@ pub struct SoftGl {
     pub title: String,
     /// `0x00RRGGBB`, `width * height` entries, row 0 at the top.
     pub fb: Vec<u32>,
-    /// Text drawn with `text()` since the last `present()` (`print_info`).
+    /// The strings of the last presented frame's `text()` calls (`print_info`); the pixels are in `fb`.
     pub overlay: Vec<String>,
+    overlay_pending: Vec<String>,
     pub presented: u64,
     scissor: Option<[i32; 4]>, // x, y_top, w, h
     zoom: (f32, f32),
@@ -185,6 +192,7 @@ impl SoftGl {
             title: String::new(),
             fb: Vec::new(),
             overlay: Vec::new(),
+            overlay_pending: Vec::new(),
             presented: 0,
             scissor: None,
             zoom: (1.0, 1.0),
@@ -296,7 +304,9 @@ impl Gl for SoftGl {
         let y_lo = cy0.max(sy.floor() as i32);
         let y_hi = cy1.min((sy + zy * h as f64).ceil() as i32);
         for y in y_lo..y_hi {
-            let j = ((y as f64 + 0.5 - sy) / zy).floor();
+            // Tie rule (pixel centre exactly on a boundary between two image rows): the row whose edge lies on the
+            // lower side in GL window coordinates (origin bottom left) owns the pixel; hence ceil - 1, not floor.
+            let j = ((y as f64 + 0.5 - sy) / zy).ceil() - 1.0;
             if j < 0.0 || j >= h as f64 {
                 continue;
             }
@@ -318,10 +328,45 @@ impl Gl for SoftGl {
             }
         }
     }
-    fn text(&mut self, _color: [f32; 4], s: &str) {
-        self.overlay.push(s.to_string());
+    fn text(&mut self, color: [f32; 4], s: &str) {
+        self.overlay_pending.push(s.to_string());
+        // Window coordinates of the raster position, origin at the bottom left.
+        let mut xw = (f64::from(self.raster.0) + 1.0) / 2.0 * f64::from(self.width);
+        let yw = (f64::from(self.raster.1) + 1.0) / 2.0 * f64::from(self.height);
+        let c8 = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
+        let px = (c8(color[0]) << 16) | (c8(color[1]) << 8) | c8(color[2]);
+        let [cx0, cy0, cx1, cy1] = self.clip();
+        for &byte in s.as_bytes() {
+            // freeglut: characters 1..=255 only (the C `char` is unsigned on the platforms we compared on).
+            if byte == 0 {
+                continue;
+            }
+            let glyph = &crate::font_data::GLYPHS[byte as usize];
+            let (ox, oy) = (
+                round_half_up(xw) - crate::font_data::XORIG,
+                round_half_up(yw) - crate::font_data::YORIG,
+            );
+            for row in 0..crate::font_data::HEIGHT {
+                let fy = self.height - 1 - (oy + row as i32);
+                if fy < cy0 || fy >= cy1 {
+                    continue;
+                }
+                for col in 0..glyph[0] as i32 {
+                    let bits = glyph[1 + row * 2 + (col as usize) / 8];
+                    if bits & (0x80 >> (col % 8)) == 0 {
+                        continue;
+                    }
+                    let fx = ox + col;
+                    if fx >= cx0 && fx < cx1 {
+                        self.fb[(fy * self.width + fx) as usize] = px;
+                    }
+                }
+            }
+            xw += f64::from(glyph[0]);
+        }
     }
     fn present(&mut self) {
         self.presented += 1;
+        self.overlay = std::mem::take(&mut self.overlay_pending);
     }
 }
