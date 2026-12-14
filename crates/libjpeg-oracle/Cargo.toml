@@ -1,0 +1,12 @@
+[package]
+name = "libjpeg-oracle"
+description = "The original C libjpeg-turbo (pinned, SIMD off), compiled for differential testing. Never linked into the port."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+links = "jpeg_oracle"
+
+[build-dependencies]
+cc = "1"

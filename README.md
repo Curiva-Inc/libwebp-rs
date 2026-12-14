@@ -21,7 +21,7 @@ claim below is "N cases matched", never "identical".
 | Sharp YUV | done | per-function tests |
 | Mux, animation encoder (`anim_encode`) | done | assembled **bytes**; 2,800 random animations plus edge cases |
 | C ABI crate (`webp-capi`) | all 120 public functions exported | 211 C programs run against both libraries, same output |
-| Image I/O (`webp-imageio`) | PNM, WebP, writers, PNG reader differential-tested | see gaps |
+| Image I/O (`webp-imageio`) | PNM, WebP, writers, PNG and JPEG readers differential-tested | see gaps |
 | CLI tools: `cwebp dwebp webpinfo webpmux img2webp webp_quality get_disto` | done | stdout, stderr, exit code and output files vs the C binaries |
 | CLI tools with GIF input/output: `gif2webp anim_dump anim_diff` (own port of giflib's decoder) | done | the same, against the C tools built with giflib 5.2.2 (about 3,000 generated, broken and hostile GIFs) |
 | Viewer `vwebp` and `extras/` helpers (`crates/webp-viewer`) | logic done; window layer behind the off-by-default `gui` feature (software-rendered, never run: no display on the dev host) | original `vwebp.c` built unmodified against a recording GLUT stub; extras helpers vs the C |
@@ -52,13 +52,22 @@ claim below is "N cases matched", never "identical".
   behave differently. The Rust `unsafe` of this part is confined to these modules, each block with a `// SAFETY:` note.
 - **Not verified:** the `vwebp` window layer and the SDL helpers (`vwebp_sdl`, `webp_to_sdl`; no display, no SDL on the dev host); the `-info` overlay text goes into the window title because the GLUT bitmap font is not bundled.
 - **C undefined behaviour:** where the C is undefined (out-of-range gamma sample, reads before a buffer) the port panics or returns an error instead.
-- **JPEG input is not bit-exact with libjpeg:** the `jpeg-decoder` crate differs from libjpeg's IDCT and
-  upsampling; 4.45% of pixels differ by at most 3 per channel on our test set. `cwebp` fed JPEG may therefore
-  produce different WebP bytes than the C tool.
+- **JPEG input** is decoded by our own port of the libjpeg-turbo 3.2.1 decoder (`crates/rs-libjpeg`, no
+  third-party crate). It is compared with the C decoder (built from the pinned source, SIMD off, no FMA
+  contraction; `crates/libjpeg-oracle`) on streams made by the C compressor, and through `ReadJPEG`/`cwebp`
+  end to end; see the test list in `crates/rs-libjpeg/tests` and `crates/webp-difftest/tests/imageio_jpeg.rs`.
+  What is **not** covered: colour quantisation, `raw_data_out`, `jpeg_crop_scanline`/`jpeg_skip_scanlines`,
+  buffered-image output, `jpeg_read_coefficients`, progress monitors and trace messages are not ported (none is
+  reachable from `jpegdec.c`); samples wider than 8 bits are not decoded (such files fail in
+  `jpeg_read_scanlines` with the same error as the C 8-bit API, which is what `jpegdec.c` calls); the C's SIMD
+  code paths (the system libjpeg-turbo with SIMD may differ from the scalar reference we compare to) and
+  allocation-failure behaviour are not reproduced. Only 4 real photographs (the libjpeg-turbo test images)
+  were available; every other input is synthetic.
 - **TIFF input** is tested functionally only (no C oracle was available); CMYK, YCbCr, bit depths below 8 and
   orientations 5-8 are rejected.
 - **PNG output** bytes differ from libpng's (different compressor); pixels are compared instead.
-  PNG, JPEG and TIFF paths of the CLI tools were not differentially compared (GIF was, via giflib).
+  PNG and TIFF paths of the CLI tools were not differentially compared (GIF was, via giflib; JPEG input to
+  `cwebp` was, via `crates/webp-tools/tests/cwebp_jpeg_diff.rs`).
 - **Host coverage:** all differential testing ran on aarch64. Where GCC fuses multiply-add the port uses
   `f64::mul_add` under `cfg(target_arch = "aarch64")`; the x86-64 branch is **untested**.
 - **x86 SIMD (SSE2 / SSE4.1 / AVX2), runtime-dispatched** through `dsp::cpu` (`WEBP_RS_NO_SIMD=1` forces scalar):
