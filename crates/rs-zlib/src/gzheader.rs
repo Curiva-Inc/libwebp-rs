@@ -14,8 +14,9 @@ pub struct GzHeader {
     pub os: i32,
     /// deflate: extra field to write (`None` = no extra field); inflate: the extra field read so far
     pub extra: Option<Vec<u8>>,
-    /// inflate: length of the extra field in the stream (may exceed what was stored); deflate: ignored, the
-    /// length of `extra` is used (C: `extra_len`)
+    /// C: `extra_len`. deflate: number of bytes of the extra field to write (`extra` should hold at least that
+    /// many; a shorter one is zero padded); inflate: length of the extra field in the stream (may exceed what was
+    /// stored)
     pub extra_len: u32,
     /// inflate only: space available in `extra`'s buffer (C: `extra_max`)
     pub extra_max: u32,

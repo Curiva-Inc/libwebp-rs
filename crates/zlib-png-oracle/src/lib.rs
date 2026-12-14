@@ -6,7 +6,10 @@ extern "C" {
     fn zp_deflate_new(level: c_int, method: c_int, wbits: c_int, mem: c_int, strat: c_int, err: *mut c_int) -> *mut c_void;
     fn zp_deflate_set_dictionary(s: *mut c_void, d: *const u8, n: u32) -> c_int;
     fn zp_deflate_get_dictionary(s: *mut c_void, d: *mut u8, n: *mut u32) -> c_int;
-    fn zp_deflate_params(s: *mut c_void, level: c_int, strat: c_int) -> c_int;
+    fn zp_deflate_params(s: *mut c_void, level: c_int, strat: c_int, i: *const u8, il: u32, o: *mut u8, oc: u32, ui: *mut u32, uo: *mut u32) -> c_int;
+    fn zp_deflate_end_ret(s: *mut c_void) -> c_int;
+    #[allow(clippy::too_many_arguments)]
+    fn zp_deflate_set_header(s: *mut c_void, text: c_int, time: c_ulong, os: c_int, hcrc: c_int, has_extra: c_int, extra: *const u8, extra_len: u32, has_name: c_int, name: *const c_char, has_comment: c_int, comment: *const c_char) -> c_int;
     fn zp_deflate_tune(s: *mut c_void, g: c_int, l: c_int, n: c_int, c: c_int) -> c_int;
     fn zp_deflate_reset(s: *mut c_void) -> c_int;
     fn zp_deflate_prime(s: *mut c_void, bits: c_int, value: c_int) -> c_int;
@@ -87,9 +90,34 @@ impl CDeflate {
         v.truncate(n as usize);
         (r, v)
     }
-    pub fn params(&mut self, level: i32, strat: i32) -> i32 {
-        // SAFETY: plain FFI.
-        unsafe { zp_deflate_params(self.0, level, strat) }
+    /// `deflateParams` with the stream's next_in/next_out set to `input`/`out`: (ret, consumed, produced).
+    pub fn params(&mut self, level: i32, strat: i32, input: &[u8], out: &mut [u8]) -> (i32, usize, usize) {
+        let (mut ui, mut uo) = (0u32, 0u32);
+        // SAFETY: both slices are valid for the lengths passed.
+        let r = unsafe {
+            zp_deflate_params(self.0, level, strat, input.as_ptr(), input.len() as u32, out.as_mut_ptr(), out.len() as u32, &mut ui, &mut uo)
+        };
+        (r, ui as usize, uo as usize)
+    }
+    /// `deflateSetHeader`. `name`/`comment` are C strings (no interior NUL).
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_header(&mut self, text: i32, time: u64, os: i32, hcrc: i32, extra: Option<&[u8]>, name: Option<&std::ffi::CStr>, comment: Option<&std::ffi::CStr>) -> i32 {
+        let e = extra.unwrap_or(&[]);
+        // SAFETY: all pointers are valid for the lengths passed; the shim copies the buffers.
+        unsafe {
+            zp_deflate_set_header(
+                self.0, text, time as c_ulong, os, hcrc, extra.is_some() as c_int, e.as_ptr(), e.len() as u32,
+                name.is_some() as c_int, name.map_or(std::ptr::null(), |n| n.as_ptr()),
+                comment.is_some() as c_int, comment.map_or(std::ptr::null(), |n| n.as_ptr()),
+            )
+        }
+    }
+    /// `deflateEnd` return value (consumes the stream).
+    pub fn end(self) -> i32 {
+        let p = self.0;
+        std::mem::forget(self);
+        // SAFETY: the stream is live and owned; forget() prevents a second end.
+        unsafe { zp_deflate_end_ret(p) }
     }
     pub fn tune(&mut self, good: i32, lazy: i32, nice: i32, chain: i32) -> i32 {
         // SAFETY: plain FFI.
@@ -156,7 +184,7 @@ impl CDeflate {
 impl Drop for CDeflate {
     fn drop(&mut self) {
         // SAFETY: the stream is live and owned.
-        unsafe { zp_deflate_end(self.0) };
+        unsafe { zp_deflate_end_ret(self.0) };
     }
 }
 

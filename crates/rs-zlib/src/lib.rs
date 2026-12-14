@@ -4,16 +4,23 @@
 #![forbid(unsafe_code)]
 
 pub mod adler32;
+pub mod compress;
 pub mod consts;
 pub mod crc32;
+pub mod deflate;
 pub mod gzheader;
 pub mod inffast;
 pub mod inflate;
 pub mod inftrees;
+pub(crate) mod trees;
 pub mod uncompress;
+pub mod zutil;
 
 pub use adler32::{adler32, adler32_combine, adler32_z};
 pub use crc32::{crc32, crc32_combine, crc32_combine_gen, crc32_combine_op, crc32_z, get_crc_table};
 pub use consts::*;
+pub use compress::{compress, compress2, compress_bound};
+pub use deflate::Deflater;
+pub use gzheader::GzHeader;
 pub use inflate::Inflater;
 pub use uncompress::{uncompress, uncompress2};

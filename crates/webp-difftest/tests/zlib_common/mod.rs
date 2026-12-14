@@ -1,7 +1,7 @@
 // Shared helpers of the zlib differential tests: input generators (random, repetitive, text-like, image-like,
 // empty, 1-byte, large) and a stream mutator.
 #![allow(dead_code)]
-use webp_difftest::{image, Alpha, Kind, Rng, KINDS};
+use webp_difftest::{image, Alpha, Rng, KINDS};
 
 pub const WORDS: [&str; 24] = [
     "the", "quick", "brown", "fox", "jumps", "over", "lazy", "dog", "compression", "window", "literal", "match",
