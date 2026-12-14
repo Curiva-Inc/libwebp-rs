@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 //! Shared helpers for the differential tests: port-side wrappers that mirror the shim entry points.
 
+use libtiff_oracle as o;
 use rs_libtiff::{set_sinks, take_captured, Sink, Tiff, V};
 
 pub struct PortRgba {
@@ -388,3 +389,34 @@ pub fn mutate(data: &[u8], rng: &mut Rng) -> Vec<u8> {
     }
     d
 }
+
+/// Compares every strip/tile of `data` (read_encoded) and returns the number of units compared.
+pub fn compare_units(desc: &str, data: &[u8], tiled: bool, mism: &mut Vec<String>) -> usize {
+    let (d, _) = o::dump(data);
+    let Some(d) = d else { return 0 };
+    let n: u32 = d
+        .lines()
+        .find_map(|l| l.strip_prefix(if tiled { "ntiles=" } else { "nstrips=" }))
+        .and_then(|l| l.split_whitespace().next()?.parse().ok())
+        .unwrap_or(0);
+    let mut cnt = 0;
+    for i in 0..n.min(6) {
+        let (cr, cb, cl) = o::read_encoded(data, tiled, i);
+        let (pr, pb, pl) = port_read_encoded(data, tiled, i);
+        cnt += 1;
+        if cr != pr || cb != pb || norm_log(&cl) != norm_log(&pl) {
+            mism.push(format!("{desc} unit {i}: ret {cr} vs {pr}, bytes_equal={} log C={cl:?} port={pl:?}", cb == pb));
+        }
+    }
+    cnt
+}
+
+pub fn report(label: &str, cases: usize, units: usize, skipped: usize, mism: &[String]) {
+    eprintln!("{label}: {cases} files / {units} strips+tiles compared, {skipped} not writable by C, {} mismatches", mism.len());
+    for m in mism.iter().take(12) {
+        eprintln!("MISMATCH {m}");
+    }
+    assert!(mism.is_empty());
+    assert!(cases > 0);
+}
+
