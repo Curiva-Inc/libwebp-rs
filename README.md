@@ -24,7 +24,7 @@ claim below is "N cases matched", never "identical".
 | Image I/O (`webp-imageio`) | PNM, WebP, writers, PNG and JPEG readers differential-tested | see gaps |
 | CLI tools: `cwebp dwebp webpinfo webpmux img2webp webp_quality get_disto` | done | stdout, stderr, exit code and output files vs the C binaries |
 | CLI tools with GIF input/output: `gif2webp anim_dump anim_diff` (own port of giflib's decoder) | done | the same, against the C tools built with giflib 5.2.2 (about 3,000 generated, broken and hostile GIFs) |
-| Viewer `vwebp` and `extras/` helpers (`crates/webp-viewer`) | logic done; window layer behind the off-by-default `gui` feature (software-rendered, never run: no display on the dev host) | original `vwebp.c` built unmodified against a recording GLUT stub; extras helpers vs the C |
+| Viewer `vwebp` and `extras/` helpers (`crates/webp-viewer`) | logic done; window layer (`minifb`, X11) behind the off-by-default `gui` feature, run under Xvfb; `-info` overlay drawn with freeglut's 9x15 font | original `vwebp.c` built unmodified against a recording GLUT stub; the window run under Xvfb vs the original `vwebp.c` on a software GL model and on real freeglut + Mesa; `vwebp_sdl` window vs the original `vwebp_sdl.c` on real SDL2 (see Viewer window tests) |
 | Views (`WebPPictureView`) | done, real aliasing | semantics trace vs the C |
 | WebAssembly decoder (`crates/webp-wasm`, the functionality of upstream `webp_js/`: C-ABI `.wasm` for wasm32-unknown-unknown, no wasm-bindgen, plus the HTML demo) | done | decodes run in Node vs the C decoder, byte for byte (see "Running the tests"); demo page loaded in headless Chromium |
 | `webp` crate on wasm32-unknown-unknown / wasm32-wasip1 | builds, clippy clean; a known-answer test table recorded from the C runs under wasmtime | see below |
@@ -50,7 +50,7 @@ claim below is "N cases matched", never "identical".
   compile-checked). Wine's own codecs reject some of the inputs (grayscale and 16-bit PNG, PNG palettes without `tRNS`,
   GIF, BMP with alpha) in the C and the Rust alike, so those are agreement on failure only, and Windows' real codecs may
   behave differently. The Rust `unsafe` of this part is confined to these modules, each block with a `// SAFETY:` note.
-- **Not verified:** the `vwebp` window layer and the SDL helpers (`vwebp_sdl`, `webp_to_sdl`; no display, no SDL on the dev host); the `-info` overlay text goes into the window title because the GLUT bitmap font is not bundled.
+- **Viewer, what was not compared:** the window layer was compared with the C at the pixels of the window (see "Viewer window tests"). Not compared: real GPU OpenGL (only Mesa's software rasteriser was available); scaled drawing (resized windows, images larger than the screen) is not bit-exact against Mesa when a window pixel centre falls exactly on an image-pixel boundary (the tie goes the other way on some rows/columns), and those cases are compared with a software GL model only; Wayland-only sessions, macOS and Windows window code were not run; `vwebp_sdl` was compared on SDL's dummy video driver with the software renderer (SDL's X11 driver needs X11 headers that were not available), so SDL's window-system path and the render-scale hint are untested.
 - **C undefined behaviour:** where the C is undefined (out-of-range gamma sample, reads before a buffer) the port panics or returns an error instead.
 - **JPEG input** is decoded by our own port of the libjpeg-turbo 3.2.1 decoder (`crates/rs-libjpeg`, no
   third-party crate). It is compared with the C decoder (built from the pinned source, SIMD off, no FMA
@@ -82,6 +82,48 @@ claim below is "N cases matched", never "identical".
   sampled by stride rather than exhaustive.
 - Picture views (`WebPPictureView`) alias their source (planes are `Plane`s: shared storage plus an offset), like
   the C. The one behaviour that differs: a view that outlives its source stays valid (C leaves it dangling).
+
+## Viewer window tests
+
+`scripts/test-viewer-gui.sh` (and `cargo test -p webp-viewer --features gui --test gui_xvfb`, which skips with a message
+when Xvfb or `WEBP_TEST_DATA` is missing; `REQUIRE_GUI_TESTS=1` makes the skip a failure) starts an Xvfb screen, drives the
+Rust `vwebp` / `vwebp_sdl` windows with real X events (XTEST key presses, window resizes, `WM_DELETE_WINDOW`) through a small
+python-xlib client, captures the window pixels with `XGetImage` and compares them with the original C:
+
+- `vwebp`: the ORIGINAL `examples/vwebp.c` (unmodified, `crates/webp-viewer/guitest/soft_vwebp.c`) drawing through a software
+  model of the GL calls it makes (rect, scissor, pixel zoom, `glDrawPixels`, `glBitmap` text with freeglut's 9x15 font), on a
+  virtual-clock event loop; every `glutSwapBuffers` dumps the window. Compared: initial frame, frame after each key (`i`, `b`,
+  `d`, `c`), after window resizes, animation frame sequences (loop counts, dispose/blend, `-usebgcolor`, `-info`, timing of
+  frame changes within 90 ms of the C's timers) for lossy, lossless, lossy+alpha, lossless+alpha, and animated files (generated
+  with the port's own cwebp/webpmux, plus files from libwebp-test-data), under the decoder flags `-nofancy -nofilter -dither
+  -noalphadither -mt -noicc`.
+- `vwebp` on real OpenGL: the same original `vwebp.c` linked with freeglut v3.8.0 (built from source,
+  `scripts/fetch-glut-sw.sh`) and the host's Mesa software OpenGL under Xvfb (`LIBGL_ALWAYS_SOFTWARE=1`). Its window is captured the
+  same way and compared with the Rust window and with the software model. This is what fixed the model: Mesa blends in 8-bit
+  fixed point (`div255(s*a) + div255(d*(255-a))`), truncates the `glBitmap` origin, and does the viewport transform in single
+  precision; the model and the Rust `SoftGl` follow that now. The comparison is exact (every pixel) for unscaled stills
+  with and without alpha, `-info` overlays, the keys, and scaled stills in sizes without boundary ties. Translucent stills
+  after a resize are compared with the model only: after a resize the window system sends an extra expose, and `vwebp.c` then
+  redraws without clearing, which double-blends translucent images (the C's own behaviour, TODO webp:365 in `vwebp.c`).
+- `vwebp_sdl`: the ORIGINAL `extras/vwebp_sdl.c` + `webp_to_sdl.c` built against SDL2 release-2.32.10 (static, dummy video
+  driver, software renderer, `SDL_VIDEO_DUMMY_SAVE_FRAMES` dumps the window surface; only `SDL_WaitEvent` is replaced by a stub that
+  reports one `q` key-up, `guitest/sdl_harness.c`). The Rust window pixels, stdout, stderr and exit codes are compared for
+  lossy, lossless, alpha, tiny, multi-file and failing inputs (truncated, empty, not WebP, missing, animated, no arguments, `-h`).
+
+The overlay font is `GLUT_BITMAP_9_BY_15`: that is what the pinned `vwebp.c` calls (it is not a Helvetica font); the glyph
+table is ported from freeglut (MIT, `LICENSE.freeglut`). Last full run on the dev host: 567 checks passed, 2 failed; the 2
+were the animation sequence/timing checks of `anim-full`, which passed in two re-runs and failed in a third while the shared
+machine had a load average near 40 (frame sampling by screenshot polling is load-sensitive; frame timing is compared within
+90 ms). Building freeglut and Mesa software GL was tried: freeglut is built from source, Mesa itself is not (the host's
+installed Mesa runtime is used with headers fetched at pinned hashes).
+
+Bugs found by these runs and fixed in the viewer: key presses shorter than one frame were lost and Shift+`i` toggled the
+overlay (the C binds lowercase characters only; the window now takes typed characters like `glutKeyboardFunc`); the screen
+size used to cap the window was fixed at 1920x1080 (now read through Xlib); the `vwebp_sdl` window was resizable (the C's is
+not) and its quit key could be missed on a tap.
+
+The `gui` feature adds two third-party dependencies to the viewer crate only: `minifb` (window, key and image presentation)
+and `x11-dl` (screen size; already a dependency of minifb). The library crates have none.
 
 ## Layout
 

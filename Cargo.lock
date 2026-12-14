@@ -927,6 +927,7 @@ dependencies = [
  "webp-oracle",
  "webp-tools",
  "webp-viewer",
+ "x11-dl",
 ]
 
 [[package]]
