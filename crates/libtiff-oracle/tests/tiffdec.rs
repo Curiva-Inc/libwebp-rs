@@ -306,7 +306,7 @@ fn tiffdec_matches_c_on_deflate() {
         }
         spec.compression = rng.pick(&[COMP_DEFLATE, COMP_ADOBE_DEFLATE]);
         spec.zip_level = rng.pick(&[0, 1, 6, 9]);
-        if spec.tile_w == 0 && rng.next() % 3 == 0 {
+        if spec.tile_w == 0 && rng.next().is_multiple_of(3) {
             spec.tile_w = 16;
             spec.tile_h = 16;
         }
@@ -318,7 +318,7 @@ fn tiffdec_matches_c_on_deflate() {
         files += 1;
         by_pred[spec.predictor as usize] += 1;
         tiled += (spec.tile_w != 0) as usize;
-        let (keep_alpha, use_argb) = (rng.next() % 2 == 0, rng.next() % 2 == 0);
+        let (keep_alpha, use_argb) = (rng.next().is_multiple_of(2), rng.next().is_multiple_of(2));
         if o::dec(&data, keep_alpha, use_argb, true).ok {
             decoded += 1;
         }

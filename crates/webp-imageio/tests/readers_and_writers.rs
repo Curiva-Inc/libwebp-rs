@@ -1,7 +1,6 @@
 //! Self-contained tests that need no C oracle: TIFF reader (functional smoke test; the differential tests against
 //! C libtiff are in crates/libtiff-oracle), PNG writer round trip (read back with the PNG reader), dispatch and file
 //! helpers.
-use std::io::Cursor;
 use webp::dec::buffer::{WebPDecBuffer, WebPRGBABuffer, MODE_RGB, MODE_RGBA};
 use webp::enc::picture::webp_picture_init;
 use webp_imageio::image_dec::{
