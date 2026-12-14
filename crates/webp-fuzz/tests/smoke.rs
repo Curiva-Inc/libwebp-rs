@@ -21,12 +21,13 @@ fn smoke_every_harness() {
     let out_dir = std::env::temp_dir().join(format!("webp-fuzz-smoke-{}", std::process::id()));
     let next = AtomicUsize::new(0);
     let results = Mutex::new(Vec::new());
-    // The C readers and the port's image readers print diagnostics for malformed input; keep the test log quiet.
-    // SAFETY: duplicating and redirecting file descriptor 2 for the duration of the run, then restoring it.
-    let saved = unsafe { dup(2) };
+    // The C readers and the port's image readers print diagnostics for malformed input; keep the test log quiet (the C webpinfo also prints to stdout).
+    // SAFETY: duplicating and redirecting file descriptors 1 and 2 for the duration of the run, then restoring them.
+    let (saved1, saved2) = unsafe { (dup(1), dup(2)) };
     unsafe {
         let n = open(c"/dev/null".as_ptr(), 1);
         if n >= 0 {
+            dup2(n, 1);
             dup2(n, 2);
             close(n);
         }
@@ -45,10 +46,12 @@ fn smoke_every_harness() {
             });
         }
     });
-    // SAFETY: restoring the descriptor saved above.
+    // SAFETY: restoring the descriptors saved above.
     unsafe {
-        dup2(saved, 2);
-        close(saved);
+        dup2(saved1, 1);
+        dup2(saved2, 2);
+        close(saved1);
+        close(saved2);
     }
     let mut failures = Vec::new();
     let mut results = results.into_inner().unwrap();
