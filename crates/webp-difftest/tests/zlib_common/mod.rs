@@ -131,3 +131,25 @@ pub fn mutate(data: &[u8], rng: &mut Rng) -> Vec<u8> {
     }
     v
 }
+
+/// Directory of the libwebp test-data checkout: `$WEBP_TEST_DATA`, else `<repo>/third_party/libwebp-test-data`.
+pub fn test_data_dir() -> std::path::PathBuf {
+    match std::env::var_os("WEBP_TEST_DATA") {
+        Some(p) => std::path::PathBuf::from(p),
+        None => std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/libwebp-test-data"),
+    }
+}
+
+/// Files with the given extension in the test-data directory, sorted. Panics when the directory is missing (the
+/// tests that need the corpus must not pass silently without it).
+pub fn test_data_files(ext: &str) -> Vec<std::path::PathBuf> {
+    let dir = test_data_dir();
+    let rd = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("test data directory {} unreadable ({e}); set WEBP_TEST_DATA", dir.display()));
+    let mut v: Vec<_> = rd
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some(ext))
+        .collect();
+    v.sort();
+    v
+}

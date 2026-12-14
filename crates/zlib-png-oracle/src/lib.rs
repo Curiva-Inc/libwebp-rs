@@ -1,4 +1,5 @@
 //! Safe wrappers over the ORIGINAL C zlib 1.3.1 (pinned) for differential tests. Test-only.
+pub mod pngwrite;
 use std::ffi::{c_char, c_int, c_long, c_ulong, c_void, CStr};
 
 #[allow(improper_ctypes)]
@@ -22,7 +23,6 @@ extern "C" {
     fn zp_adler(s: *mut c_void) -> c_ulong;
     fn zp_data_type(s: *mut c_void) -> c_int;
     fn zp_msg(s: *mut c_void) -> *const c_char;
-    fn zp_deflate_end(s: *mut c_void) -> c_int;
     fn zp_inflate_new(wbits: c_int, err: *mut c_int) -> *mut c_void;
     fn zp_inflate(s: *mut c_void, i: *const u8, il: u32, o: *mut u8, oc: u32, flush: c_int, ui: *mut u32, uo: *mut u32) -> c_int;
     fn zp_inflate_set_dictionary(s: *mut c_void, d: *const u8, n: u32) -> c_int;

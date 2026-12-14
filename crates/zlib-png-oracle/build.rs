@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 fn main() {
     println!("cargo:rerun-if-changed=c/zp_shim.c");
+    println!("cargo:rerun-if-changed=c/zp_pngwrite.c");
     println!("cargo:rerun-if-changed=build.rs");
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let tp = manifest.join("../../third_party");
@@ -45,6 +46,7 @@ fn main() {
         b.file(pdir.join(format!("{f}.c")));
     }
     b.file(manifest.join("c/zp_shim.c"));
+    b.file(manifest.join("c/zp_pngwrite.c"));
     b.compile("zlib_png_oracle");
     // Consumers that compile C against these headers (webp-imageio's pngdec.c) read DEP_ZLIB_PNG_ORACLE_INCLUDE.
     let sep = if cfg!(windows) { ";" } else { ":" };

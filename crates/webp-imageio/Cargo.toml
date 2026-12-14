@@ -17,6 +17,7 @@ oracle-codecs = ["oracle", "dep:zlib-png-oracle", "dep:mozjpeg-sys"]
 
 [dependencies]
 webp = { path = "../webp" }
+rs-libpng = { path = "../rs-libpng" }
 # PNG decoding/encoding: the pure-Rust reference implementation of the format (replaces libpng).
 png = "0.18"
 # JPEG decoding (replaces libjpeg); see jpegdec.rs for the IDCT/upsampling caveat.
