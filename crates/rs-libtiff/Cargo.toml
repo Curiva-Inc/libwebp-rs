@@ -1,0 +1,9 @@
+[package]
+name = "rs-libtiff"
+description = "Pure-Rust port of the part of libtiff (v4.7.2) that libwebp's imageio/tiffdec.c uses: directory reading, strip/tile decoding and the RGBA image reader."
+version.workspace = true
+edition.workspace = true
+license = "libtiff"
+publish = false
+
+[dependencies]
