@@ -52,6 +52,21 @@ macro_rules! upsample_func {
             bottom_dst: Option<&mut [u8]>,
             len: usize,
         ) {
+            #[cfg(target_arch = "mips")]
+            {
+                // C `WebPInitUpsamplers`: MSA (last, so it overrides) installs all 11 modes = these 7 functions.
+                if crate::dsp::cpu::have_msa() {
+                    return crate::dsp::upsampling_msa::$name(
+                        top_y, bottom_y, top_u, top_v, cur_u, cur_v, top_dst, bottom_dst, len,
+                    );
+                }
+                // C `WebPInitUpsamplers`: DSP R2 installs every slot.
+                if crate::dsp::cpu::have_mips_dsp_r2() {
+                    return crate::dsp::upsampling_mips_dsp_r2::$name(
+                        top_y, bottom_y, top_u, top_v, cur_u, cur_v, top_dst, bottom_dst, len,
+                    );
+                }
+            }
             #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
             {
                 // C `WebPInitUpsamplers`: SSE2 for every slot, SSE4.1 overrides the RGB/BGR slots.
@@ -299,6 +314,13 @@ yuv444_func!(webp_yuv444_to_rgb565_c, vp8_yuv_to_rgb565, 2);
 macro_rules! yuv444_dispatch {
     ($name:ident, $c:ident) => {
         pub fn $name(y: &[u8], u: &[u8], v: &[u8], dst: &mut [u8], len: usize) {
+            #[cfg(target_arch = "mips")]
+            {
+                // C `WebPInitYUV444Converters`: DSP R2 installs every slot.
+                if super::cpu::have_mips_dsp_r2() {
+                    return super::upsampling_mips_dsp_r2::$name(y, u, v, dst, len);
+                }
+            }
             #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
             {
                 if super::cpu::have_sse2() {
@@ -311,6 +333,13 @@ macro_rules! yuv444_dispatch {
     // Variant whose slot is also overridden by SSE4.1.
     ($name:ident, $c:ident, sse41) => {
         pub fn $name(y: &[u8], u: &[u8], v: &[u8], dst: &mut [u8], len: usize) {
+            #[cfg(target_arch = "mips")]
+            {
+                // C `WebPInitYUV444Converters`: DSP R2 installs every slot.
+                if super::cpu::have_mips_dsp_r2() {
+                    return super::upsampling_mips_dsp_r2::$name(y, u, v, dst, len);
+                }
+            }
             #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
             {
                 if super::cpu::have_sse4_1() {

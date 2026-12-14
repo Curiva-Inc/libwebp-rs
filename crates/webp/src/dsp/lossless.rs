@@ -311,6 +311,21 @@ pub fn vp8l_predictor(mode: usize) -> PredictorFn {
             _ => {}
         }
     }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        match mode {
+            5 => return super::lossless_mips_dsp_r2::vp8l_predictor5,
+            6 => return super::lossless_mips_dsp_r2::vp8l_predictor6,
+            7 => return super::lossless_mips_dsp_r2::vp8l_predictor7,
+            8 => return super::lossless_mips_dsp_r2::vp8l_predictor8,
+            9 => return super::lossless_mips_dsp_r2::vp8l_predictor9,
+            10 => return super::lossless_mips_dsp_r2::vp8l_predictor10,
+            11 => return super::lossless_mips_dsp_r2::vp8l_predictor11,
+            12 => return super::lossless_mips_dsp_r2::vp8l_predictor12,
+            13 => return super::lossless_mips_dsp_r2::vp8l_predictor13,
+            _ => {}
+        }
+    }
     match mode {
         1 => vp8l_predictor1,
         2 => vp8l_predictor2,
@@ -591,6 +606,15 @@ pub fn vp8l_add_green_to_blue_and_red(src: &[u32], num_pixels: usize, dst: &mut 
             return super::lossless_sse2::vp8l_add_green_to_blue_and_red(src, num_pixels, dst);
         }
     }
+    // C `VP8LDspInit`: the MSA init runs after (and overrides) the DSP R2 one.
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::lossless_msa::vp8l_add_green_to_blue_and_red(src, num_pixels, dst);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::lossless_mips_dsp_r2::vp8l_add_green_to_blue_and_red(src, num_pixels, dst);
+    }
     vp8l_add_green_to_blue_and_red_c(src, num_pixels, dst)
 }
 
@@ -649,6 +673,15 @@ pub fn vp8l_transform_color_inverse(
         if super::cpu::have_sse2() {
             return super::lossless_sse2::vp8l_transform_color_inverse(m, src, num_pixels, dst);
         }
+    }
+    // C `VP8LDspInit`: the MSA init runs after (and overrides) the DSP R2 one.
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::lossless_msa::vp8l_transform_color_inverse(m, src, num_pixels, dst);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::lossless_mips_dsp_r2::vp8l_transform_color_inverse(m, src, num_pixels, dst);
     }
     vp8l_transform_color_inverse_c(m, src, num_pixels, dst)
 }
@@ -778,6 +811,10 @@ pub fn vp8l_map_color_32b(
     y_end: usize,
     width: usize,
 ) {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::lossless_mips_dsp_r2::vp8l_map_color_32b(src, color_map, dst, y_start, y_end, width);
+    }
     map_color_generic(
         src,
         color_map,
@@ -800,6 +837,10 @@ pub fn vp8l_map_color_8b(
     y_end: usize,
     width: usize,
 ) {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::lossless_mips_dsp_r2::vp8l_map_color_8b(src, color_map, dst, y_start, y_end, width);
+    }
     map_color_generic(
         src,
         color_map,
@@ -957,6 +998,15 @@ pub fn vp8l_convert_bgra_to_rgb(src: &[u32], num_pixels: usize, dst: &mut [u8]) 
             return super::lossless_sse2::vp8l_convert_bgra_to_rgb(src, num_pixels, dst);
         }
     }
+    // C `VP8LDspInit`: the MSA init runs after (and overrides) the DSP R2 one.
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::lossless_msa::vp8l_convert_bgra_to_rgb(src, num_pixels, dst);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::lossless_mips_dsp_r2::vp8l_convert_bgra_to_rgb(src, num_pixels, dst);
+    }
     vp8l_convert_bgra_to_rgb_c(src, num_pixels, dst)
 }
 
@@ -989,6 +1039,15 @@ pub fn vp8l_convert_bgra_to_rgba(src: &[u32], num_pixels: usize, dst: &mut [u8])
             return super::lossless_sse2::vp8l_convert_bgra_to_rgba(src, num_pixels, dst);
         }
     }
+    // C `VP8LDspInit`: the MSA init runs after (and overrides) the DSP R2 one.
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::lossless_msa::vp8l_convert_bgra_to_rgba(src, num_pixels, dst);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::lossless_mips_dsp_r2::vp8l_convert_bgra_to_rgba(src, num_pixels, dst);
+    }
     vp8l_convert_bgra_to_rgba_c(src, num_pixels, dst)
 }
 
@@ -998,6 +1057,10 @@ pub fn vp8l_convert_bgra_to_rgba4444(src: &[u32], num_pixels: usize, dst: &mut [
         if super::cpu::have_sse2() {
             return super::lossless_sse2::vp8l_convert_bgra_to_rgba4444(src, num_pixels, dst);
         }
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::lossless_mips_dsp_r2::vp8l_convert_bgra_to_rgba4444(src, num_pixels, dst);
     }
     vp8l_convert_bgra_to_rgba4444_c(src, num_pixels, dst)
 }
@@ -1022,6 +1085,10 @@ pub fn vp8l_convert_bgra_to_rgb565(src: &[u32], num_pixels: usize, dst: &mut [u8
         if super::cpu::have_sse2() {
             return super::lossless_sse2::vp8l_convert_bgra_to_rgb565(src, num_pixels, dst);
         }
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::lossless_mips_dsp_r2::vp8l_convert_bgra_to_rgb565(src, num_pixels, dst);
     }
     vp8l_convert_bgra_to_rgb565_c(src, num_pixels, dst)
 }
@@ -1070,6 +1137,15 @@ pub fn vp8l_convert_bgra_to_bgr(src: &[u32], num_pixels: usize, dst: &mut [u8]) 
         if super::cpu::have_sse2() {
             return super::lossless_sse2::vp8l_convert_bgra_to_bgr(src, num_pixels, dst);
         }
+    }
+    // C `VP8LDspInit`: the MSA init runs after (and overrides) the DSP R2 one.
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::lossless_msa::vp8l_convert_bgra_to_bgr(src, num_pixels, dst);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::lossless_mips_dsp_r2::vp8l_convert_bgra_to_bgr(src, num_pixels, dst);
     }
     vp8l_convert_bgra_to_bgr_c(src, num_pixels, dst)
 }

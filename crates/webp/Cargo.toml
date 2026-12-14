@@ -7,3 +7,10 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+
+[features]
+# The MIPS backends are plain safe Rust (they compile and are tested on every host); on a 32-bit MIPS target they are
+# dispatched to like the C does at build time. Stable Rust cannot detect the DSP R2 / MSA ASEs, so select them here to
+# match the CPU the binary targets (the C picks them from the compiler's __mips_dsp_rev / __mips_msa).
+mips-dsp-r2 = []
+mips-msa = []
