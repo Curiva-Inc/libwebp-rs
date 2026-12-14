@@ -14,7 +14,11 @@ fn to_eof(m: oj::EofMode) -> rj::EofMode {
 }
 
 fn nsym(bits: &[u8; 17]) -> usize {
-    bits[1..].iter().map(|&b| b as usize).sum::<usize>().min(256)
+    bits[1..]
+        .iter()
+        .map(|&b| b as usize)
+        .sum::<usize>()
+        .min(256)
 }
 
 struct Run {
@@ -49,7 +53,9 @@ fn snapshot(cinfo: &mut Decompress, r: &mut DecodeResult, o: &DecodeOptions, run
         r.max_h_samp_factor = cinfo.max_h_samp_factor;
         r.max_v_samp_factor = cinfo.max_v_samp_factor;
         r.total_imcu_rows = cinfo.total_iMCU_rows;
-        let n = (cinfo.num_components.max(0) as usize).min(cinfo.comp_info.len()).min(10);
+        let n = (cinfo.num_components.max(0) as usize)
+            .min(cinfo.comp_info.len())
+            .min(10);
         for p in cinfo.comp_info.iter().take(n) {
             r.components.push(oj::ComponentInfo {
                 component_id: p.component_id,
@@ -68,13 +74,22 @@ fn snapshot(cinfo: &mut Decompress, r: &mut DecodeResult, o: &DecodeOptions, run
         }
         for i in 0..4 {
             if let Some(q) = &cinfo.quant_tbl_ptrs[i] {
-                r.quant_tables[i] = Some(oj::QuantTable { quantval: q.quantval, sent_table: q.sent_table });
+                r.quant_tables[i] = Some(oj::QuantTable {
+                    quantval: q.quantval,
+                    sent_table: q.sent_table,
+                });
             }
             if let Some(h) = &cinfo.dc_huff_tbl_ptrs[i] {
-                r.dc_huff_tables[i] = Some(oj::HuffTable { bits: h.bits, huffval: h.huffval[..nsym(&h.bits)].to_vec() });
+                r.dc_huff_tables[i] = Some(oj::HuffTable {
+                    bits: h.bits,
+                    huffval: h.huffval[..nsym(&h.bits)].to_vec(),
+                });
             }
             if let Some(h) = &cinfo.ac_huff_tbl_ptrs[i] {
-                r.ac_huff_tables[i] = Some(oj::HuffTable { bits: h.bits, huffval: h.huffval[..nsym(&h.bits)].to_vec() });
+                r.ac_huff_tables[i] = Some(oj::HuffTable {
+                    bits: h.bits,
+                    huffval: h.huffval[..nsym(&h.bits)].to_vec(),
+                });
             }
         }
         r.arith_dc_l = cinfo.arith_dc_L;
@@ -162,7 +177,11 @@ fn steps(
         return Err(cinfo.errexit(msg::JERR_BAD_PRECISION, &[cinfo.data_precision]));
     }
     let stride = cinfo.output_width as usize * cinfo.output_components as usize;
-    let per = if o.rows_per_call == 0 { 1 } else { o.rows_per_call } as usize;
+    let per = if o.rows_per_call == 0 {
+        1
+    } else {
+        o.rows_per_call
+    } as usize;
     let mut bufs: Vec<Vec<u8>> = vec![vec![0u8; stride]; per];
     while cinfo.output_scanline < cinfo.output_height
         && o.max_rows.is_none_or(|m| cinfo.output_scanline < m)
@@ -186,7 +205,11 @@ fn steps(
         for b in bufs.iter().take(n) {
             r.pixels.extend_from_slice(b);
         }
-        r.rows_read = r.pixels.len().checked_div(stride).map_or(cinfo.output_scanline, |v| v as u32);
+        r.rows_read = r
+            .pixels
+            .len()
+            .checked_div(stride)
+            .map_or(cinfo.output_scanline, |v| v as u32);
     }
     if r.zero_read || r.pixel_limit_hit {
         return Ok(());
@@ -208,14 +231,21 @@ fn steps(
 
 /// The Rust-port counterpart of `libjpeg_oracle::decode`.
 pub fn rs_decode(data: &[u8], o: &DecodeOptions) -> DecodeResult {
-    let mut r = DecodeResult { finish_result: -1, start_decompress_result: -1, read_header_result: -1, ..Default::default() };
+    let mut r = DecodeResult {
+        finish_result: -1,
+        start_decompress_result: -1,
+        read_header_result: -1,
+        ..Default::default()
+    };
     if o.require_soi && (data.len() < 2 || data[0] != 0xFF || data[1] != 0xD8) {
         r.precheck_failed = true;
         return r;
     }
     let mut cinfo = Decompress::new(data, to_eof(o.eof_mode));
     cinfo.err.output = rj::error::OutputMode::Silent;
-    let mut run = Run { snapshot_done: false };
+    let mut run = Run {
+        snapshot_done: false,
+    };
     if let Err(e) = steps(&mut cinfo, &mut r, o, &mut run) {
         r.ok = false;
         r.error_code = e.code;
@@ -229,7 +259,10 @@ pub fn rs_decode(data: &[u8], o: &DecodeOptions) -> DecodeResult {
         .warnings
         .iter()
         .take(4096)
-        .map(|w| oj::Warning { code: w.code, parms: w.parm })
+        .map(|w| oj::Warning {
+            code: w.code,
+            parms: w.parm,
+        })
         .collect();
     r.output_scanline = cinfo.output_scanline;
     r.input_scan_number = cinfo.input_scan_number;
@@ -276,17 +309,31 @@ pub fn diff(c: &DecodeResult, r: &DecodeResult) -> Option<String> {
             if c.$f != r.$f { return Some(format!("{}: C {:?} vs Rust {:?}", stringify!($f), c.$f, r.$f)); }
         )+};
     }
-    chk!(ok, precheck_failed, error_code, error_message, header_done, read_header_result);
+    chk!(
+        ok,
+        precheck_failed,
+        error_code,
+        error_message,
+        header_done,
+        read_header_result
+    );
     chk!(num_warnings);
     if !c.ok {
         chk!(stage);
     }
     let n = nparms(c.error_code);
     if c.error_code != 0 && c.error_parms[..n] != r.error_parms[..n] {
-        return Some(format!("error_parms: C {:?} vs Rust {:?}", &c.error_parms[..n], &r.error_parms[..n]));
+        return Some(format!(
+            "error_parms: C {:?} vs Rust {:?}",
+            &c.error_parms[..n],
+            &r.error_parms[..n]
+        ));
     }
     if c.warnings.len() != r.warnings.len() {
-        return Some(format!("warnings len: C {:?} vs Rust {:?}", c.warnings, r.warnings));
+        return Some(format!(
+            "warnings len: C {:?} vs Rust {:?}",
+            c.warnings, r.warnings
+        ));
     }
     for (a, b) in c.warnings.iter().zip(&r.warnings) {
         let n = nparms(a.code);
@@ -295,18 +342,62 @@ pub fn diff(c: &DecodeResult, r: &DecodeResult) -> Option<String> {
         }
     }
     chk!(
-        image_width, image_height, num_components, jpeg_color_space, data_precision, progressive_mode, arith_code,
-        lossless, restart_interval, saw_jfif_marker, jfif_major_version, jfif_minor_version, density_unit, x_density,
-        y_density, saw_adobe_marker, adobe_transform, ccir601_sampling, max_h_samp_factor, max_v_samp_factor,
-        total_imcu_rows, arith_dc_l, arith_dc_u, arith_ac_k, quant_tables, dc_huff_tables, ac_huff_tables,
-        markers, marker_original_lengths, icc_attempted, icc_profile, icc_error_code,
-        output_scanline, input_scan_number, input_imcu_row, output_scan_number, output_imcu_row, unread_marker,
-        bytes_consumed, bytes_in_buffer, fake_eoi_inserted, zero_read, finish_result, aborted, stage, rows_read,
-        start_done, start_decompress_result,
+        image_width,
+        image_height,
+        num_components,
+        jpeg_color_space,
+        data_precision,
+        progressive_mode,
+        arith_code,
+        lossless,
+        restart_interval,
+        saw_jfif_marker,
+        jfif_major_version,
+        jfif_minor_version,
+        density_unit,
+        x_density,
+        y_density,
+        saw_adobe_marker,
+        adobe_transform,
+        ccir601_sampling,
+        max_h_samp_factor,
+        max_v_samp_factor,
+        total_imcu_rows,
+        arith_dc_l,
+        arith_dc_u,
+        arith_ac_k,
+        quant_tables,
+        dc_huff_tables,
+        ac_huff_tables,
+        markers,
+        marker_original_lengths,
+        icc_attempted,
+        icc_profile,
+        icc_error_code,
+        output_scanline,
+        input_scan_number,
+        input_imcu_row,
+        output_scan_number,
+        output_imcu_row,
+        unread_marker,
+        bytes_consumed,
+        bytes_in_buffer,
+        fake_eoi_inserted,
+        zero_read,
+        finish_result,
+        aborted,
+        stage,
+        rows_read,
+        start_done,
+        start_decompress_result,
     );
     // components: compare the fields both sides fill
     if c.components.len() != r.components.len() {
-        return Some(format!("components len {} vs {}", c.components.len(), r.components.len()));
+        return Some(format!(
+            "components len {} vs {}",
+            c.components.len(),
+            r.components.len()
+        ));
     }
     for (i, (a, b)) in c.components.iter().zip(&r.components).enumerate() {
         let mut a2 = a.clone();
@@ -322,8 +413,17 @@ pub fn diff(c: &DecodeResult, r: &DecodeResult) -> Option<String> {
     }
     if c.start_done {
         chk!(
-            output_width, output_height, out_color_components, output_components, rec_outbuf_height, out_color_space,
-            scale_num, scale_denom, min_dct_scaled_size, read_api_used, sample_size
+            output_width,
+            output_height,
+            out_color_components,
+            output_components,
+            rec_outbuf_height,
+            out_color_space,
+            scale_num,
+            scale_denom,
+            min_dct_scaled_size,
+            read_api_used,
+            sample_size
         );
     }
     if c.pixels != r.pixels {
@@ -384,7 +484,16 @@ pub enum Mode {
     MultiScan,
 }
 
-pub const SAMPS: [Samp; 8] = [Samp::S444, Samp::S422, Samp::S420, Samp::S440, Samp::S411, Samp::S410, Samp::Gray, Samp::Odd];
+pub const SAMPS: [Samp; 8] = [
+    Samp::S444,
+    Samp::S422,
+    Samp::S420,
+    Samp::S440,
+    Samp::S411,
+    Samp::S410,
+    Samp::Gray,
+    Samp::Odd,
+];
 pub const MODES: [Mode; 10] = [
     Mode::Baseline,
     Mode::Progressive,
@@ -398,11 +507,29 @@ pub const MODES: [Mode; 10] = [
     Mode::MultiScan,
 ];
 
-pub fn params(w: u32, h: u32, samp: Samp, mode: Mode, quality: i32, kind: oj::SynthKind, seed: u64) -> oj::CompressParams {
+pub fn params(
+    w: u32,
+    h: u32,
+    samp: Samp,
+    mode: Mode,
+    quality: i32,
+    kind: oj::SynthKind,
+    seed: u64,
+) -> oj::CompressParams {
     let gray = matches!(samp, Samp::Gray);
     let nc = if gray { 1 } else { 3 };
     let px = oj::synth_image(w, h, nc, seed, kind);
-    let mut p = oj::CompressParams::new8(w, h, nc, if gray { oj::jcs::GRAYSCALE } else { oj::jcs::RGB }, px);
+    let mut p = oj::CompressParams::new8(
+        w,
+        h,
+        nc,
+        if gray {
+            oj::jcs::GRAYSCALE
+        } else {
+            oj::jcs::RGB
+        },
+        px,
+    );
     p.quality = Some(quality);
     p.sampling = match samp {
         Samp::S444 => Some(vec![(1, 1), (1, 1), (1, 1)]),
@@ -436,7 +563,13 @@ pub fn params(w: u32, h: u32, samp: Samp, mode: Mode, quality: i32, kind: oj::Sy
         Mode::MultiScan => {
             p.scan_script = Some(
                 (0..nc as i32)
-                    .map(|c| oj::ScanInfo { comps: vec![c], ss: 0, se: 63, ah: 0, al: 0 })
+                    .map(|c| oj::ScanInfo {
+                        comps: vec![c],
+                        ss: 0,
+                        se: 63,
+                        ah: 0,
+                        al: 0,
+                    })
                     .collect(),
             )
         }
@@ -447,13 +580,38 @@ pub fn params(w: u32, h: u32, samp: Samp, mode: Mode, quality: i32, kind: oj::Sy
 /// A reproducible corpus of JPEG files produced by the original libjpeg compressor.
 pub fn build_corpus(random_extra: usize) -> Vec<(String, Vec<u8>)> {
     let mut out = Vec::new();
-    let kinds = [oj::SynthKind::Photo, oj::SynthKind::Noise, oj::SynthKind::Gradient, oj::SynthKind::Flat];
-    let sizes: [(u32, u32); 12] =
-        [(1, 1), (2, 3), (8, 8), (9, 9), (15, 17), (16, 16), (17, 19), (33, 31), (64, 48), (100, 75), (5, 70), (130, 3)];
+    let kinds = [
+        oj::SynthKind::Photo,
+        oj::SynthKind::Noise,
+        oj::SynthKind::Gradient,
+        oj::SynthKind::Flat,
+    ];
+    let sizes: [(u32, u32); 12] = [
+        (1, 1),
+        (2, 3),
+        (8, 8),
+        (9, 9),
+        (15, 17),
+        (16, 16),
+        (17, 19),
+        (33, 31),
+        (64, 48),
+        (100, 75),
+        (5, 70),
+        (130, 3),
+    ];
     // full cross of sampling x mode at one size
     for (si, &s) in SAMPS.iter().enumerate() {
         for (mi, &m) in MODES.iter().enumerate() {
-            let p = params(33, 31, s, m, 75, oj::SynthKind::Photo, 1 + si as u64 * 16 + mi as u64);
+            let p = params(
+                33,
+                31,
+                s,
+                m,
+                75,
+                oj::SynthKind::Photo,
+                1 + si as u64 * 16 + mi as u64,
+            );
             if let Ok(j) = oj::compress(&p) {
                 out.push((format!("cross {:?} {:?}", s, m), j));
             }
@@ -461,7 +619,10 @@ pub fn build_corpus(random_extra: usize) -> Vec<(String, Vec<u8>)> {
     }
     // quality sweep 1..=100 (420 baseline and 444 progressive)
     for q in 1..=100 {
-        for (s, m) in [(Samp::S420, Mode::Baseline), (Samp::S444, Mode::Progressive)] {
+        for (s, m) in [
+            (Samp::S420, Mode::Baseline),
+            (Samp::S444, Mode::Progressive),
+        ] {
             let p = params(48, 40, s, m, q, kinds[(q % 4) as usize], 1000 + q as u64);
             if let Ok(j) = oj::compress(&p) {
                 out.push((format!("quality {q} {:?} {:?}", s, m), j));
@@ -501,7 +662,10 @@ pub fn build_corpus(random_extra: usize) -> Vec<(String, Vec<u8>)> {
         let k = kinds[rng.below(4) as usize];
         let p = params(w, h, s, m, q, k, 5000 + i as u64);
         if let Ok(j) = oj::compress(&p) {
-            out.push((format!("random#{i} {w}x{h} {:?} {:?} q{q} {:?}", s, m, k), j));
+            out.push((
+                format!("random#{i} {w}x{h} {:?} {:?} q{q} {:?}", s, m, k),
+                j,
+            ));
         }
     }
     out
@@ -560,13 +724,44 @@ pub fn build_special_corpus() -> Vec<(String, Vec<u8>)> {
     for (nm, markers, iccp, comment) in [
         ("exif", vec![(0xE1u8, exif.clone())], None, None),
         ("xmp", vec![(0xE1, xmp.clone())], None, None),
-        ("exif+xmp+exif", vec![(0xE1, exif.clone()), (0xE1, xmp.clone()), (0xE1, exif.clone())], None, None),
+        (
+            "exif+xmp+exif",
+            vec![
+                (0xE1, exif.clone()),
+                (0xE1, xmp.clone()),
+                (0xE1, exif.clone()),
+            ],
+            None,
+            None,
+        ),
         ("icc", vec![], Some(icc.clone()), None),
-        ("icc+exif+com", vec![(0xE1, exif.clone())], Some(icc[..70_000].to_vec()), Some(b"hello".to_vec())),
-        ("app0-app15", (0xE0u8..=0xEF).map(|m| (m, vec![m; 20 + m as usize])).collect(), None, None),
+        (
+            "icc+exif+com",
+            vec![(0xE1, exif.clone())],
+            Some(icc[..70_000].to_vec()),
+            Some(b"hello".to_vec()),
+        ),
+        (
+            "app0-app15",
+            (0xE0u8..=0xEF)
+                .map(|m| (m, vec![m; 20 + m as usize]))
+                .collect(),
+            None,
+            None,
+        ),
         ("big-app1", vec![(0xE1, vec![0x55; 65000])], None, None),
-        ("icc-bad-sig", vec![(0xE2, [&b"ICC_PROFILX\0"[..], &[1, 1, 9, 9, 9][..]].concat())], None, None),
-        ("icc-seq0", vec![(0xE2, [&b"ICC_PROFILE\0"[..], &[0, 1, 9, 9, 9][..]].concat())], None, None),
+        (
+            "icc-bad-sig",
+            vec![(0xE2, [&b"ICC_PROFILX\0"[..], &[1, 1, 9, 9, 9][..]].concat())],
+            None,
+            None,
+        ),
+        (
+            "icc-seq0",
+            vec![(0xE2, [&b"ICC_PROFILE\0"[..], &[0, 1, 9, 9, 9][..]].concat())],
+            None,
+            None,
+        ),
         (
             "icc-dup",
             vec![
@@ -611,7 +806,8 @@ pub fn build_special_corpus() -> Vec<(String, Vec<u8>)> {
 
 /// The libjpeg-turbo test images shipped with the pinned source (skipped if `scripts/fetch-libjpeg.sh` was not run).
 pub fn real_images() -> Vec<(String, Vec<u8>)> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/libjpeg-turbo/testimages");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../third_party/libjpeg-turbo/testimages");
     let mut v = Vec::new();
     if let Ok(rd) = std::fs::read_dir(&dir) {
         let mut names: Vec<_> = rd.filter_map(|e| e.ok()).map(|e| e.path()).collect();

@@ -51,7 +51,11 @@ impl Br {
     /// C: `BITREAD_LOAD_STATE`.
     #[inline]
     pub fn load(cinfo: &Decompress, perm: &BitreadPerm) -> Br {
-        Br { pos: cinfo.src.pos, get_buffer: perm.get_buffer, bits_left: perm.bits_left }
+        Br {
+            pos: cinfo.src.pos,
+            get_buffer: perm.get_buffer,
+            bits_left: perm.bits_left,
+        }
     }
 
     /// C: `BITREAD_SAVE_STATE`.
@@ -75,13 +79,16 @@ impl Br {
     #[inline]
     pub fn get_bits(&mut self, nbits: i32) -> i32 {
         self.bits_left = self.bits_left.wrapping_sub(nbits);
-        ((self.get_buffer.wrapping_shr(self.bits_left as u32)) as i32) & ((1i32.wrapping_shl(nbits as u32)).wrapping_sub(1))
+        ((self.get_buffer.wrapping_shr(self.bits_left as u32)) as i32)
+            & ((1i32.wrapping_shl(nbits as u32)).wrapping_sub(1))
     }
 
     /// C: `PEEK_BITS(nbits)`.
     #[inline]
     pub fn peek_bits(&self, nbits: i32) -> i32 {
-        ((self.get_buffer.wrapping_shr(self.bits_left.wrapping_sub(nbits) as u32)) as i32)
+        ((self
+            .get_buffer
+            .wrapping_shr(self.bits_left.wrapping_sub(nbits) as u32)) as i32)
             & ((1i32.wrapping_shl(nbits as u32)).wrapping_sub(1))
     }
 
@@ -125,13 +132,21 @@ fn add_huff_table(
     bits: &[u8; 17],
     val: &[u8],
 ) -> Result<()> {
-    let exists = if is_dc { cinfo.dc_huff_tbl_ptrs[idx].is_some() } else { cinfo.ac_huff_tbl_ptrs[idx].is_some() };
+    let exists = if is_dc {
+        cinfo.dc_huff_tbl_ptrs[idx].is_some()
+    } else {
+        cinfo.ac_huff_tbl_ptrs[idx].is_some()
+    };
     if exists {
         // `else if (cinfo->is_decompressor) return;`
         return Ok(());
     }
     // jpeg_alloc_huff_table: fresh table (contents uninitialised in C, fully written below).
-    let mut tbl = JHuffTbl { bits: *bits, huffval: [0; 256], sent_table: false };
+    let mut tbl = JHuffTbl {
+        bits: *bits,
+        huffval: [0; 256],
+        sent_table: false,
+    };
     let mut nsymbols: i32 = 0;
     for len in 1..=16 {
         nsymbols += bits[len] as i32;
@@ -156,27 +171,31 @@ pub fn std_huff_tables(cinfo: &mut Decompress) -> Result<()> {
     const VAL_DC_CHROMINANCE: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
     const BITS_AC_LUMINANCE: [u8; 17] = [0, 0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 0x7d];
     const VAL_AC_LUMINANCE: [u8; 162] = [
-        0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21, 0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07, 0x22, 0x71,
-        0x14, 0x32, 0x81, 0x91, 0xa1, 0x08, 0x23, 0x42, 0xb1, 0xc1, 0x15, 0x52, 0xd1, 0xf0, 0x24, 0x33, 0x62, 0x72,
-        0x82, 0x09, 0x0a, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x34, 0x35, 0x36, 0x37,
-        0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59,
-        0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x83,
-        0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3,
-        0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3,
-        0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe1, 0xe2,
-        0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0xfa,
+        0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21, 0x31, 0x41, 0x06, 0x13, 0x51, 0x61,
+        0x07, 0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xa1, 0x08, 0x23, 0x42, 0xb1, 0xc1, 0x15, 0x52,
+        0xd1, 0xf0, 0x24, 0x33, 0x62, 0x72, 0x82, 0x09, 0x0a, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x25,
+        0x26, 0x27, 0x28, 0x29, 0x2a, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45,
+        0x46, 0x47, 0x48, 0x49, 0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x63, 0x64,
+        0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x83,
+        0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99,
+        0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6,
+        0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3,
+        0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe1, 0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8,
+        0xe9, 0xea, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0xfa,
     ];
     const BITS_AC_CHROMINANCE: [u8; 17] = [0, 0, 2, 1, 2, 4, 4, 3, 4, 7, 5, 4, 4, 0, 1, 2, 0x77];
     const VAL_AC_CHROMINANCE: [u8; 162] = [
-        0x00, 0x01, 0x02, 0x03, 0x11, 0x04, 0x05, 0x21, 0x31, 0x06, 0x12, 0x41, 0x51, 0x07, 0x61, 0x71, 0x13, 0x22,
-        0x32, 0x81, 0x08, 0x14, 0x42, 0x91, 0xa1, 0xb1, 0xc1, 0x09, 0x23, 0x33, 0x52, 0xf0, 0x15, 0x62, 0x72, 0xd1,
-        0x0a, 0x16, 0x24, 0x34, 0xe1, 0x25, 0xf1, 0x17, 0x18, 0x19, 0x1a, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x35, 0x36,
-        0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58,
-        0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a,
-        0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a,
-        0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba,
-        0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda,
-        0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0xfa,
+        0x00, 0x01, 0x02, 0x03, 0x11, 0x04, 0x05, 0x21, 0x31, 0x06, 0x12, 0x41, 0x51, 0x07, 0x61,
+        0x71, 0x13, 0x22, 0x32, 0x81, 0x08, 0x14, 0x42, 0x91, 0xa1, 0xb1, 0xc1, 0x09, 0x23, 0x33,
+        0x52, 0xf0, 0x15, 0x62, 0x72, 0xd1, 0x0a, 0x16, 0x24, 0x34, 0xe1, 0x25, 0xf1, 0x17, 0x18,
+        0x19, 0x1a, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44,
+        0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x63,
+        0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a,
+        0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97,
+        0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4,
+        0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca,
+        0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7,
+        0xe8, 0xe9, 0xea, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0xfa,
     ];
 
     add_huff_table(cinfo, true, 0, &BITS_DC_LUMINANCE, &VAL_DC_LUMINANCE)?;
@@ -303,7 +322,8 @@ pub fn jpeg_make_d_derived_tbl(
             let mut lookbits = (huffcode[p] << (HUFF_LOOKAHEAD as usize - l)) as i32;
             let mut ctr = 1i32 << (HUFF_LOOKAHEAD as usize - l);
             while ctr > 0 {
-                dtbl.lookup[lookbits as usize] = ((l as i32) << HUFF_LOOKAHEAD) | htbl.huffval[p] as i32;
+                dtbl.lookup[lookbits as usize] =
+                    ((l as i32) << HUFF_LOOKAHEAD) | htbl.huffval[p] as i32;
                 lookbits += 1;
                 ctr -= 1;
             }
@@ -391,7 +411,12 @@ pub fn jpeg_fill_bit_buffer(cinfo: &mut Decompress, br: &mut Br, nbits: i32) -> 
 
 /// C: `jpeg_huff_decode`: out-of-line Huffman code decoding. `min_bits` = the number of bits already known to be
 /// part of the code.
-pub fn jpeg_huff_decode(cinfo: &mut Decompress, br: &mut Br, htbl: &DDerivedTbl, min_bits: i32) -> Result<i32> {
+pub fn jpeg_huff_decode(
+    cinfo: &mut Decompress,
+    br: &mut Br,
+    htbl: &DDerivedTbl,
+    min_bits: i32,
+) -> Result<i32> {
     let mut l = min_bits;
 
     // HUFF_DECODE has determined that the code is at least min_bits bits long, so fetch that many in one swoop.
@@ -471,14 +496,17 @@ impl Fast {
 
     #[inline]
     fn peek_bits(&self, nbits: i32) -> i32 {
-        ((self.get_buffer.wrapping_shr(self.bits_left.wrapping_sub(nbits) as u32)) as i32)
+        ((self
+            .get_buffer
+            .wrapping_shr(self.bits_left.wrapping_sub(nbits) as u32)) as i32)
             & ((1i32.wrapping_shl(nbits as u32)).wrapping_sub(1))
     }
 
     #[inline]
     fn get_bits(&mut self, nbits: i32) -> i32 {
         self.bits_left = self.bits_left.wrapping_sub(nbits);
-        ((self.get_buffer.wrapping_shr(self.bits_left as u32)) as i32) & ((1i32.wrapping_shl(nbits as u32)).wrapping_sub(1))
+        ((self.get_buffer.wrapping_shr(self.bits_left as u32)) as i32)
+            & ((1i32.wrapping_shl(nbits as u32)).wrapping_sub(1))
     }
 
     /// C: `HUFF_DECODE_FAST(s, nb, htbl)`.
@@ -502,7 +530,9 @@ impl Fast {
             if nb > 16 {
                 s = 0;
             } else {
-                s = htbl.pub_huffval[((s as i64 + htbl.valoffset[nb as usize]) as i32 & 0xFF) as usize] as i32;
+                s = htbl.pub_huffval
+                    [((s as i64 + htbl.valoffset[nb as usize]) as i32 & 0xFF) as usize]
+                    as i32;
             }
         }
         s
@@ -575,7 +605,10 @@ impl HuffDecoder {
     fn process_restart(&mut self, cinfo: &mut Decompress) -> Result<()> {
         // Throw away any unused bits remaining in bit buffer; include any full bytes in next_marker's count of
         // discarded bytes.
-        cinfo.marker.discarded_bytes = cinfo.marker.discarded_bytes.wrapping_add((self.bitstate.bits_left / 8) as u32);
+        cinfo.marker.discarded_bytes = cinfo
+            .marker
+            .discarded_bytes
+            .wrapping_add((self.bitstate.bits_left / 8) as u32);
         self.bitstate.bits_left = 0;
 
         // Advance past the RSTn marker.
@@ -597,7 +630,11 @@ impl HuffDecoder {
     }
 
     /// C: jdhuff.c:decode_mcu_slow. `mcu = None` is the C `MCU_data == NULL` (discard the coefficients).
-    fn decode_mcu_slow(&mut self, cinfo: &mut Decompress, mut mcu: Option<&mut [Block]>) -> Result<()> {
+    fn decode_mcu_slow(
+        &mut self,
+        cinfo: &mut Decompress,
+        mut mcu: Option<&mut [Block]>,
+    ) -> Result<()> {
         // Load up working state.
         let mut br = Br::load(cinfo, &self.bitstate);
         let mut state = self.saved;
@@ -606,11 +643,15 @@ impl HuffDecoder {
             let mut block: Option<&mut Block> = mcu.as_mut().map(|m| &mut m[blkn]);
             let dctbl = match self.dc_derived_tbls[self.dc_cur_tbls[blkn]].as_deref() {
                 Some(t) => t,
-                None => return Err(cinfo.errexit(JERR_NO_HUFF_TABLE, &[self.dc_cur_tbls[blkn] as i32])),
+                None => {
+                    return Err(cinfo.errexit(JERR_NO_HUFF_TABLE, &[self.dc_cur_tbls[blkn] as i32]))
+                }
             };
             let actbl = match self.ac_derived_tbls[self.ac_cur_tbls[blkn]].as_deref() {
                 Some(t) => t,
-                None => return Err(cinfo.errexit(JERR_NO_HUFF_TABLE, &[self.ac_cur_tbls[blkn] as i32])),
+                None => {
+                    return Err(cinfo.errexit(JERR_NO_HUFF_TABLE, &[self.ac_cur_tbls[blkn] as i32]))
+                }
             };
 
             // Section F.2.2.1: decode the DC coefficient difference.
@@ -684,21 +725,33 @@ impl HuffDecoder {
 
     /// C: jdhuff.c:decode_mcu_fast. Returns `Ok(false)` when a marker was hit (C: `return FALSE`, state untouched,
     /// `unread_marker` cleared again).
-    fn decode_mcu_fast(&mut self, cinfo: &mut Decompress, mut mcu: Option<&mut [Block]>) -> Result<bool> {
+    fn decode_mcu_fast(
+        &mut self,
+        cinfo: &mut Decompress,
+        mut mcu: Option<&mut [Block]>,
+    ) -> Result<bool> {
         // Load up working state.
         let br0 = Br::load(cinfo, &self.bitstate);
-        let mut f = Fast { buffer: br0.pos, get_buffer: br0.get_buffer, bits_left: br0.bits_left };
+        let mut f = Fast {
+            buffer: br0.pos,
+            get_buffer: br0.get_buffer,
+            bits_left: br0.bits_left,
+        };
         let mut state = self.saved;
 
         for blkn in 0..cinfo.blocks_in_MCU as usize {
             let mut block: Option<&mut Block> = mcu.as_mut().map(|m| &mut m[blkn]);
             let dctbl = match self.dc_derived_tbls[self.dc_cur_tbls[blkn]].as_deref() {
                 Some(t) => t,
-                None => return Err(cinfo.errexit(JERR_NO_HUFF_TABLE, &[self.dc_cur_tbls[blkn] as i32])),
+                None => {
+                    return Err(cinfo.errexit(JERR_NO_HUFF_TABLE, &[self.dc_cur_tbls[blkn] as i32]))
+                }
             };
             let actbl = match self.ac_derived_tbls[self.ac_cur_tbls[blkn]].as_deref() {
                 Some(t) => t,
-                None => return Err(cinfo.errexit(JERR_NO_HUFF_TABLE, &[self.ac_cur_tbls[blkn] as i32])),
+                None => {
+                    return Err(cinfo.errexit(JERR_NO_HUFF_TABLE, &[self.ac_cur_tbls[blkn] as i32]))
+                }
             };
 
             let mut s = f.huff_decode_fast(cinfo, dctbl);
@@ -763,7 +816,11 @@ impl HuffDecoder {
             return Ok(false);
         }
 
-        let br = Br { pos: f.buffer, get_buffer: f.get_buffer, bits_left: f.bits_left };
+        let br = Br {
+            pos: f.buffer,
+            get_buffer: f.get_buffer,
+            bits_left: f.bits_left,
+        };
         br.save(cinfo, &mut self.bitstate);
         self.saved = state;
         Ok(true)
@@ -776,7 +833,11 @@ impl HuffDecoder {
 
     /// `decode_mcu` with the C's `MCU_data == NULL` option (`None`: decode and discard the coefficients, as used
     /// by `jpeg_skip_scanlines`).
-    pub fn decode_mcu_opt(&mut self, cinfo: &mut Decompress, mut mcu: Option<&mut [Block]>) -> Result<()> {
+    pub fn decode_mcu_opt(
+        &mut self,
+        cinfo: &mut Decompress,
+        mut mcu: Option<&mut [Block]>,
+    ) -> Result<()> {
         let mut usefast = true;
 
         // Process restart marker if needed.
@@ -787,7 +848,9 @@ impl HuffDecoder {
             usefast = false;
         }
 
-        if cinfo.bytes_in_buffer() < BUFSIZE * cinfo.blocks_in_MCU as usize || cinfo.unread_marker != 0 {
+        if cinfo.bytes_in_buffer() < BUFSIZE * cinfo.blocks_in_MCU as usize
+            || cinfo.unread_marker != 0
+        {
             usefast = false;
         }
 
@@ -850,7 +913,10 @@ mod tests {
         assert_eq!(d.lookup[0b1110_0000], (4 << 8) | 6);
         assert_eq!(d.lookup[0b1111_1110], (8 << 8) | 10);
         // 111111110 is 9 bits: longer than the lookahead
-        assert_eq!(d.lookup[0b1111_1111], (HUFF_LOOKAHEAD + 1) << HUFF_LOOKAHEAD);
+        assert_eq!(
+            d.lookup[0b1111_1111],
+            (HUFF_LOOKAHEAD + 1) << HUFF_LOOKAHEAD
+        );
         assert_eq!(d.maxcode[2], 0);
         assert_eq!(d.maxcode[3], 6);
         assert_eq!(d.maxcode[9], 510);
@@ -872,13 +938,21 @@ mod tests {
         assert_eq!(c.err.msg_code, JERR_NO_HUFF_TABLE);
         assert!(jpeg_make_d_derived_tbl(&mut c, true, 4, &mut slots).is_err());
         // over-subscribed code: three 1-bit codes
-        let mut t = JHuffTbl { bits: [0; 17], huffval: [0; 256], sent_table: false };
+        let mut t = JHuffTbl {
+            bits: [0; 17],
+            huffval: [0; 256],
+            sent_table: false,
+        };
         t.bits[1] = 3;
         c.dc_huff_tbl_ptrs[2] = Some(Box::new(t));
         assert!(jpeg_make_d_derived_tbl(&mut c, true, 2, &mut slots).is_err());
         assert_eq!(c.err.msg_code, JERR_BAD_HUFF_TABLE);
         // DC symbol 16 is only legal in lossless mode
-        let mut t = JHuffTbl { bits: [0; 17], huffval: [0; 256], sent_table: false };
+        let mut t = JHuffTbl {
+            bits: [0; 17],
+            huffval: [0; 256],
+            sent_table: false,
+        };
         t.bits[2] = 1;
         t.huffval[0] = 16;
         c.dc_huff_tbl_ptrs[3] = Some(Box::new(t));
@@ -929,7 +1003,12 @@ mod tests {
         for _ in 0..40 {
             br.huff_decode(&mut c, t).unwrap();
         }
-        let hits = c.err.warnings.iter().filter(|w| w.code == JWRN_HIT_MARKER).count();
+        let hits = c
+            .err
+            .warnings
+            .iter()
+            .filter(|w| w.code == JWRN_HIT_MARKER)
+            .count();
         assert_eq!(hits, 1);
         assert!(c.entropy_insufficient_data);
     }
@@ -953,7 +1032,11 @@ mod tests {
                 if x >= 1 << s {
                     continue;
                 }
-                let want = if x < (1 << (s - 1)) { x - ((1 << s) - 1) } else { x };
+                let want = if x < (1 << (s - 1)) {
+                    x - ((1 << s) - 1)
+                } else {
+                    x
+                };
                 assert_eq!(huff_extend(x, s), want, "x={x} s={s}");
             }
         }

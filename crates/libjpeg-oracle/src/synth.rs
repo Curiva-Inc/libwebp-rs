@@ -54,9 +54,18 @@ fn value(g: &Geom, x: u32, y: u32, c: u32, rng: &mut Rng) -> u32 {
         }
         SynthKind::Noise => (rng.next() % (max + 1)) as f64,
         SynthKind::Photo => {
-            let base = 0.5 + 0.35 * ((fx * 6.0 + c as f64).sin() * (fy * 4.0 - c as f64 * 0.7).cos());
-            let edge = if (x / 7 + y / 5 + c).is_multiple_of(9) { 0.25 } else { 0.0 };
-            let blk = if x > w / 3 && x < w / 2 && y > h / 4 && y < h * 3 / 4 { 0.2 } else { 0.0 };
+            let base =
+                0.5 + 0.35 * ((fx * 6.0 + c as f64).sin() * (fy * 4.0 - c as f64 * 0.7).cos());
+            let edge = if (x / 7 + y / 5 + c).is_multiple_of(9) {
+                0.25
+            } else {
+                0.0
+            };
+            let blk = if x > w / 3 && x < w / 2 && y > h / 4 && y < h * 3 / 4 {
+                0.2
+            } else {
+                0.0
+            };
             let noise = (rng.next() % 1000) as f64 / 1000.0 * 0.06;
             ((base + edge + blk + noise).clamp(0.0, 1.0)) * m
         }
@@ -67,11 +76,21 @@ fn value(g: &Geom, x: u32, y: u32, c: u32, rng: &mut Rng) -> u32 {
 
 /// `w * h * ncomp` interleaved 8-bit samples, deterministic in all arguments.
 pub fn synth_image(w: u32, h: u32, ncomp: u32, seed: u64, kind: SynthKind) -> Vec<u8> {
-    synth_image16(w, h, ncomp, seed, kind, 8).into_iter().map(|v| v as u8).collect()
+    synth_image16(w, h, ncomp, seed, kind, 8)
+        .into_iter()
+        .map(|v| v as u8)
+        .collect()
 }
 
 /// Same as [`synth_image`] but for `precision` bits per sample (2..=16), returned as `u16`.
-pub fn synth_image16(w: u32, h: u32, ncomp: u32, seed: u64, kind: SynthKind, precision: u32) -> Vec<u16> {
+pub fn synth_image16(
+    w: u32,
+    h: u32,
+    ncomp: u32,
+    seed: u64,
+    kind: SynthKind,
+    precision: u32,
+) -> Vec<u16> {
     let max = (1u32 << precision) - 1;
     let mut rng = Rng::new(seed);
     let g = Geom { w, h, max, kind };

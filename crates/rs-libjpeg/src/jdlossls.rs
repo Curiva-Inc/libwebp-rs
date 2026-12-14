@@ -80,7 +80,13 @@ fn undifference_1d(first_pred: i32, diff: &[i32], undiff: &mut [i32], width: usi
 /// when C would have them point at the same storage; C reads `prev_row[i]` before writing `undiff[i]`, so the
 /// two are equivalent).
 #[inline(always)]
-fn undifference_2d_with(pred: impl Fn(i32, i32, i32) -> i32, diff: &[i32], prev: &[i32], undiff: &mut [i32], width: usize) {
+fn undifference_2d_with(
+    pred: impl Fn(i32, i32, i32) -> i32,
+    diff: &[i32],
+    prev: &[i32],
+    undiff: &mut [i32],
+    width: usize,
+) {
     if width == 0 {
         return;
     }
@@ -97,7 +103,13 @@ fn undifference_2d_with(pred: impl Fn(i32, i32, i32) -> i32, diff: &[i32], prev:
 
 /// C: `jpeg_undifference_first_row` minus the method switch: first sample uses
 /// `INITIAL_PREDICTORx = 1 << (data_precision - Al - 1)`, the rest the 1-D horizontal predictor.
-pub fn undifference_first_row(data_precision: i32, al: i32, diff: &[i32], undiff: &mut [i32], width: usize) {
+pub fn undifference_first_row(
+    data_precision: i32,
+    al: i32,
+    diff: &[i32],
+    undiff: &mut [i32],
+    width: usize,
+) {
     let initial = 1i32.wrapping_shl(data_precision.wrapping_sub(al).wrapping_sub(1) as u32);
     undifference_1d(initial, diff, undiff, width);
 }
@@ -111,7 +123,13 @@ pub fn undifference1(diff: &[i32], prev_row: &[i32], undiff: &mut [i32], width: 
 }
 
 /// C: `jpeg_undifference2` .. `jpeg_undifference7` (`psv` = 2..=7). Returns `false` for any other `psv`.
-pub fn undifference_psv(psv: u8, diff: &[i32], prev_row: &[i32], undiff: &mut [i32], width: usize) -> bool {
+pub fn undifference_psv(
+    psv: u8,
+    diff: &[i32],
+    prev_row: &[i32],
+    undiff: &mut [i32],
+    width: usize,
+) -> bool {
     match psv {
         2 => undifference_2d_with(|_ra, rb, _rc| rb, diff, prev_row, undiff, width),
         3 => undifference_2d_with(|_ra, _rb, rc| rc, diff, prev_row, undiff, width),
@@ -151,7 +169,10 @@ impl LosslessDecompressor {
             || cinfo.Al < 0
             || cinfo.Al >= cinfo.data_precision
         {
-            return Err(cinfo.errexit(JERR_BAD_PROGRESSION, &[cinfo.Ss, cinfo.Se, cinfo.Ah, cinfo.Al]));
+            return Err(cinfo.errexit(
+                JERR_BAD_PROGRESSION,
+                &[cinfo.Ss, cinfo.Se, cinfo.Ah, cinfo.Al],
+            ));
         }
 
         // Set undifference functions to the first-row function.
@@ -160,7 +181,11 @@ impl LosslessDecompressor {
         }
 
         // Set scaler function based on Pt.
-        self.scaler_scale = if cinfo.Al != 0 { Scaler::SimpleUpscale } else { Scaler::NoScale };
+        self.scaler_scale = if cinfo.Al != 0 {
+            Scaler::SimpleUpscale
+        } else {
+            Scaler::NoScale
+        };
         Ok(())
     }
 
@@ -176,7 +201,11 @@ impl LosslessDecompressor {
         undiff: &mut [i32],
         width: usize,
     ) -> Result<()> {
-        let method = self.predict_undifference.get(comp_index).copied().unwrap_or_default();
+        let method = self
+            .predict_undifference
+            .get(comp_index)
+            .copied()
+            .unwrap_or_default();
         match method {
             UndiffMethod::FirstRow => {
                 undifference_first_row(cinfo.data_precision, cinfo.Al, diff, undiff, width);
@@ -188,7 +217,10 @@ impl LosslessDecompressor {
                         }
                     }
                     _ => {
-                        return Err(cinfo.errexit(JERR_BAD_PROGRESSION, &[cinfo.Ss, cinfo.Se, cinfo.Ah, cinfo.Al]));
+                        return Err(cinfo.errexit(
+                            JERR_BAD_PROGRESSION,
+                            &[cinfo.Ss, cinfo.Se, cinfo.Ah, cinfo.Al],
+                        ));
                     }
                 }
             }
@@ -214,7 +246,9 @@ pub fn jinit_lossless_decompressor(cinfo: &mut Decompress) -> Result<()> {
     // DEVIATION: the C checks the precision range of the 8/12/16-bit instantiation it was compiled as; the SOF parser
     // already limits lossless precision to 2..=16 and this port runs every precision through the 8-bit path, whose
     // samples are rejected by `jpeg_read_scanlines` for precision > 8 (as the 8-bit C API does).
-    cinfo.idct = Some(crate::jddctmgr::Idct::Lossless(LosslessDecompressor::default()));
+    cinfo.idct = Some(crate::jddctmgr::Idct::Lossless(
+        LosslessDecompressor::default(),
+    ));
     Ok(())
 }
 
@@ -278,7 +312,7 @@ mod tests {
         let o = run2d(5, &diff, &prev);
         assert_eq!(o[1], 20 + 110 + ((110 - 100) >> 1));
         assert_eq!(o[2], 30 + o[1] + ((90 - 110) >> 1)); // arithmetic shift of a negative value
-        // P6 (Rb + ((Ra - Rc) >> 1))
+                                                         // P6 (Rb + ((Ra - Rc) >> 1))
         let o = run2d(6, &diff, &prev);
         assert_eq!(o[1], 20 + 110 + ((110 - 100) >> 1));
         assert_eq!(o[2], 30 + 90 + ((o[1] - 110) >> 1));

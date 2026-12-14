@@ -22,7 +22,17 @@ fn encode(
 ) -> Vec<u8> {
     let nc = if gray { 1 } else { 3 };
     let px = oj::synth_image(w, h, nc, seed, kind);
-    let mut p = oj::CompressParams::new8(w, h, nc, if gray { oj::jcs::GRAYSCALE } else { oj::jcs::RGB }, px);
+    let mut p = oj::CompressParams::new8(
+        w,
+        h,
+        nc,
+        if gray {
+            oj::jcs::GRAYSCALE
+        } else {
+            oj::jcs::RGB
+        },
+        px,
+    );
     p.quality = Some(quality);
     p.sampling = if gray { None } else { sampling };
     p.progressive = progressive;
@@ -42,7 +52,8 @@ fn insert_app(jpeg: &[u8], marker: u8, payload: &[u8]) -> Vec<u8> {
 
 #[test]
 fn imageio_jpeg_pixels_exact() {
-    let sfs: [(&str, Option<Vec<(i32, i32)>>); 7] = [
+    type Sampling = Option<Vec<(i32, i32)>>;
+    let sfs: [(&str, Sampling); 7] = [
         ("4:4:4", Some(vec![(1, 1), (1, 1), (1, 1)])),
         ("4:2:0", Some(vec![(2, 2), (1, 1), (1, 1)])),
         ("4:2:2", Some(vec![(2, 1), (1, 1), (1, 1)])),
@@ -51,7 +62,12 @@ fn imageio_jpeg_pixels_exact() {
         ("4:1:0", Some(vec![(4, 2), (1, 1), (1, 1)])),
         ("odd 2x2/2x1", Some(vec![(2, 2), (2, 1), (1, 1)])),
     ];
-    let kinds = [oj::SynthKind::Photo, oj::SynthKind::Gradient, oj::SynthKind::Noise, oj::SynthKind::Flat];
+    let kinds = [
+        oj::SynthKind::Photo,
+        oj::SynthKind::Gradient,
+        oj::SynthKind::Noise,
+        oj::SynthKind::Flat,
+    ];
     let (mut files, mut px_total, mut bad_files, mut bad_px) = (0u64, 0u64, 0u64, 0u64);
     let mut first_bad = String::new();
     for (sname, sf) in &sfs {
@@ -68,19 +84,44 @@ fn imageio_jpeg_pixels_exact() {
                 continue;
             }
             for (ki, &k) in kinds.iter().enumerate() {
-                for &(w, h) in &[(1u32, 1u32), (7, 5), (16, 16), (17, 19), (33, 31), (64, 48), (100, 75), (130, 3)] {
+                for &(w, h) in &[
+                    (1u32, 1u32),
+                    (7, 5),
+                    (16, 16),
+                    (17, 19),
+                    (33, 31),
+                    (64, 48),
+                    (100, 75),
+                    (130, 3),
+                ] {
                     for q in [30, 75, 95] {
                         let name = format!("{sname} gray={gray} prog={progressive} arith={arith} rst={restart} {k:?} {w}x{h} q{q}");
-                        let jpg = encode(w, h, q, sf.clone(), gray, progressive, arith, restart, k, (w * h) as u64 + ki as u64);
+                        let jpg = encode(
+                            w,
+                            h,
+                            q,
+                            sf.clone(),
+                            gray,
+                            progressive,
+                            arith,
+                            restart,
+                            k,
+                            (w * h) as u64 + ki as u64,
+                        );
                         let c = webp_imageio::oracle::read_image(&jpg, true, true, true);
                         let r = rust_read(&jpg, true, true, true);
                         match (c, r) {
                             (Some(c), Some(r)) => {
                                 assert_eq!((c.width, c.height), (r.width, r.height), "{name}");
-                                assert_eq!((&c.exif, &c.iccp, &c.xmp), (&r.exif, &r.iccp, &r.xmp), "{name}");
+                                assert_eq!(
+                                    (&c.exif, &c.iccp, &c.xmp),
+                                    (&r.exif, &r.iccp, &r.xmp),
+                                    "{name}"
+                                );
                                 files += 1;
                                 px_total += c.argb.len() as u64;
-                                let bad = c.argb.iter().zip(&r.argb).filter(|(a, b)| a != b).count() as u64
+                                let bad = c.argb.iter().zip(&r.argb).filter(|(a, b)| a != b).count()
+                                    as u64
                                     + (c.argb.len() != r.argb.len()) as u64;
                                 if bad > 0 && first_bad.is_empty() {
                                     first_bad = name.clone();
@@ -90,7 +131,11 @@ fn imageio_jpeg_pixels_exact() {
                             }
                             (c, r) => panic!("{name}: {}", describe_diff(&c, &r)),
                         }
-                        assert_eq!(read_jpeg_dimensions(&jpg), Some((w as i32, h as i32)), "{name}");
+                        assert_eq!(
+                            read_jpeg_dimensions(&jpg),
+                            Some((w as i32, h as i32)),
+                            "{name}"
+                        );
                     }
                 }
             }
@@ -106,7 +151,18 @@ fn imageio_jpeg_pixels_exact() {
 #[test]
 #[allow(clippy::vec_init_then_push)]
 fn imageio_jpeg_metadata_and_errors() {
-    let base = encode(24, 20, 80, Some(vec![(1, 1), (1, 1), (1, 1)]), false, false, false, 0, oj::SynthKind::Photo, 9);
+    let base = encode(
+        24,
+        20,
+        80,
+        Some(vec![(1, 1), (1, 1), (1, 1)]),
+        false,
+        false,
+        false,
+        0,
+        oj::SynthKind::Photo,
+        9,
+    );
     let mut rng = Rng(77);
     let exif: Vec<u8> = [&b"Exif\0\0"[..], &random_bytes(&mut rng, 40)[..]].concat();
     let xmp: Vec<u8> = [&b"http://ns.adobe.com/xap/1.0/\0"[..], b"<x:xmpmeta/>"].concat();
@@ -208,8 +264,30 @@ fn imageio_jpeg_metadata_and_errors() {
     // random corruption: accept/reject, dimensions, metadata and every pixel must agree
     let (mut total, mut both_ok, mut both_bad, mut mismatches) = (0, 0, 0, 0);
     let mut sources = vec![insert_app(&base, 0xE1, &exif)];
-    sources.push(encode(40, 33, 70, Some(vec![(2, 2), (1, 1), (1, 1)]), false, true, false, 0, oj::SynthKind::Photo, 5));
-    sources.push(encode(40, 33, 70, Some(vec![(2, 1), (1, 1), (1, 1)]), false, false, true, 3, oj::SynthKind::Noise, 6));
+    sources.push(encode(
+        40,
+        33,
+        70,
+        Some(vec![(2, 2), (1, 1), (1, 1)]),
+        false,
+        true,
+        false,
+        0,
+        oj::SynthKind::Photo,
+        5,
+    ));
+    sources.push(encode(
+        40,
+        33,
+        70,
+        Some(vec![(2, 1), (1, 1), (1, 1)]),
+        false,
+        false,
+        true,
+        3,
+        oj::SynthKind::Noise,
+        6,
+    ));
     for i in 0..3000 {
         let mut d = sources[i % sources.len()].clone();
         for _ in 0..1 + rng.range(3) {
@@ -225,7 +303,9 @@ fn imageio_jpeg_metadata_and_errors() {
         match (&c, &r) {
             (Some(a), Some(b)) => {
                 both_ok += 1;
-                if (a.width, a.height, &a.argb, &a.exif, &a.iccp, &a.xmp) != (b.width, b.height, &b.argb, &b.exif, &b.iccp, &b.xmp) {
+                if (a.width, a.height, &a.argb, &a.exif, &a.iccp, &a.xmp)
+                    != (b.width, b.height, &b.argb, &b.exif, &b.iccp, &b.xmp)
+                {
                     mismatches += 1;
                 }
             }

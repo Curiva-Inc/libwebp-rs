@@ -285,7 +285,11 @@ pub struct Decompress {
 
 impl Source {
     pub fn new(data: &[u8], eof_mode: EofMode) -> Source {
-        Source { data: data.to_vec(), pos: 0, eof_mode }
+        Source {
+            data: data.to_vec(),
+            pos: 0,
+            eof_mode,
+        }
     }
 }
 

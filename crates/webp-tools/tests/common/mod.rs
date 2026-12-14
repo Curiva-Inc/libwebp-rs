@@ -252,7 +252,10 @@ pub fn libjpeg_prefix() -> &'static Path {
             return prefix;
         }
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/libjpeg-turbo");
-        assert!(src.join("CMakeLists.txt").exists(), "run scripts/fetch-libjpeg.sh first");
+        assert!(
+            src.join("CMakeLists.txt").exists(),
+            "run scripts/fetch-libjpeg.sh first"
+        );
         let build = root.join("build");
         std::fs::create_dir_all(&build).unwrap();
         run_ok(
@@ -276,7 +279,10 @@ pub fn libjpeg_prefix() -> &'static Path {
             "cmake configure (libjpeg-turbo)",
         );
         run_ok(
-            Command::new("cmake").arg("--build").arg(&build).args(["-j4", "--target", "install"]),
+            Command::new("cmake")
+                .arg("--build")
+                .arg(&build)
+                .args(["-j4", "--target", "install"]),
             "cmake build (libjpeg-turbo)",
         );
         prefix
@@ -317,12 +323,21 @@ pub fn oracle_jpeg_dir() -> &'static Path {
                         "-DWEBP_BUILD_EXTRAS=OFF",
                         "-DBUILD_SHARED_LIBS=OFF",
                     ])
-                    .arg(format!("-DJPEG_INCLUDE_DIR={}", prefix.join("include").display()))
-                    .arg(format!("-DJPEG_LIBRARY={}", prefix.join("lib/libjpeg.a").display())),
+                    .arg(format!(
+                        "-DJPEG_INCLUDE_DIR={}",
+                        prefix.join("include").display()
+                    ))
+                    .arg(format!(
+                        "-DJPEG_LIBRARY={}",
+                        prefix.join("lib/libjpeg.a").display()
+                    )),
                 "cmake configure (cwebp with pinned libjpeg)",
             );
             run_ok(
-                Command::new("cmake").arg("--build").arg(&build).args(["-j4", "--target", "cwebp"]),
+                Command::new("cmake")
+                    .arg("--build")
+                    .arg(&build)
+                    .args(["-j4", "--target", "cwebp"]),
                 "cmake build (cwebp with pinned libjpeg)",
             );
         }
@@ -447,7 +462,14 @@ pub fn diff_case(
     inputs: &[(&str, &[u8])],
     stdin: &[u8],
 ) -> Result<(), String> {
-    diff_case_bins(&oracle_bin(tool), &rust_bin(tool), tool, args, inputs, stdin)
+    diff_case_bins(
+        &oracle_bin(tool),
+        &rust_bin(tool),
+        tool,
+        args,
+        inputs,
+        stdin,
+    )
 }
 
 /// Like [`diff_case`] with explicit binaries for the C side and the Rust side.

@@ -111,7 +111,11 @@ impl MainController {
     pub fn start_pass(&mut self, cinfo: &mut Decompress, pass_mode: BufMode) -> Result<()> {
         match pass_mode {
             BufMode::PassThru => {
-                let need_ctx = cinfo.upsample.as_ref().map(|u| u.need_context_rows()).unwrap_or(false);
+                let need_ctx = cinfo
+                    .upsample
+                    .as_ref()
+                    .map(|u| u.need_context_rows())
+                    .unwrap_or(false);
                 if need_ctx {
                     self.mode = ProcessData::Context;
                     self.make_funny_pointers(cinfo);
@@ -138,8 +142,12 @@ impl MainController {
         out_rows_avail: u32,
     ) -> Result<()> {
         match self.mode {
-            ProcessData::Simple => self.process_data_simple_main(cinfo, output, out_row_ctr, out_rows_avail),
-            ProcessData::Context => self.process_data_context_main(cinfo, output, out_row_ctr, out_rows_avail),
+            ProcessData::Simple => {
+                self.process_data_simple_main(cinfo, output, out_row_ctr, out_rows_avail)
+            }
+            ProcessData::Context => {
+                self.process_data_context_main(cinfo, output, out_row_ctr, out_rows_avail)
+            }
         }
     }
 
@@ -153,9 +161,19 @@ impl MainController {
                     let c = &cinfo.comp_info[ci];
                     ((c.v_samp_factor * c.DCT_scaled_size) / cinfo.min_DCT_scaled_size) as usize
                 };
-                views.push(RowViewMut { data: &mut plane.data, stride, ptrs: &self.xbuffer[self.whichptr][ci], origin: rgroup });
+                views.push(RowViewMut {
+                    data: &mut plane.data,
+                    stride,
+                    ptrs: &self.xbuffer[self.whichptr][ci],
+                    origin: rgroup,
+                });
             } else {
-                views.push(RowViewMut { data: &mut plane.data, stride, ptrs: &plane.ptrs, origin: 0 });
+                views.push(RowViewMut {
+                    data: &mut plane.data,
+                    stride,
+                    ptrs: &plane.ptrs,
+                    origin: 0,
+                });
             }
         }
         take_mod!(cinfo, coef, |c| c.decompress_data(cinfo, &mut views))?;
@@ -167,7 +185,12 @@ impl MainController {
         for (ci, plane) in self.buffer.iter().enumerate() {
             if context {
                 let rgroup = rgroup_of(cinfo, ci);
-                v.push(RowView { data: &plane.data, stride: plane.stride, ptrs: &self.xbuffer[self.whichptr][ci], origin: rgroup });
+                v.push(RowView {
+                    data: &plane.data,
+                    stride: plane.stride,
+                    ptrs: &self.xbuffer[self.whichptr][ci],
+                    origin: rgroup,
+                });
             } else {
                 v.push(plane.view());
             }
@@ -187,7 +210,13 @@ impl MainController {
         let views = self.input_views(cinfo, context);
         let mut ctr = self.rowgroup_ctr;
         let r = take_mod!(cinfo, post, |p| p.post_process_data(
-            cinfo, &views, &mut ctr, avail, output, out_row_ctr, out_rows_avail
+            cinfo,
+            &views,
+            &mut ctr,
+            avail,
+            output,
+            out_row_ctr,
+            out_rows_avail
         ));
         self.rowgroup_ctr = ctr;
         r
@@ -206,7 +235,14 @@ impl MainController {
             self.buffer_full = true;
         }
         let rowgroups_avail = cinfo.min_DCT_scaled_size as u32;
-        self.call_post(cinfo, false, rowgroups_avail, output, out_row_ctr, out_rows_avail)?;
+        self.call_post(
+            cinfo,
+            false,
+            rowgroups_avail,
+            output,
+            out_row_ctr,
+            out_rows_avail,
+        )?;
         if self.rowgroup_ctr >= rowgroups_avail {
             self.buffer_full = false;
             self.rowgroup_ctr = 0;
@@ -287,7 +323,11 @@ pub fn jinit_d_main_controller(cinfo: &mut Decompress, need_full_buffer: bool) -
     if need_full_buffer {
         return Err(cinfo.errexit(JERR_BAD_BUFFER_MODE, &[]));
     }
-    let need_ctx = cinfo.upsample.as_ref().map(|u| u.need_context_rows()).unwrap_or(false);
+    let need_ctx = cinfo
+        .upsample
+        .as_ref()
+        .map(|u| u.need_context_rows())
+        .unwrap_or(false);
     let ngroups;
     if need_ctx {
         if cinfo.min_DCT_scaled_size < 2 {

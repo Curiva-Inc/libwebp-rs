@@ -259,11 +259,27 @@ extern "C" {
 pub fn check_layout() {
     // SAFETY: the sizeof helpers take no arguments and have no side effects.
     unsafe {
-        assert_eq!(std::mem::size_of::<DecodeOpts>(), oj_sizeof_decode_opts(), "DecodeOpts layout");
-        assert_eq!(std::mem::size_of::<DecodeResult>(), oj_sizeof_decode_result(), "DecodeResult layout");
+        assert_eq!(
+            std::mem::size_of::<DecodeOpts>(),
+            oj_sizeof_decode_opts(),
+            "DecodeOpts layout"
+        );
+        assert_eq!(
+            std::mem::size_of::<DecodeResult>(),
+            oj_sizeof_decode_result(),
+            "DecodeResult layout"
+        );
         assert_eq!(std::mem::size_of::<Comp>(), oj_sizeof_comp(), "Comp layout");
-        assert_eq!(std::mem::size_of::<CompressParams>(), oc_sizeof_params(), "CompressParams layout");
-        assert_eq!(std::mem::size_of::<CompressResult>(), oc_sizeof_result(), "CompressResult layout");
+        assert_eq!(
+            std::mem::size_of::<CompressParams>(),
+            oc_sizeof_params(),
+            "CompressParams layout"
+        );
+        assert_eq!(
+            std::mem::size_of::<CompressResult>(),
+            oc_sizeof_result(),
+            "CompressResult layout"
+        );
         assert_eq!(std::mem::size_of::<Scan>(), oc_sizeof_scan(), "Scan layout");
     }
 }

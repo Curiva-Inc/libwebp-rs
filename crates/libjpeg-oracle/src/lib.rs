@@ -21,8 +21,8 @@ pub mod codes {
 
 pub use compress::{compress, CompressParams, ScanInfo};
 pub use decode::{
-    decode, decode_jpegdec_like, ComponentInfo, DecodeOptions, DecodeResult, EarlyStop, EofMode, HuffTable, QuantTable,
-    ReadApi, Warning, MARKER_APP0, MARKER_APP1, MARKER_APP2, MARKER_COM,
+    decode, decode_jpegdec_like, ComponentInfo, DecodeOptions, DecodeResult, EarlyStop, EofMode,
+    HuffTable, QuantTable, ReadApi, Warning, MARKER_APP0, MARKER_APP1, MARKER_APP2, MARKER_COM,
 };
 pub use synth::{synth_image, synth_image16, SynthKind};
 

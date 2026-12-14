@@ -264,8 +264,14 @@ fn cstr(buf: &[u8]) -> String {
 /// Decode `data` with the original libjpeg.
 pub fn decode(data: &[u8], opts: &DecodeOptions) -> DecodeResult {
     ffi::check_layout();
-    let specs: Vec<ffi::MarkerSpec> =
-        opts.save_markers.iter().map(|&(m, l)| ffi::MarkerSpec { marker: m as i32, limit: l }).collect();
+    let specs: Vec<ffi::MarkerSpec> = opts
+        .save_markers
+        .iter()
+        .map(|&(m, l)| ffi::MarkerSpec {
+            marker: m as i32,
+            limit: l,
+        })
+        .collect();
     let copts = ffi::DecodeOpts {
         out_color_space: opts.out_color_space,
         dct_method: opts.dct_method,
@@ -360,7 +366,10 @@ pub fn decode(data: &[u8], opts: &DecodeOptions) -> DecodeResult {
     };
     out.warnings = to_vec(r.warnings as *const ffi::Msg, r.n_warnings)
         .iter()
-        .map(|m| Warning { code: m.msg_code, parms: m.parm })
+        .map(|m| Warning {
+            code: m.msg_code,
+            parms: m.parm,
+        })
         .collect();
     let n = (r.n_comps.max(0) as usize).min(ffi::OJ_MAX_COMPS);
     out.components = r.comps[..n]
@@ -385,25 +394,44 @@ pub fn decode(data: &[u8], opts: &DecodeOptions) -> DecodeResult {
         .collect();
     for i in 0..4 {
         if r.qtbl[i].present != 0 {
-            out.quant_tables[i] = Some(QuantTable { quantval: r.qtbl[i].quantval, sent_table: r.qtbl[i].sent_table != 0 });
+            out.quant_tables[i] = Some(QuantTable {
+                quantval: r.qtbl[i].quantval,
+                sent_table: r.qtbl[i].sent_table != 0,
+            });
         }
-        for (src, dst) in [(&r.dc_htbl[i], &mut out.dc_huff_tables[i]), (&r.ac_htbl[i], &mut out.ac_huff_tables[i])] {
+        for (src, dst) in [
+            (&r.dc_htbl[i], &mut out.dc_huff_tables[i]),
+            (&r.ac_htbl[i], &mut out.ac_huff_tables[i]),
+        ] {
             if src.present != 0 {
-                let count: usize = src.bits[1..].iter().map(|&b| b as usize).sum::<usize>().min(256);
-                *dst = Some(HuffTable { bits: src.bits, huffval: src.huffval[..count].to_vec() });
+                let count: usize = src.bits[1..]
+                    .iter()
+                    .map(|&b| b as usize)
+                    .sum::<usize>()
+                    .min(256);
+                *dst = Some(HuffTable {
+                    bits: src.bits,
+                    huffval: src.huffval[..count].to_vec(),
+                });
             }
         }
     }
     let raw = to_vec(r.pixels as *const u8, r.pixels_len);
     if r.sample_size == 2 {
-        out.pixels16 = raw.chunks(2).map(|b| u16::from_ne_bytes([b[0], b.get(1).copied().unwrap_or(0)])).collect();
+        out.pixels16 = raw
+            .chunks(2)
+            .map(|b| u16::from_ne_bytes([b[0], b.get(1).copied().unwrap_or(0)]))
+            .collect();
     } else {
         out.pixels = raw;
     }
     for i in 0..r.n_markers {
         // SAFETY: markers points to n_markers initialised entries owned by the result.
         let m = unsafe { &*r.markers.add(i) };
-        out.markers.push((m.marker as u8, to_vec(m.data as *const u8, m.data_length as usize)));
+        out.markers.push((
+            m.marker as u8,
+            to_vec(m.data as *const u8, m.data_length as usize),
+        ));
         out.marker_original_lengths.push(m.original_length);
     }
     if r.icc_found != 0 {
@@ -418,5 +446,12 @@ pub fn decode(data: &[u8], opts: &DecodeOptions) -> DecodeResult {
 /// saved with limit 0xffff, one row per `jpeg_read_scanlines` call (always the 8-bit entry point), `JERR_FILE_READ`
 /// on running out of input, and the start-of-image pre-check.
 pub fn decode_jpegdec_like(data: &[u8]) -> DecodeResult {
-    decode(data, &DecodeOptions { read_api: ReadApi::Force8, require_soi: true, ..DecodeOptions::default() })
+    decode(
+        data,
+        &DecodeOptions {
+            read_api: ReadApi::Force8,
+            require_soi: true,
+            ..DecodeOptions::default()
+        },
+    )
 }

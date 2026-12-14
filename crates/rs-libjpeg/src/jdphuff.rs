@@ -95,7 +95,10 @@ impl PHuffDecoder {
             bad = true;
         }
         if bad {
-            return Err(cinfo.errexit(JERR_BAD_PROGRESSION, &[cinfo.Ss, cinfo.Se, cinfo.Ah, cinfo.Al]));
+            return Err(cinfo.errexit(
+                JERR_BAD_PROGRESSION,
+                &[cinfo.Ss, cinfo.Se, cinfo.Ah, cinfo.Al],
+            ));
         }
 
         // Update progression status, and verify that scan order is legal. Inter-scan inconsistencies are
@@ -103,7 +106,12 @@ impl PHuffDecoder {
         // (coef_bits is taken out of `cinfo` for the duration so that warnings can be raised in place.)
         let mut coef_bits = match cinfo.coef_bits.take() {
             Some(c) => c,
-            None => return Err(cinfo.errexit(JERR_BAD_PROGRESSION, &[cinfo.Ss, cinfo.Se, cinfo.Ah, cinfo.Al])), // unreachable
+            None => {
+                return Err(cinfo.errexit(
+                    JERR_BAD_PROGRESSION,
+                    &[cinfo.Ss, cinfo.Se, cinfo.Ah, cinfo.Al],
+                ))
+            } // unreachable
         };
         for ci in 0..cinfo.comps_in_scan as usize {
             let cindex = cinfo.comp_info[cinfo.cur_comp_info[ci]].component_index;
@@ -124,7 +132,11 @@ impl PHuffDecoder {
             }
             let mut coefi = cinfo.Ss;
             while coefi <= cinfo.Se {
-                let expected = if coef_bits[c][coefi as usize] < 0 { 0 } else { coef_bits[c][coefi as usize] };
+                let expected = if coef_bits[c][coefi as usize] < 0 {
+                    0
+                } else {
+                    coef_bits[c][coefi as usize]
+                };
                 if cinfo.Ah != expected {
                     cinfo.warn(JWRN_BOGUS_PROGRESSION, &[cindex, coefi]);
                 }
@@ -182,7 +194,10 @@ impl PHuffDecoder {
 
     /// C: jdphuff.c:process_restart.
     fn process_restart(&mut self, cinfo: &mut Decompress) -> Result<()> {
-        cinfo.marker.discarded_bytes = cinfo.marker.discarded_bytes.wrapping_add((self.bitstate.bits_left / 8) as u32);
+        cinfo.marker.discarded_bytes = cinfo
+            .marker
+            .discarded_bytes
+            .wrapping_add((self.bitstate.bits_left / 8) as u32);
         self.bitstate.bits_left = 0;
 
         // Advance past the RSTn marker.
@@ -235,7 +250,11 @@ impl PHuffDecoder {
                 let block = &mut mcu[blkn];
                 let ci = cinfo.MCU_membership[blkn] as usize;
                 let dc_tbl_no = cinfo.comp_info[cinfo.cur_comp_info[ci]].dc_tbl_no;
-                let tbl = match self.derived_tbls.get(dc_tbl_no as usize).and_then(|t| t.as_deref()) {
+                let tbl = match self
+                    .derived_tbls
+                    .get(dc_tbl_no as usize)
+                    .and_then(|t| t.as_deref())
+                {
                     Some(t) => t,
                     None => return Err(cinfo.errexit(JERR_NO_HUFF_TABLE, &[dc_tbl_no])),
                 };
@@ -293,9 +312,15 @@ impl PHuffDecoder {
             } else {
                 let mut br = Br::load(cinfo, &self.bitstate);
                 let block = &mut mcu[0];
-                let tbl = match self.derived_tbls.get(self.ac_derived_tbl).and_then(|t| t.as_deref()) {
+                let tbl = match self
+                    .derived_tbls
+                    .get(self.ac_derived_tbl)
+                    .and_then(|t| t.as_deref())
+                {
                     Some(t) => t,
-                    None => return Err(cinfo.errexit(JERR_NO_HUFF_TABLE, &[self.ac_derived_tbl as i32])),
+                    None => {
+                        return Err(cinfo.errexit(JERR_NO_HUFF_TABLE, &[self.ac_derived_tbl as i32]))
+                    }
                 };
 
                 let mut k = cinfo.Ss;
@@ -393,9 +418,15 @@ impl PHuffDecoder {
 
             // There is always only one block per MCU.
             let block = &mut mcu[0];
-            let tbl = match self.derived_tbls.get(self.ac_derived_tbl).and_then(|t| t.as_deref()) {
+            let tbl = match self
+                .derived_tbls
+                .get(self.ac_derived_tbl)
+                .and_then(|t| t.as_deref())
+            {
                 Some(t) => t,
-                None => return Err(cinfo.errexit(JERR_NO_HUFF_TABLE, &[self.ac_derived_tbl as i32])),
+                None => {
+                    return Err(cinfo.errexit(JERR_NO_HUFF_TABLE, &[self.ac_derived_tbl as i32]))
+                }
             };
 
             // Initialize coefficient loop counter to start of band.
@@ -504,6 +535,9 @@ pub fn jinit_phuff_decoder(cinfo: &mut Decompress) -> Result<()> {
     // Create progression status table. DEVIATION: the C allocates `num_components * 2` rows of 64 ints and only
     // initialises the first `num_components` to -1 (the second half, written by start_pass before use, is
     // uninitialised memory); here all rows start at -1.
-    cinfo.coef_bits = Some(vec![[-1; DCTSIZE2]; cinfo.num_components.max(0) as usize * 2]);
+    cinfo.coef_bits = Some(vec![
+        [-1; DCTSIZE2];
+        cinfo.num_components.max(0) as usize * 2
+    ]);
     Ok(())
 }

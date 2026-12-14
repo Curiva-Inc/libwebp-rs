@@ -16,111 +16,111 @@ const fn v(qe: i64, next_lps: i64, next_mps: i64, switch_mps: i64) -> i64 {
 
 /// C: `jpeg_aritab[113 + 1]` (Table D.2 of T.81; the last entry is the fixed 0.5 estimate).
 pub const JPEG_ARITAB: [i64; 114] = [
-    v(0x5a1d, 1, 1, 1), // 0
-    v(0x2586, 14, 2, 0), // 1
-    v(0x1114, 16, 3, 0), // 2
-    v(0x080b, 18, 4, 0), // 3
-    v(0x03d8, 20, 5, 0), // 4
-    v(0x01da, 23, 6, 0), // 5
-    v(0x00e5, 25, 7, 0), // 6
-    v(0x006f, 28, 8, 0), // 7
-    v(0x0036, 30, 9, 0), // 8
-    v(0x001a, 33, 10, 0), // 9
-    v(0x000d, 35, 11, 0), // 10
-    v(0x0006, 9, 12, 0), // 11
-    v(0x0003, 10, 13, 0), // 12
-    v(0x0001, 12, 13, 0), // 13
-    v(0x5a7f, 15, 15, 1), // 14
-    v(0x3f25, 36, 16, 0), // 15
-    v(0x2cf2, 38, 17, 0), // 16
-    v(0x207c, 39, 18, 0), // 17
-    v(0x17b9, 40, 19, 0), // 18
-    v(0x1182, 42, 20, 0), // 19
-    v(0x0cef, 43, 21, 0), // 20
-    v(0x09a1, 45, 22, 0), // 21
-    v(0x072f, 46, 23, 0), // 22
-    v(0x055c, 48, 24, 0), // 23
-    v(0x0406, 49, 25, 0), // 24
-    v(0x0303, 51, 26, 0), // 25
-    v(0x0240, 52, 27, 0), // 26
-    v(0x01b1, 54, 28, 0), // 27
-    v(0x0144, 56, 29, 0), // 28
-    v(0x00f5, 57, 30, 0), // 29
-    v(0x00b7, 59, 31, 0), // 30
-    v(0x008a, 60, 32, 0), // 31
-    v(0x0068, 62, 33, 0), // 32
-    v(0x004e, 63, 34, 0), // 33
-    v(0x003b, 32, 35, 0), // 34
-    v(0x002c, 33, 9, 0), // 35
-    v(0x5ae1, 37, 37, 1), // 36
-    v(0x484c, 64, 38, 0), // 37
-    v(0x3a0d, 65, 39, 0), // 38
-    v(0x2ef1, 67, 40, 0), // 39
-    v(0x261f, 68, 41, 0), // 40
-    v(0x1f33, 69, 42, 0), // 41
-    v(0x19a8, 70, 43, 0), // 42
-    v(0x1518, 72, 44, 0), // 43
-    v(0x1177, 73, 45, 0), // 44
-    v(0x0e74, 74, 46, 0), // 45
-    v(0x0bfb, 75, 47, 0), // 46
-    v(0x09f8, 77, 48, 0), // 47
-    v(0x0861, 78, 49, 0), // 48
-    v(0x0706, 79, 50, 0), // 49
-    v(0x05cd, 48, 51, 0), // 50
-    v(0x04de, 50, 52, 0), // 51
-    v(0x040f, 50, 53, 0), // 52
-    v(0x0363, 51, 54, 0), // 53
-    v(0x02d4, 52, 55, 0), // 54
-    v(0x025c, 53, 56, 0), // 55
-    v(0x01f8, 54, 57, 0), // 56
-    v(0x01a4, 55, 58, 0), // 57
-    v(0x0160, 56, 59, 0), // 58
-    v(0x0125, 57, 60, 0), // 59
-    v(0x00f6, 58, 61, 0), // 60
-    v(0x00cb, 59, 62, 0), // 61
-    v(0x00ab, 61, 63, 0), // 62
-    v(0x008f, 61, 32, 0), // 63
-    v(0x5b12, 65, 65, 1), // 64
-    v(0x4d04, 80, 66, 0), // 65
-    v(0x412c, 81, 67, 0), // 66
-    v(0x37d8, 82, 68, 0), // 67
-    v(0x2fe8, 83, 69, 0), // 68
-    v(0x293c, 84, 70, 0), // 69
-    v(0x2379, 86, 71, 0), // 70
-    v(0x1edf, 87, 72, 0), // 71
-    v(0x1aa9, 87, 73, 0), // 72
-    v(0x174e, 72, 74, 0), // 73
-    v(0x1424, 72, 75, 0), // 74
-    v(0x119c, 74, 76, 0), // 75
-    v(0x0f6b, 74, 77, 0), // 76
-    v(0x0d51, 75, 78, 0), // 77
-    v(0x0bb6, 77, 79, 0), // 78
-    v(0x0a40, 77, 48, 0), // 79
-    v(0x5832, 80, 81, 1), // 80
-    v(0x4d1c, 88, 82, 0), // 81
-    v(0x438e, 89, 83, 0), // 82
-    v(0x3bdd, 90, 84, 0), // 83
-    v(0x34ee, 91, 85, 0), // 84
-    v(0x2eae, 92, 86, 0), // 85
-    v(0x299a, 93, 87, 0), // 86
-    v(0x2516, 86, 71, 0), // 87
-    v(0x5570, 88, 89, 1), // 88
-    v(0x4ca9, 95, 90, 0), // 89
-    v(0x44d9, 96, 91, 0), // 90
-    v(0x3e22, 97, 92, 0), // 91
-    v(0x3824, 99, 93, 0), // 92
-    v(0x32b4, 99, 94, 0), // 93
-    v(0x2e17, 93, 86, 0), // 94
-    v(0x56a8, 95, 96, 1), // 95
-    v(0x4f46, 101, 97, 0), // 96
-    v(0x47e5, 102, 98, 0), // 97
-    v(0x41cf, 103, 99, 0), // 98
+    v(0x5a1d, 1, 1, 1),     // 0
+    v(0x2586, 14, 2, 0),    // 1
+    v(0x1114, 16, 3, 0),    // 2
+    v(0x080b, 18, 4, 0),    // 3
+    v(0x03d8, 20, 5, 0),    // 4
+    v(0x01da, 23, 6, 0),    // 5
+    v(0x00e5, 25, 7, 0),    // 6
+    v(0x006f, 28, 8, 0),    // 7
+    v(0x0036, 30, 9, 0),    // 8
+    v(0x001a, 33, 10, 0),   // 9
+    v(0x000d, 35, 11, 0),   // 10
+    v(0x0006, 9, 12, 0),    // 11
+    v(0x0003, 10, 13, 0),   // 12
+    v(0x0001, 12, 13, 0),   // 13
+    v(0x5a7f, 15, 15, 1),   // 14
+    v(0x3f25, 36, 16, 0),   // 15
+    v(0x2cf2, 38, 17, 0),   // 16
+    v(0x207c, 39, 18, 0),   // 17
+    v(0x17b9, 40, 19, 0),   // 18
+    v(0x1182, 42, 20, 0),   // 19
+    v(0x0cef, 43, 21, 0),   // 20
+    v(0x09a1, 45, 22, 0),   // 21
+    v(0x072f, 46, 23, 0),   // 22
+    v(0x055c, 48, 24, 0),   // 23
+    v(0x0406, 49, 25, 0),   // 24
+    v(0x0303, 51, 26, 0),   // 25
+    v(0x0240, 52, 27, 0),   // 26
+    v(0x01b1, 54, 28, 0),   // 27
+    v(0x0144, 56, 29, 0),   // 28
+    v(0x00f5, 57, 30, 0),   // 29
+    v(0x00b7, 59, 31, 0),   // 30
+    v(0x008a, 60, 32, 0),   // 31
+    v(0x0068, 62, 33, 0),   // 32
+    v(0x004e, 63, 34, 0),   // 33
+    v(0x003b, 32, 35, 0),   // 34
+    v(0x002c, 33, 9, 0),    // 35
+    v(0x5ae1, 37, 37, 1),   // 36
+    v(0x484c, 64, 38, 0),   // 37
+    v(0x3a0d, 65, 39, 0),   // 38
+    v(0x2ef1, 67, 40, 0),   // 39
+    v(0x261f, 68, 41, 0),   // 40
+    v(0x1f33, 69, 42, 0),   // 41
+    v(0x19a8, 70, 43, 0),   // 42
+    v(0x1518, 72, 44, 0),   // 43
+    v(0x1177, 73, 45, 0),   // 44
+    v(0x0e74, 74, 46, 0),   // 45
+    v(0x0bfb, 75, 47, 0),   // 46
+    v(0x09f8, 77, 48, 0),   // 47
+    v(0x0861, 78, 49, 0),   // 48
+    v(0x0706, 79, 50, 0),   // 49
+    v(0x05cd, 48, 51, 0),   // 50
+    v(0x04de, 50, 52, 0),   // 51
+    v(0x040f, 50, 53, 0),   // 52
+    v(0x0363, 51, 54, 0),   // 53
+    v(0x02d4, 52, 55, 0),   // 54
+    v(0x025c, 53, 56, 0),   // 55
+    v(0x01f8, 54, 57, 0),   // 56
+    v(0x01a4, 55, 58, 0),   // 57
+    v(0x0160, 56, 59, 0),   // 58
+    v(0x0125, 57, 60, 0),   // 59
+    v(0x00f6, 58, 61, 0),   // 60
+    v(0x00cb, 59, 62, 0),   // 61
+    v(0x00ab, 61, 63, 0),   // 62
+    v(0x008f, 61, 32, 0),   // 63
+    v(0x5b12, 65, 65, 1),   // 64
+    v(0x4d04, 80, 66, 0),   // 65
+    v(0x412c, 81, 67, 0),   // 66
+    v(0x37d8, 82, 68, 0),   // 67
+    v(0x2fe8, 83, 69, 0),   // 68
+    v(0x293c, 84, 70, 0),   // 69
+    v(0x2379, 86, 71, 0),   // 70
+    v(0x1edf, 87, 72, 0),   // 71
+    v(0x1aa9, 87, 73, 0),   // 72
+    v(0x174e, 72, 74, 0),   // 73
+    v(0x1424, 72, 75, 0),   // 74
+    v(0x119c, 74, 76, 0),   // 75
+    v(0x0f6b, 74, 77, 0),   // 76
+    v(0x0d51, 75, 78, 0),   // 77
+    v(0x0bb6, 77, 79, 0),   // 78
+    v(0x0a40, 77, 48, 0),   // 79
+    v(0x5832, 80, 81, 1),   // 80
+    v(0x4d1c, 88, 82, 0),   // 81
+    v(0x438e, 89, 83, 0),   // 82
+    v(0x3bdd, 90, 84, 0),   // 83
+    v(0x34ee, 91, 85, 0),   // 84
+    v(0x2eae, 92, 86, 0),   // 85
+    v(0x299a, 93, 87, 0),   // 86
+    v(0x2516, 86, 71, 0),   // 87
+    v(0x5570, 88, 89, 1),   // 88
+    v(0x4ca9, 95, 90, 0),   // 89
+    v(0x44d9, 96, 91, 0),   // 90
+    v(0x3e22, 97, 92, 0),   // 91
+    v(0x3824, 99, 93, 0),   // 92
+    v(0x32b4, 99, 94, 0),   // 93
+    v(0x2e17, 93, 86, 0),   // 94
+    v(0x56a8, 95, 96, 1),   // 95
+    v(0x4f46, 101, 97, 0),  // 96
+    v(0x47e5, 102, 98, 0),  // 97
+    v(0x41cf, 103, 99, 0),  // 98
     v(0x3c3d, 104, 100, 0), // 99
-    v(0x375e, 99, 93, 0), // 100
+    v(0x375e, 99, 93, 0),   // 100
     v(0x5231, 105, 102, 0), // 101
     v(0x4c0f, 106, 103, 0), // 102
     v(0x4639, 107, 104, 0), // 103
-    v(0x415e, 103, 99, 0), // 104
+    v(0x415e, 103, 99, 0),  // 104
     v(0x5627, 105, 106, 1), // 105
     v(0x50e7, 108, 107, 0), // 106
     v(0x4b85, 109, 103, 0), // 107
@@ -404,7 +404,12 @@ impl ArithDecoder {
             let mut m = self.arith_decode(cinfo, st)?;
             if m != 0 && self.arith_decode(cinfo, st)? != 0 {
                 m <<= 1;
-                st = ac_base + if k <= cinfo.arith_ac_K[tbl] as i32 { 189 } else { 217 };
+                st = ac_base
+                    + if k <= cinfo.arith_ac_K[tbl] as i32 {
+                        189
+                    } else {
+                        217
+                    };
                 while self.arith_decode(cinfo, st)? != 0 {
                     m <<= 1;
                     if m == 0x8000 {
@@ -433,7 +438,8 @@ impl ArithDecoder {
             }
             // Scale and output coefficient in natural (dezigzagged) order.
             if let Some(b) = block.as_deref_mut() {
-                b[JPEG_NATURAL_ORDER[k as usize] as usize] = ((v as u32).wrapping_shl(al as u32)) as i16;
+                b[JPEG_NATURAL_ORDER[k as usize] as usize] =
+                    ((v as u32).wrapping_shl(al as u32)) as i16;
             }
             k += 1;
         }
@@ -460,7 +466,8 @@ impl ArithDecoder {
             }
 
             // Scale and output the DC coefficient (assumes jpeg_natural_order[0] = 0).
-            mcu[blkn][0] = ((self.last_dc_val[ci] as i64 as u64).wrapping_shl(cinfo.Al as u32)) as i16;
+            mcu[blkn][0] =
+                ((self.last_dc_val[ci] as i64 as u64).wrapping_shl(cinfo.Al as u32)) as i16;
         }
         Ok(())
     }
@@ -570,7 +577,11 @@ impl ArithDecoder {
     }
 
     /// C: jdarith.c:decode_mcu (sequential). `mcu = None` is the C `MCU_data == NULL`.
-    fn decode_mcu_sequential(&mut self, cinfo: &mut Decompress, mut mcu: Option<&mut [Block]>) -> Result<()> {
+    fn decode_mcu_sequential(
+        &mut self,
+        cinfo: &mut Decompress,
+        mut mcu: Option<&mut [Block]>,
+    ) -> Result<()> {
         // Process restart marker if needed.
         self.restart_prologue(cinfo)?;
 
@@ -617,7 +628,11 @@ impl ArithDecoder {
 
     /// `decode_mcu` with the C's `MCU_data == NULL` option (sequential scans only, as in the C: the progressive
     /// routines dereference `MCU_data`).
-    pub fn decode_mcu_opt(&mut self, cinfo: &mut Decompress, mcu: Option<&mut [Block]>) -> Result<()> {
+    pub fn decode_mcu_opt(
+        &mut self,
+        cinfo: &mut Decompress,
+        mcu: Option<&mut [Block]>,
+    ) -> Result<()> {
         match (self.mode, mcu) {
             (Mode::Sequential, m) => self.decode_mcu_sequential(cinfo, m),
             (_, Some(m)) => self.decode_mcu(cinfo, m),
@@ -655,13 +670,21 @@ impl ArithDecoder {
                 bad = true;
             }
             if bad {
-                return Err(cinfo.errexit(JERR_BAD_PROGRESSION, &[cinfo.Ss, cinfo.Se, cinfo.Ah, cinfo.Al]));
+                return Err(cinfo.errexit(
+                    JERR_BAD_PROGRESSION,
+                    &[cinfo.Ss, cinfo.Se, cinfo.Ah, cinfo.Al],
+                ));
             }
             // Update progression status, and verify that scan order is legal. Inter-scan inconsistencies are
             // warnings, not fatal errors. (coef_bits is taken out of `cinfo` so warnings can be raised in place.)
             let mut coef_bits = match cinfo.coef_bits.take() {
                 Some(c) => c,
-                None => return Err(cinfo.errexit(JERR_BAD_PROGRESSION, &[cinfo.Ss, cinfo.Se, cinfo.Ah, cinfo.Al])), // unreachable
+                None => {
+                    return Err(cinfo.errexit(
+                        JERR_BAD_PROGRESSION,
+                        &[cinfo.Ss, cinfo.Se, cinfo.Ah, cinfo.Al],
+                    ))
+                } // unreachable
             };
             for ci in 0..cinfo.comps_in_scan as usize {
                 let cindex = cinfo.comp_info[cinfo.cur_comp_info[ci]].component_index;
@@ -682,7 +705,11 @@ impl ArithDecoder {
                 }
                 let mut coefi = cinfo.Ss;
                 while coefi <= cinfo.Se {
-                    let expected = if coef_bits[c][coefi as usize] < 0 { 0 } else { coef_bits[c][coefi as usize] };
+                    let expected = if coef_bits[c][coefi as usize] < 0 {
+                        0
+                    } else {
+                        coef_bits[c][coefi as usize]
+                    };
                     if cinfo.Ah != expected {
                         cinfo.warn(JWRN_BOGUS_PROGRESSION, &[cindex, coefi]);
                     }
@@ -757,7 +784,10 @@ pub fn jinit_arith_decoder(cinfo: &mut Decompress) -> Result<()> {
 
     if cinfo.progressive_mode {
         // Create progression status table. DEVIATION: see jdphuff.rs (all `2 * num_components` rows start at -1).
-        cinfo.coef_bits = Some(vec![[-1; DCTSIZE2]; cinfo.num_components.max(0) as usize * 2]);
+        cinfo.coef_bits = Some(vec![
+            [-1; DCTSIZE2];
+            cinfo.num_components.max(0) as usize * 2
+        ]);
     }
     Ok(())
 }

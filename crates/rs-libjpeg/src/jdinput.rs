@@ -25,14 +25,25 @@ pub struct InputController {
 impl Default for InputController {
     /// C: `jinit_input_controller`.
     fn default() -> Self {
-        InputController { consume_input: ConsumeInput::Markers, has_multiple_scans: false, eoi_reached: false, inheaders: true }
+        InputController {
+            consume_input: ConsumeInput::Markers,
+            has_multiple_scans: false,
+            eoi_reached: false,
+            inheaders: true,
+        }
     }
 }
 
 // C: jdinput.c:initial_setup
 fn initial_setup(cinfo: &mut Decompress) -> Result<()> {
-    let data_unit: i32 = if cinfo.master.lossless { 1 } else { DCTSIZE as i32 };
-    if cinfo.image_height as i64 > JPEG_MAX_DIMENSION as i64 || cinfo.image_width as i64 > JPEG_MAX_DIMENSION as i64 {
+    let data_unit: i32 = if cinfo.master.lossless {
+        1
+    } else {
+        DCTSIZE as i32
+    };
+    if cinfo.image_height as i64 > JPEG_MAX_DIMENSION as i64
+        || cinfo.image_width as i64 > JPEG_MAX_DIMENSION as i64
+    {
         return Err(cinfo.errexit(JERR_IMAGE_TOO_BIG, &[JPEG_MAX_DIMENSION as i32]));
     }
     if cinfo.master.lossless {
@@ -43,12 +54,18 @@ fn initial_setup(cinfo: &mut Decompress) -> Result<()> {
         return Err(cinfo.errexit(JERR_BAD_PRECISION, &[cinfo.data_precision]));
     }
     if cinfo.num_components > MAX_COMPONENTS as i32 {
-        return Err(cinfo.errexit(JERR_COMPONENT_COUNT, &[cinfo.num_components, MAX_COMPONENTS as i32]));
+        return Err(cinfo.errexit(
+            JERR_COMPONENT_COUNT,
+            &[cinfo.num_components, MAX_COMPONENTS as i32],
+        ));
     }
     cinfo.max_h_samp_factor = 1;
     cinfo.max_v_samp_factor = 1;
     for ci in 0..cinfo.num_components as usize {
-        let (h, v) = (cinfo.comp_info[ci].h_samp_factor, cinfo.comp_info[ci].v_samp_factor);
+        let (h, v) = (
+            cinfo.comp_info[ci].h_samp_factor,
+            cinfo.comp_info[ci].v_samp_factor,
+        );
         if h <= 0 || h > MAX_SAMP_FACTOR || v <= 0 || v > MAX_SAMP_FACTOR {
             return Err(cinfo.errexit(JERR_BAD_SAMPLING, &[]));
         }
@@ -57,14 +74,19 @@ fn initial_setup(cinfo: &mut Decompress) -> Result<()> {
     }
     cinfo.min_DCT_scaled_size = data_unit;
     let (iw, ih) = (cinfo.image_width as i64, cinfo.image_height as i64);
-    let (mh, mv) = (cinfo.max_h_samp_factor as i64, cinfo.max_v_samp_factor as i64);
+    let (mh, mv) = (
+        cinfo.max_h_samp_factor as i64,
+        cinfo.max_v_samp_factor as i64,
+    );
     cinfo.master.first_MCU_col = [0; MAX_COMPONENTS];
     cinfo.master.last_MCU_col = [0; MAX_COMPONENTS];
     for ci in 0..cinfo.num_components as usize {
         let c = &mut cinfo.comp_info[ci];
         c.DCT_scaled_size = data_unit;
-        c.width_in_blocks = jdiv_round_up(iw * c.h_samp_factor as i64, mh * data_unit as i64) as u32;
-        c.height_in_blocks = jdiv_round_up(ih * c.v_samp_factor as i64, mv * data_unit as i64) as u32;
+        c.width_in_blocks =
+            jdiv_round_up(iw * c.h_samp_factor as i64, mh * data_unit as i64) as u32;
+        c.height_in_blocks =
+            jdiv_round_up(ih * c.v_samp_factor as i64, mv * data_unit as i64) as u32;
         cinfo.master.first_MCU_col[ci] = 0;
         cinfo.master.last_MCU_col[ci] = c.width_in_blocks.wrapping_sub(1);
         c.downsampled_width = jdiv_round_up(iw * c.h_samp_factor as i64, mh) as u32;
@@ -73,13 +95,18 @@ fn initial_setup(cinfo: &mut Decompress) -> Result<()> {
         c.quant_table = None;
     }
     cinfo.total_iMCU_rows = jdiv_round_up(ih, mv * data_unit as i64) as u32;
-    cinfo.inputctl.has_multiple_scans = cinfo.comps_in_scan < cinfo.num_components || cinfo.progressive_mode;
+    cinfo.inputctl.has_multiple_scans =
+        cinfo.comps_in_scan < cinfo.num_components || cinfo.progressive_mode;
     Ok(())
 }
 
 // C: jdinput.c:per_scan_setup
 fn per_scan_setup(cinfo: &mut Decompress) -> Result<()> {
-    let data_unit: i64 = if cinfo.master.lossless { 1 } else { DCTSIZE as i64 };
+    let data_unit: i64 = if cinfo.master.lossless {
+        1
+    } else {
+        DCTSIZE as i64
+    };
     if cinfo.comps_in_scan == 1 {
         let c = &mut cinfo.comp_info[cinfo.cur_comp_info[0]];
         cinfo.MCUs_per_row = c.width_in_blocks;
@@ -98,12 +125,19 @@ fn per_scan_setup(cinfo: &mut Decompress) -> Result<()> {
         cinfo.MCU_membership[0] = 0;
     } else {
         if cinfo.comps_in_scan <= 0 || cinfo.comps_in_scan > MAX_COMPS_IN_SCAN as i32 {
-            return Err(cinfo.errexit(JERR_COMPONENT_COUNT, &[cinfo.comps_in_scan, MAX_COMPS_IN_SCAN as i32]));
+            return Err(cinfo.errexit(
+                JERR_COMPONENT_COUNT,
+                &[cinfo.comps_in_scan, MAX_COMPS_IN_SCAN as i32],
+            ));
         }
-        cinfo.MCUs_per_row =
-            jdiv_round_up(cinfo.image_width as i64, cinfo.max_h_samp_factor as i64 * data_unit) as u32;
-        cinfo.MCU_rows_in_scan =
-            jdiv_round_up(cinfo.image_height as i64, cinfo.max_v_samp_factor as i64 * data_unit) as u32;
+        cinfo.MCUs_per_row = jdiv_round_up(
+            cinfo.image_width as i64,
+            cinfo.max_h_samp_factor as i64 * data_unit,
+        ) as u32;
+        cinfo.MCU_rows_in_scan = jdiv_round_up(
+            cinfo.image_height as i64,
+            cinfo.max_v_samp_factor as i64 * data_unit,
+        ) as u32;
         cinfo.blocks_in_MCU = 0;
         for ci in 0..cinfo.comps_in_scan as usize {
             let idx = cinfo.cur_comp_info[ci];
@@ -144,7 +178,10 @@ fn latch_quant_tables(cinfo: &mut Decompress) -> Result<()> {
             continue;
         }
         let qtblno = cinfo.comp_info[idx].quant_tbl_no;
-        if qtblno < 0 || qtblno >= NUM_QUANT_TBLS as i32 || cinfo.quant_tbl_ptrs[qtblno as usize].is_none() {
+        if qtblno < 0
+            || qtblno >= NUM_QUANT_TBLS as i32
+            || cinfo.quant_tbl_ptrs[qtblno as usize].is_none()
+        {
             return Err(cinfo.errexit(JERR_NO_QUANT_TABLE, &[qtblno]));
         }
         let t = **cinfo.quant_tbl_ptrs[qtblno as usize].as_ref().unwrap();

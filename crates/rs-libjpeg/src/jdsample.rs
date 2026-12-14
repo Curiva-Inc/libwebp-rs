@@ -82,12 +82,24 @@ impl Upsampler {
         out_rows_avail: u32,
     ) -> Result<()> {
         match self {
-            Upsampler::Normal(n) => {
-                n.sep_upsample(cinfo, input, in_row_group_ctr, in_row_groups_avail, output, out_row_ctr, out_rows_avail)
-            }
-            Upsampler::Merged(m) => {
-                m.upsample(cinfo, input, in_row_group_ctr, in_row_groups_avail, output, out_row_ctr, out_rows_avail)
-            }
+            Upsampler::Normal(n) => n.sep_upsample(
+                cinfo,
+                input,
+                in_row_group_ctr,
+                in_row_groups_avail,
+                output,
+                out_row_ctr,
+                out_rows_avail,
+            ),
+            Upsampler::Merged(m) => m.upsample(
+                cinfo,
+                input,
+                in_row_group_ctr,
+                in_row_groups_avail,
+                output,
+                out_row_ctr,
+                out_rows_avail,
+            ),
         }
     }
 }
@@ -142,7 +154,12 @@ fn int_upsample(
 }
 
 /// C: `h2v1_upsample` (box filter).
-fn h2v1_upsample(max_v_samp_factor: i32, output_width: usize, input_data: RowView, out: &mut SampArray) {
+fn h2v1_upsample(
+    max_v_samp_factor: i32,
+    output_width: usize,
+    input_data: RowView,
+    out: &mut SampArray,
+) {
     for inrow in 0..max_v_samp_factor as usize {
         let inptr = input_data.row(inrow as isize);
         let outptr = out.row_mut(inrow);
@@ -159,7 +176,12 @@ fn h2v1_upsample(max_v_samp_factor: i32, output_width: usize, input_data: RowVie
 }
 
 /// C: `h2v2_upsample` (box filter).
-fn h2v2_upsample(max_v_samp_factor: i32, output_width: usize, input_data: RowView, out: &mut SampArray) {
+fn h2v2_upsample(
+    max_v_samp_factor: i32,
+    output_width: usize,
+    input_data: RowView,
+    out: &mut SampArray,
+) {
     let mut inrow: isize = 0;
     let mut outrow: usize = 0;
     while (outrow as i32) < max_v_samp_factor {
@@ -183,7 +205,12 @@ fn h2v2_upsample(max_v_samp_factor: i32, output_width: usize, input_data: RowVie
 }
 
 /// C: `h2v1_fancy_upsample` (triangle filter).
-fn h2v1_fancy_upsample(max_v_samp_factor: i32, downsampled_width: u32, input_data: RowView, out: &mut SampArray) {
+fn h2v1_fancy_upsample(
+    max_v_samp_factor: i32,
+    downsampled_width: u32,
+    input_data: RowView,
+    out: &mut SampArray,
+) {
     for inrow in 0..max_v_samp_factor as usize {
         let inptr = input_data.row(inrow as isize);
         let outptr = out.row_mut(inrow);
@@ -218,7 +245,12 @@ fn h2v1_fancy_upsample(max_v_samp_factor: i32, downsampled_width: u32, input_dat
 }
 
 /// C: `h1v2_fancy_upsample` (1:1 horizontal, 2:1 vertical).
-fn h1v2_fancy_upsample(max_v_samp_factor: i32, downsampled_width: u32, input_data: RowView, out: &mut SampArray) {
+fn h1v2_fancy_upsample(
+    max_v_samp_factor: i32,
+    downsampled_width: u32,
+    input_data: RowView,
+    out: &mut SampArray,
+) {
     let mut inrow: isize = 0;
     let mut outrow: usize = 0;
     let dw = downsampled_width as usize;
@@ -245,7 +277,12 @@ fn h1v2_fancy_upsample(max_v_samp_factor: i32, downsampled_width: u32, input_dat
 }
 
 /// C: `h2v2_fancy_upsample` (triangle filter; uses the context rows above and below).
-fn h2v2_fancy_upsample(max_v_samp_factor: i32, downsampled_width: u32, input_data: RowView, out: &mut SampArray) {
+fn h2v2_fancy_upsample(
+    max_v_samp_factor: i32,
+    downsampled_width: u32,
+    input_data: RowView,
+    out: &mut SampArray,
+) {
     let mut inrow: isize = 0;
     let mut outrow: usize = 0;
     while (outrow as i32) < max_v_samp_factor {
@@ -334,9 +371,12 @@ impl NormalUpsampler {
                     continue;
                 }
                 let Some(inp) = input.get(ci) else { continue };
-                let input_data = inp.offset((*in_row_group_ctr as isize) * self.rowgroup_height[ci] as isize);
+                let input_data =
+                    inp.offset((*in_row_group_ctr as isize) * self.rowgroup_height[ci] as isize);
                 let downsampled_width = cinfo.comp_info[ci].downsampled_width;
-                let Some(out) = self.color_buf[ci].as_mut() else { continue };
+                let Some(out) = self.color_buf[ci].as_mut() else {
+                    continue;
+                };
                 match method {
                     Method::Int => int_upsample(
                         max_v,
@@ -348,9 +388,15 @@ impl NormalUpsampler {
                     ),
                     Method::H2v1 => h2v1_upsample(max_v, output_width, input_data, out),
                     Method::H2v2 => h2v2_upsample(max_v, output_width, input_data, out),
-                    Method::H2v1Fancy => h2v1_fancy_upsample(max_v, downsampled_width, input_data, out),
-                    Method::H1v2Fancy => h1v2_fancy_upsample(max_v, downsampled_width, input_data, out),
-                    Method::H2v2Fancy => h2v2_fancy_upsample(max_v, downsampled_width, input_data, out),
+                    Method::H2v1Fancy => {
+                        h2v1_fancy_upsample(max_v, downsampled_width, input_data, out)
+                    }
+                    Method::H1v2Fancy => {
+                        h1v2_fancy_upsample(max_v, downsampled_width, input_data, out)
+                    }
+                    Method::H2v2Fancy => {
+                        h2v2_fancy_upsample(max_v, downsampled_width, input_data, out)
+                    }
                     Method::Fullsize | Method::Noop => {}
                 }
             }
@@ -373,13 +419,20 @@ impl NormalUpsampler {
 
         // The colour converter sees: own buffers, the input itself for full-size components, and an empty view
         // for unused ones (C: NULL, never dereferenced).
-        let empty = RowView { data: &[], stride: 0, ptrs: &[], origin: 0 };
+        let empty = RowView {
+            data: &[],
+            stride: 0,
+            ptrs: &[],
+            origin: 0,
+        };
         let mut views = [empty; MAX_COMPONENTS];
         for ci in 0..nc.min(MAX_COMPONENTS) {
             views[ci] = match self.methods[ci] {
                 Method::Noop => empty,
                 Method::Fullsize => match input.get(ci) {
-                    Some(inp) => inp.offset((*in_row_group_ctr as isize) * self.rowgroup_height[ci] as isize),
+                    Some(inp) => {
+                        inp.offset((*in_row_group_ctr as isize) * self.rowgroup_height[ci] as isize)
+                    }
                     None => empty,
                 },
                 _ => match self.color_buf[ci].as_ref() {
@@ -392,8 +445,18 @@ impl NormalUpsampler {
             return Err(cinfo.errexit(msg::JERR_BAD_STATE, &[cinfo.global_state]));
         };
         let start = *out_row_ctr as usize;
-        let out_slice: &mut [&mut [u8]] = if start <= output.len() { &mut output[start..] } else { &mut [] };
-        cc.color_convert(&*cinfo, &views[..nc.min(MAX_COMPONENTS)], self.next_row_out as u32, out_slice, num_rows as i32);
+        let out_slice: &mut [&mut [u8]] = if start <= output.len() {
+            &mut output[start..]
+        } else {
+            &mut []
+        };
+        cc.color_convert(
+            &*cinfo,
+            &views[..nc.min(MAX_COMPONENTS)],
+            self.next_row_out as u32,
+            out_slice,
+            num_rows as i32,
+        );
 
         // Adjust counts
         *out_row_ctr = out_row_ctr.wrapping_add(num_rows);
@@ -463,8 +526,10 @@ fn jinit_upsampler_impl(cinfo: &mut Decompress, no_alloc: bool) -> Result<()> {
     for ci in 0..ncomp {
         let compptr = &cinfo.comp_info[ci];
         // Size of an "input group" after IDCT scaling.
-        let h_in_group = (compptr.h_samp_factor * compptr.DCT_scaled_size) / cinfo.min_DCT_scaled_size;
-        let v_in_group = (compptr.v_samp_factor * compptr.DCT_scaled_size) / cinfo.min_DCT_scaled_size;
+        let h_in_group =
+            (compptr.h_samp_factor * compptr.DCT_scaled_size) / cinfo.min_DCT_scaled_size;
+        let v_in_group =
+            (compptr.v_samp_factor * compptr.DCT_scaled_size) / cinfo.min_DCT_scaled_size;
         let h_out_group = cinfo.max_h_samp_factor;
         let v_out_group = cinfo.max_v_samp_factor;
         upsample.rowgroup_height[ci] = v_in_group; // save for use later

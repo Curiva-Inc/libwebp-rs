@@ -15,13 +15,20 @@ fn compress_then_decode_420() {
     assert!(r.ok, "{} (code {})", r.error_message, r.error_code);
     assert_eq!(r.stage, 4);
     assert_eq!((r.image_width, r.image_height), (33, 17));
-    assert_eq!((r.output_width, r.output_height, r.output_components), (33, 17, 3));
+    assert_eq!(
+        (r.output_width, r.output_height, r.output_components),
+        (33, 17, 3)
+    );
     assert_eq!(r.pixels.len(), 33 * 17 * 3);
     assert_eq!(r.rows_read, 17);
     assert_eq!(r.jpeg_color_space, jcs::YCBCR);
     assert_eq!(r.data_precision, 8);
     assert!(r.saw_jfif_marker && !r.progressive_mode && !r.arith_code && !r.lossless);
-    let samp: Vec<(i32, i32)> = r.components.iter().map(|c| (c.h_samp_factor, c.v_samp_factor)).collect();
+    let samp: Vec<(i32, i32)> = r
+        .components
+        .iter()
+        .map(|c| (c.h_samp_factor, c.v_samp_factor))
+        .collect();
     assert_eq!(samp, vec![(2, 2), (1, 1), (1, 1)]);
     assert!(r.quant_tables[0].is_some() && r.quant_tables[1].is_some());
     assert!(r.dc_huff_tables[0].is_some() && r.ac_huff_tables[1].is_some());
@@ -32,7 +39,13 @@ fn compress_then_decode_420() {
     assert!(j.ok);
     assert_eq!(j.pixels, r.pixels);
     // several rows per call do not change the output
-    let r4 = decode(&jpg, &DecodeOptions { rows_per_call: 5, ..DecodeOptions::default() });
+    let r4 = decode(
+        &jpg,
+        &DecodeOptions {
+            rows_per_call: 5,
+            ..DecodeOptions::default()
+        },
+    );
     assert_eq!(r4.pixels, r.pixels);
 }
 
@@ -41,17 +54,45 @@ fn decode_options_and_scaling() {
     let jpg = rgb_stream(33, 17, |_| {});
     let base = decode(&jpg, &DecodeOptions::default());
     for (m, name) in [(dct::IFAST, "ifast"), (dct::FLOAT, "float")] {
-        let r = decode(&jpg, &DecodeOptions { dct_method: m, ..DecodeOptions::default() });
+        let r = decode(
+            &jpg,
+            &DecodeOptions {
+                dct_method: m,
+                ..DecodeOptions::default()
+            },
+        );
         assert!(r.ok, "{}", name);
         assert_eq!(r.pixels.len(), base.pixels.len());
-        let max_diff = r.pixels.iter().zip(&base.pixels).map(|(&a, &b)| (a as i32 - b as i32).abs()).max().unwrap();
+        let max_diff = r
+            .pixels
+            .iter()
+            .zip(&base.pixels)
+            .map(|(&a, &b)| (a as i32 - b as i32).abs())
+            .max()
+            .unwrap();
         assert!(max_diff <= 8, "{} differs from islow by {}", name, max_diff);
     }
-    let nofancy = decode(&jpg, &DecodeOptions { do_fancy_upsampling: false, ..DecodeOptions::default() });
+    let nofancy = decode(
+        &jpg,
+        &DecodeOptions {
+            do_fancy_upsampling: false,
+            ..DecodeOptions::default()
+        },
+    );
     assert!(nofancy.ok);
-    assert_ne!(nofancy.pixels, base.pixels, "fancy upsampling should matter for 4:2:0 photo-like input");
+    assert_ne!(
+        nofancy.pixels, base.pixels,
+        "fancy upsampling should matter for 4:2:0 photo-like input"
+    );
     for (denom, ow, oh) in [(2u32, 17u32, 9u32), (4, 9, 5), (8, 5, 3)] {
-        let r = decode(&jpg, &DecodeOptions { scale_num: 1, scale_denom: denom, ..DecodeOptions::default() });
+        let r = decode(
+            &jpg,
+            &DecodeOptions {
+                scale_num: 1,
+                scale_denom: denom,
+                ..DecodeOptions::default()
+            },
+        );
         assert!(r.ok, "1/{}", denom);
         assert_eq!((r.output_width, r.output_height), (ow, oh), "1/{}", denom);
         assert_eq!(r.pixels.len(), (ow * oh * 3) as usize);
@@ -59,19 +100,47 @@ fn decode_options_and_scaling() {
         assert_eq!(r.components[0].dct_scaled_size, (8 / denom) as i32);
     }
     // grayscale output of a colour stream, stop after the header, early stop
-    let g = decode(&jpg, &DecodeOptions { out_color_space: jcs::GRAYSCALE, ..DecodeOptions::default() });
+    let g = decode(
+        &jpg,
+        &DecodeOptions {
+            out_color_space: jcs::GRAYSCALE,
+            ..DecodeOptions::default()
+        },
+    );
     assert!(g.ok && g.output_components == 1 && g.pixels.len() == 33 * 17);
-    let hdr = decode(&jpg, &DecodeOptions { stop_after_header: true, ..DecodeOptions::default() });
+    let hdr = decode(
+        &jpg,
+        &DecodeOptions {
+            stop_after_header: true,
+            ..DecodeOptions::default()
+        },
+    );
     assert!(hdr.ok && hdr.header_done && !hdr.start_done && hdr.pixels.is_empty());
     assert_eq!((hdr.image_width, hdr.image_height), (33, 17));
-    let part = decode(&jpg, &DecodeOptions { max_rows: Some(5), ..DecodeOptions::default() });
+    let part = decode(
+        &jpg,
+        &DecodeOptions {
+            max_rows: Some(5),
+            ..DecodeOptions::default()
+        },
+    );
     assert!(part.ok && part.aborted && part.rows_read == 5 && part.pixels.len() == 5 * 33 * 3);
     assert_eq!(part.pixels[..], base.pixels[..5 * 33 * 3]);
-    let fin = decode(&jpg, &DecodeOptions { max_rows: Some(5), early_stop: EarlyStop::Finish, ..DecodeOptions::default() });
+    let fin = decode(
+        &jpg,
+        &DecodeOptions {
+            max_rows: Some(5),
+            early_stop: EarlyStop::Finish,
+            ..DecodeOptions::default()
+        },
+    );
     assert!(!fin.ok);
     assert_eq!(fin.error_code, codes::JERR_TOO_LITTLE_DATA);
     // 1/8 scaling needs no more than one row per call to be exact
-    assert_eq!(codes::MESSAGE_NAMES[codes::JERR_FILE_READ as usize], "JERR_FILE_READ");
+    assert_eq!(
+        codes::MESSAGE_NAMES[codes::JERR_FILE_READ as usize],
+        "JERR_FILE_READ"
+    );
 }
 
 #[test]
@@ -82,12 +151,25 @@ fn truncated_stream_eof_modes() {
     assert!(!strict.ok);
     assert_eq!(strict.error_code, codes::JERR_FILE_READ);
     assert_eq!(strict.stage, 2, "the error happens while reading scanlines");
-    assert!(strict.error_message.contains("Input file read error"), "{}", strict.error_message);
+    assert!(
+        strict.error_message.contains("Input file read error"),
+        "{}",
+        strict.error_message
+    );
     assert!(strict.rows_read < 48);
-    let lenient = decode(cut, &DecodeOptions { eof_mode: EofMode::FakeEoi, ..DecodeOptions::default() });
+    let lenient = decode(
+        cut,
+        &DecodeOptions {
+            eof_mode: EofMode::FakeEoi,
+            ..DecodeOptions::default()
+        },
+    );
     assert!(lenient.ok, "{}", lenient.error_message);
     assert!(lenient.fake_eoi_inserted);
-    assert!(lenient.warnings.iter().any(|w| w.code == codes::JWRN_JPEG_EOF));
+    assert!(lenient
+        .warnings
+        .iter()
+        .any(|w| w.code == codes::JWRN_JPEG_EOF));
     assert!(lenient.num_warnings >= 1);
     assert_eq!(lenient.rows_read, 48);
     // truncated inside the headers
@@ -98,7 +180,13 @@ fn truncated_stream_eof_modes() {
     assert!(!bad.ok && bad.precheck_failed);
     let bad2 = decode(b"\xFF\xD8hello world", &DecodeOptions::default());
     assert!(!bad2.ok && bad2.error_code != 0);
-    let empty = decode(&[], &DecodeOptions { eof_mode: EofMode::FakeEoi, ..DecodeOptions::default() });
+    let empty = decode(
+        &[],
+        &DecodeOptions {
+            eof_mode: EofMode::FakeEoi,
+            ..DecodeOptions::default()
+        },
+    );
     assert!(!empty.ok && empty.error_code == codes::JERR_INPUT_EMPTY);
 }
 
@@ -138,10 +226,19 @@ fn twelve_bit_and_lossless() {
     let mut p = CompressParams::new16(19, 13, 16, 1, jcs::GRAYSCALE, px16.clone());
     p.lossless = Some((4, 0));
     let jpg = compress(&p).expect("lossless 16");
-    let r = decode(&jpg, &DecodeOptions { out_color_space: jcs::GRAYSCALE, ..DecodeOptions::default() });
+    let r = decode(
+        &jpg,
+        &DecodeOptions {
+            out_color_space: jcs::GRAYSCALE,
+            ..DecodeOptions::default()
+        },
+    );
     assert!(r.ok, "{}", r.error_message);
     assert!(r.lossless);
-    assert_eq!((r.data_precision, r.read_api_used, r.sample_size), (16, 16, 2));
+    assert_eq!(
+        (r.data_precision, r.read_api_used, r.sample_size),
+        (16, 16, 2)
+    );
     assert_eq!(r.pixels16, px16);
 
     // bad parameters come back as errors, not crashes
@@ -159,26 +256,53 @@ fn markers_round_trip() {
         p.icc_profile = Some(icc.clone());
         p.comment = Some(b"hello".to_vec());
     });
-    let r = decode(&jpg, &DecodeOptions { read_icc: true, ..DecodeOptions::default() });
+    let r = decode(
+        &jpg,
+        &DecodeOptions {
+            read_icc: true,
+            ..DecodeOptions::default()
+        },
+    );
     assert!(r.ok, "{}", r.error_message);
-    let app1: Vec<&Vec<u8>> = r.markers.iter().filter(|m| m.0 == MARKER_APP1).map(|m| &m.1).collect();
+    let app1: Vec<&Vec<u8>> = r
+        .markers
+        .iter()
+        .filter(|m| m.0 == MARKER_APP1)
+        .map(|m| &m.1)
+        .collect();
     assert_eq!(app1, vec![&exif]);
     let app2 = r.markers.iter().filter(|m| m.0 == MARKER_APP2).count();
     assert_eq!(app2, 3);
-    assert!(r.markers.iter().all(|m| m.0 != MARKER_COM), "COM is not saved by default");
+    assert!(
+        r.markers.iter().all(|m| m.0 != MARKER_COM),
+        "COM is not saved by default"
+    );
     assert!(r.icc_attempted);
     assert_eq!(r.icc_profile.as_deref(), Some(&icc[..]));
     // saving COM and APP0 too
     let r = decode(
         &jpg,
-        &DecodeOptions { save_markers: vec![(MARKER_COM, 0xffff), (MARKER_APP0, 0xffff)], ..DecodeOptions::default() },
+        &DecodeOptions {
+            save_markers: vec![(MARKER_COM, 0xffff), (MARKER_APP0, 0xffff)],
+            ..DecodeOptions::default()
+        },
     );
     let kinds: Vec<u8> = r.markers.iter().map(|m| m.0).collect();
-    assert!(kinds.contains(&MARKER_COM) && kinds.contains(&MARKER_APP0), "{:?}", kinds);
+    assert!(
+        kinds.contains(&MARKER_COM) && kinds.contains(&MARKER_APP0),
+        "{:?}",
+        kinds
+    );
     let com = r.markers.iter().find(|m| m.0 == MARKER_COM).unwrap();
     assert_eq!(com.1, b"hello");
     // a limit shorter than the marker truncates the saved data and keeps the original length
-    let r = decode(&jpg, &DecodeOptions { save_markers: vec![(MARKER_APP1, 4)], ..DecodeOptions::default() });
+    let r = decode(
+        &jpg,
+        &DecodeOptions {
+            save_markers: vec![(MARKER_APP1, 4)],
+            ..DecodeOptions::default()
+        },
+    );
     assert_eq!(r.markers.len(), 1);
     assert_eq!(r.markers[0].1, &exif[..4]);
     assert_eq!(r.marker_original_lengths[0] as usize, exif.len());
@@ -186,7 +310,13 @@ fn markers_round_trip() {
 
 #[test]
 fn coding_mode_combinations() {
-    for (progressive, arith, optimize) in [(false, false, false), (true, false, false), (false, true, false), (true, true, false), (false, false, true)] {
+    for (progressive, arith, optimize) in [
+        (false, false, false),
+        (true, false, false),
+        (false, true, false),
+        (true, true, false),
+        (false, false, true),
+    ] {
         let jpg = rgb_stream(50, 37, |p| {
             p.progressive = progressive;
             p.arith_code = arith;
@@ -195,7 +325,11 @@ fn coding_mode_combinations() {
             p.sampling = Some(vec![(2, 1), (1, 1), (1, 1)]);
         });
         let r = decode(&jpg, &DecodeOptions::default());
-        assert!(r.ok, "prog={} arith={} opt={}: {}", progressive, arith, optimize, r.error_message);
+        assert!(
+            r.ok,
+            "prog={} arith={} opt={}: {}",
+            progressive, arith, optimize, r.error_message
+        );
         assert_eq!((r.progressive_mode, r.arith_code), (progressive, arith));
         assert_eq!(r.restart_interval, 3);
         assert_eq!(r.pixels.len(), 50 * 37 * 3);
@@ -206,10 +340,34 @@ fn coding_mode_combinations() {
     }
     // a custom scan script
     let script = vec![
-        ScanInfo { comps: vec![0, 1, 2], ss: 0, se: 0, ah: 0, al: 0 },
-        ScanInfo { comps: vec![0], ss: 1, se: 63, ah: 0, al: 0 },
-        ScanInfo { comps: vec![1], ss: 1, se: 63, ah: 0, al: 0 },
-        ScanInfo { comps: vec![2], ss: 1, se: 63, ah: 0, al: 0 },
+        ScanInfo {
+            comps: vec![0, 1, 2],
+            ss: 0,
+            se: 0,
+            ah: 0,
+            al: 0,
+        },
+        ScanInfo {
+            comps: vec![0],
+            ss: 1,
+            se: 63,
+            ah: 0,
+            al: 0,
+        },
+        ScanInfo {
+            comps: vec![1],
+            ss: 1,
+            se: 63,
+            ah: 0,
+            al: 0,
+        },
+        ScanInfo {
+            comps: vec![2],
+            ss: 1,
+            se: 63,
+            ah: 0,
+            al: 0,
+        },
     ];
     let jpg = rgb_stream(20, 20, |p| p.scan_script = Some(script));
     let r = decode(&jpg, &DecodeOptions::default());
@@ -220,12 +378,20 @@ fn coding_mode_combinations() {
 
 #[test]
 fn synth_is_deterministic() {
-    for kind in [SynthKind::Gradient, SynthKind::Noise, SynthKind::Photo, SynthKind::Flat] {
+    for kind in [
+        SynthKind::Gradient,
+        SynthKind::Noise,
+        SynthKind::Photo,
+        SynthKind::Flat,
+    ] {
         let a = synth_image(17, 9, 3, 42, kind);
         assert_eq!(a, synth_image(17, 9, 3, 42, kind));
         assert_eq!(a.len(), 17 * 9 * 3);
     }
-    assert_ne!(synth_image(17, 9, 3, 1, SynthKind::Noise), synth_image(17, 9, 3, 2, SynthKind::Noise));
+    assert_ne!(
+        synth_image(17, 9, 3, 1, SynthKind::Noise),
+        synth_image(17, 9, 3, 2, SynthKind::Noise)
+    );
 }
 
 #[test]
@@ -263,17 +429,29 @@ fn corrupt_input_never_crashes() {
                 }
             }
             for mode in [EofMode::ErrorOnEof, EofMode::FakeEoi] {
-                let r = decode(&d, &DecodeOptions { eof_mode: mode, read_icc: true, ..DecodeOptions::default() });
+                let r = decode(
+                    &d,
+                    &DecodeOptions {
+                        eof_mode: mode,
+                        read_icc: true,
+                        ..DecodeOptions::default()
+                    },
+                );
                 if r.ok {
                     ok += 1;
                     assert_eq!(r.rows_read, r.output_height);
                 } else {
                     failed += 1;
-                    assert!(r.error_code != 0 || r.zero_read || r.pixel_limit_hit || r.alloc_failed);
+                    assert!(
+                        r.error_code != 0 || r.zero_read || r.pixel_limit_hit || r.alloc_failed
+                    );
                 }
             }
         }
     }
-    println!("corrupt inputs: {} decoded ok, {} failed cleanly", ok, failed);
+    println!(
+        "corrupt inputs: {} decoded ok, {} failed cleanly",
+        ok, failed
+    );
     assert_eq!(ok + failed, 4 * 150 * 2);
 }

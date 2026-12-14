@@ -49,13 +49,23 @@ const ZERO_F: [f32; DCTSIZE2] = [0.0; DCTSIZE2];
 
 // C: jddctmgr.c:aanscales (scaled up by 14 bits)
 const AANSCALES: [i16; DCTSIZE2] = [
-    16384, 22725, 21407, 19266, 16384, 12873, 8867, 4520, 22725, 31521, 29692, 26722, 22725, 17855, 12299, 6270,
-    21407, 29692, 27969, 25172, 21407, 16819, 11585, 5906, 19266, 26722, 25172, 22654, 19266, 15137, 10426, 5315,
-    16384, 22725, 21407, 19266, 16384, 12873, 8867, 4520, 12873, 17855, 16819, 15137, 12873, 10114, 6967, 3552,
-    8867, 12299, 11585, 10426, 8867, 6967, 4799, 2446, 4520, 6270, 5906, 5315, 4520, 3552, 2446, 1247,
+    16384, 22725, 21407, 19266, 16384, 12873, 8867, 4520, 22725, 31521, 29692, 26722, 22725, 17855,
+    12299, 6270, 21407, 29692, 27969, 25172, 21407, 16819, 11585, 5906, 19266, 26722, 25172, 22654,
+    19266, 15137, 10426, 5315, 16384, 22725, 21407, 19266, 16384, 12873, 8867, 4520, 12873, 17855,
+    16819, 15137, 12873, 10114, 6967, 3552, 8867, 12299, 11585, 10426, 8867, 6967, 4799, 2446,
+    4520, 6270, 5906, 5315, 4520, 3552, 2446, 1247,
 ];
 
-const AANSCALEFACTOR: [f64; DCTSIZE] = [1.0, 1.387039845, 1.306562965, 1.175875602, 1.0, 0.785694958, 0.541196100, 0.275899379];
+const AANSCALEFACTOR: [f64; DCTSIZE] = [
+    1.0,
+    1.387039845,
+    1.306562965,
+    1.175875602,
+    1.0,
+    0.785694958,
+    0.541196100,
+    0.275899379,
+];
 
 impl InverseDct {
     /// C: `start_pass` (jddctmgr.c): select the IDCT per component and build matching multiplier tables.
@@ -105,7 +115,9 @@ impl InverseDct {
                     let mut i = 0;
                     for row in 0..DCTSIZE {
                         for col in 0..DCTSIZE {
-                            t[i] = ((qtbl.quantval[i] as f64) * AANSCALEFACTOR[row] * AANSCALEFACTOR[col]) as f32;
+                            t[i] = ((qtbl.quantval[i] as f64)
+                                * AANSCALEFACTOR[row]
+                                * AANSCALEFACTOR[col]) as f32;
                             i += 1;
                         }
                     }
@@ -118,7 +130,13 @@ impl InverseDct {
 
     /// C: `idct->inverse_DCT[ci](cinfo, compptr, coef_block, output, col)`: IDCT of one block into `out`
     /// (`N x N`, stride N). Returns N.
-    pub fn inverse_dct(&self, comp: &ComponentInfo, ci: usize, coef: &Block, out: &mut [u8; 256]) -> usize {
+    pub fn inverse_dct(
+        &self,
+        comp: &ComponentInfo,
+        ci: usize,
+        coef: &Block,
+        out: &mut [u8; 256],
+    ) -> usize {
         let kind = self.kind[ci];
         let int_tbl = match &comp.dct_table {
             DctTable::Int(t) => &**t,

@@ -29,8 +29,8 @@ pub struct Master {
 pub fn rgb_pixelsize(cs: i32) -> i32 {
     match cs {
         JCS_RGB | JCS_EXT_RGB | JCS_EXT_BGR => 3,
-        JCS_EXT_RGBX | JCS_EXT_BGRX | JCS_EXT_XBGR | JCS_EXT_XRGB | JCS_EXT_RGBA | JCS_EXT_BGRA | JCS_EXT_ABGR
-        | JCS_EXT_ARGB => 4,
+        JCS_EXT_RGBX | JCS_EXT_BGRX | JCS_EXT_XBGR | JCS_EXT_XRGB | JCS_EXT_RGBA | JCS_EXT_BGRA
+        | JCS_EXT_ABGR | JCS_EXT_ARGB => 4,
         _ => -1,
     }
 }
@@ -46,8 +46,18 @@ fn use_merged_upsample(cinfo: &Decompress) -> bool {
     let ocs = cinfo.out_color_space;
     let rgb_like = matches!(
         ocs,
-        JCS_RGB | JCS_RGB565 | JCS_EXT_RGB | JCS_EXT_RGBX | JCS_EXT_BGR | JCS_EXT_BGRX | JCS_EXT_XBGR | JCS_EXT_XRGB
-            | JCS_EXT_RGBA | JCS_EXT_BGRA | JCS_EXT_ABGR | JCS_EXT_ARGB
+        JCS_RGB
+            | JCS_RGB565
+            | JCS_EXT_RGB
+            | JCS_EXT_RGBX
+            | JCS_EXT_BGR
+            | JCS_EXT_BGRX
+            | JCS_EXT_XBGR
+            | JCS_EXT_XRGB
+            | JCS_EXT_RGBA
+            | JCS_EXT_BGRA
+            | JCS_EXT_ABGR
+            | JCS_EXT_ARGB
     );
     if cinfo.jpeg_color_space != JCS_YCbCr || cinfo.num_components != 3 || !rgb_like {
         return false;
@@ -91,7 +101,11 @@ fn jpeg_core_output_dimensions(cinfo: &mut Decompress) {
         cinfo.output_width = jdiv_round_up(cinfo.image_width as i64 * n, DCTSIZE as i64) as u32;
         cinfo.output_height = jdiv_round_up(cinfo.image_height as i64 * n, DCTSIZE as i64) as u32;
         cinfo.min_DCT_scaled_size = n as i32;
-        for c in cinfo.comp_info.iter_mut().take(cinfo.num_components as usize) {
+        for c in cinfo
+            .comp_info
+            .iter_mut()
+            .take(cinfo.num_components as usize)
+        {
             c.DCT_scaled_size = n as i32;
         }
     } else {
@@ -110,7 +124,10 @@ pub fn jpeg_calc_output_dimensions(cinfo: &mut Decompress) -> Result<()> {
         let nc = cinfo.num_components as usize;
         for ci in 0..nc {
             let mut ssize = cinfo.min_DCT_scaled_size;
-            let (hs, vs) = (cinfo.comp_info[ci].h_samp_factor, cinfo.comp_info[ci].v_samp_factor);
+            let (hs, vs) = (
+                cinfo.comp_info[ci].h_samp_factor,
+                cinfo.comp_info[ci].v_samp_factor,
+            );
             while ssize < DCTSIZE as i32
                 && (cinfo.max_h_samp_factor * cinfo.min_DCT_scaled_size) % (hs * ssize * 2) == 0
                 && (cinfo.max_v_samp_factor * cinfo.min_DCT_scaled_size) % (vs * ssize * 2) == 0
@@ -139,14 +156,24 @@ pub fn jpeg_calc_output_dimensions(cinfo: &mut Decompress) -> Result<()> {
 
     cinfo.out_color_components = match cinfo.out_color_space {
         JCS_GRAYSCALE => 1,
-        JCS_RGB | JCS_EXT_RGB | JCS_EXT_RGBX | JCS_EXT_BGR | JCS_EXT_BGRX | JCS_EXT_XBGR | JCS_EXT_XRGB
-        | JCS_EXT_RGBA | JCS_EXT_BGRA | JCS_EXT_ABGR | JCS_EXT_ARGB => rgb_pixelsize(cinfo.out_color_space),
+        JCS_RGB | JCS_EXT_RGB | JCS_EXT_RGBX | JCS_EXT_BGR | JCS_EXT_BGRX | JCS_EXT_XBGR
+        | JCS_EXT_XRGB | JCS_EXT_RGBA | JCS_EXT_BGRA | JCS_EXT_ABGR | JCS_EXT_ARGB => {
+            rgb_pixelsize(cinfo.out_color_space)
+        }
         JCS_YCbCr | JCS_RGB565 => 3,
         JCS_CMYK | JCS_YCCK => 4,
         _ => cinfo.num_components,
     };
-    cinfo.output_components = if cinfo.quantize_colors { 1 } else { cinfo.out_color_components };
-    cinfo.rec_outbuf_height = if use_merged_upsample(cinfo) { cinfo.max_v_samp_factor } else { 1 };
+    cinfo.output_components = if cinfo.quantize_colors {
+        1
+    } else {
+        cinfo.out_color_components
+    };
+    cinfo.rec_outbuf_height = if use_merged_upsample(cinfo) {
+        cinfo.max_v_samp_factor
+    } else {
+        1
+    };
     Ok(())
 }
 

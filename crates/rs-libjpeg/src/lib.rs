@@ -34,8 +34,8 @@ pub mod jdcoefct;
 pub mod jdcolor;
 pub mod jddctmgr;
 pub mod jddiffct;
-pub mod jdicc;
 pub mod jdhuff;
+pub mod jdicc;
 pub mod jdinput;
 pub mod jdlhuff;
 pub mod jdlossls;
@@ -49,9 +49,12 @@ pub mod jdsample;
 pub mod jidct;
 
 pub use error::{JpegError, Result};
-pub use jerror_table as msg;
-pub use types::*;
-pub use jdapimin::{jpeg_abort_decompress, jpeg_consume_input, jpeg_finish_decompress, jpeg_has_multiple_scans, jpeg_input_complete, jpeg_read_header};
+pub use jdapimin::{
+    jpeg_abort_decompress, jpeg_consume_input, jpeg_finish_decompress, jpeg_has_multiple_scans,
+    jpeg_input_complete, jpeg_read_header,
+};
 pub use jdapistd::{jpeg_read_scanlines, jpeg_start_decompress};
 pub use jdicc::jpeg_read_icc_profile;
 pub use jdmarker::jpeg_save_markers;
+pub use jerror_table as msg;
+pub use types::*;

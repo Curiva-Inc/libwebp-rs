@@ -43,13 +43,21 @@ fn output_pass_setup(cinfo: &mut Decompress) -> Result<bool> {
         cinfo.output_scanline = 0;
         cinfo.global_state = DSTATE_PRESCAN;
     }
-    cinfo.global_state = if cinfo.raw_data_out { DSTATE_RAW_OK } else { DSTATE_SCANNING };
+    cinfo.global_state = if cinfo.raw_data_out {
+        DSTATE_RAW_OK
+    } else {
+        DSTATE_SCANNING
+    };
     Ok(true)
 }
 
 /// C: `jpeg_read_scanlines` (8-bit). `scanlines` are the output row buffers; at most `max_lines` are filled.
 /// Returns the number of rows produced.
-pub fn jpeg_read_scanlines(cinfo: &mut Decompress, scanlines: &mut [&mut [u8]], max_lines: u32) -> Result<u32> {
+pub fn jpeg_read_scanlines(
+    cinfo: &mut Decompress,
+    scanlines: &mut [&mut [u8]],
+    max_lines: u32,
+) -> Result<u32> {
     if cinfo.master.lossless {
         if cinfo.data_precision > 8 || cinfo.data_precision < 2 {
             return Err(cinfo.errexit(JERR_BAD_PRECISION, &[cinfo.data_precision]));
@@ -68,7 +76,12 @@ pub fn jpeg_read_scanlines(cinfo: &mut Decompress, scanlines: &mut [&mut [u8]], 
     if cinfo.main.is_none() {
         return Err(cinfo.errexit(JERR_BAD_PRECISION, &[cinfo.data_precision]));
     }
-    take_mod!(cinfo, main, |m| m.process_data(cinfo, scanlines, &mut row_ctr, max_lines))?;
+    take_mod!(cinfo, main, |m| m.process_data(
+        cinfo,
+        scanlines,
+        &mut row_ctr,
+        max_lines
+    ))?;
     cinfo.output_scanline += row_ctr;
     Ok(row_ctr)
 }

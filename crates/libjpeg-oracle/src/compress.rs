@@ -104,8 +104,21 @@ impl Default for CompressParams {
 
 impl CompressParams {
     /// 8-bit input of the given size, everything else default.
-    pub fn new8(width: u32, height: u32, in_components: u32, in_color_space: i32, pixels: Vec<u8>) -> Self {
-        CompressParams { width, height, in_components, in_color_space, pixels, ..Default::default() }
+    pub fn new8(
+        width: u32,
+        height: u32,
+        in_components: u32,
+        in_color_space: i32,
+        pixels: Vec<u8>,
+    ) -> Self {
+        CompressParams {
+            width,
+            height,
+            in_components,
+            in_color_space,
+            pixels,
+            ..Default::default()
+        }
     }
 
     /// 9..=16-bit input of the given size, everything else default.
@@ -117,7 +130,15 @@ impl CompressParams {
         in_color_space: i32,
         pixels16: Vec<u16>,
     ) -> Self {
-        CompressParams { width, height, precision, in_components, in_color_space, pixels16, ..Default::default() }
+        CompressParams {
+            width,
+            height,
+            precision,
+            in_components,
+            in_color_space,
+            pixels16,
+            ..Default::default()
+        }
     }
 }
 
@@ -131,13 +152,23 @@ pub fn compress(p: &CompressParams) -> Result<Vec<u8>, String> {
     let need = (p.width as usize) * (p.height as usize) * (p.in_components as usize);
     if p.precision <= 8 {
         if p.pixels.len() < need {
-            return Err(format!("pixels has {} samples, {} needed", p.pixels.len(), need));
+            return Err(format!(
+                "pixels has {} samples, {} needed",
+                p.pixels.len(),
+                need
+            ));
         }
     } else if p.pixels16.len() < need {
-        return Err(format!("pixels16 has {} samples, {} needed", p.pixels16.len(), need));
+        return Err(format!(
+            "pixels16 has {} samples, {} needed",
+            p.pixels16.len(),
+            need
+        ));
     }
-    let sampling: Option<Vec<i32>> =
-        p.sampling.as_ref().map(|s| s.iter().flat_map(|&(h, v)| [h, v]).collect());
+    let sampling: Option<Vec<i32>> = p
+        .sampling
+        .as_ref()
+        .map(|s| s.iter().flat_map(|&(h, v)| [h, v]).collect());
     let scans: Option<Vec<ffi::Scan>> = match &p.scan_script {
         None => None,
         Some(s) => {
@@ -148,7 +179,14 @@ pub fn compress(p: &CompressParams) -> Result<Vec<u8>, String> {
                 }
                 let mut ci = [0i32; 4];
                 ci[..e.comps.len()].copy_from_slice(&e.comps);
-                v.push(ffi::Scan { comps: e.comps.len() as i32, component_index: ci, ss: e.ss, se: e.se, ah: e.ah, al: e.al });
+                v.push(ffi::Scan {
+                    comps: e.comps.len() as i32,
+                    component_index: ci,
+                    ss: e.ss,
+                    se: e.se,
+                    ah: e.ah,
+                    al: e.al,
+                });
             }
             Some(v)
         }
@@ -184,10 +222,18 @@ pub fn compress(p: &CompressParams) -> Result<Vec<u8>, String> {
         density_unit: dunit as i32,
         x_density: dx as i32,
         y_density: dy as i32,
-        markers: ffi::MarkerList { code: codes.as_ptr(), data: datas.as_ptr(), len: lens.as_ptr(), n: codes.len() },
+        markers: ffi::MarkerList {
+            code: codes.as_ptr(),
+            data: datas.as_ptr(),
+            len: lens.as_ptr(),
+            n: codes.len(),
+        },
         comment: p.comment.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
         comment_len: p.comment.as_ref().map_or(0, |c| c.len()),
-        icc: p.icc_profile.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
+        icc: p
+            .icc_profile
+            .as_ref()
+            .map_or(std::ptr::null(), |c| c.as_ptr()),
         icc_len: p.icc_profile.as_ref().map_or(0, |c| c.len()),
         lossless_set: p.lossless.is_some() as i32,
         lossless_predictor: pred,

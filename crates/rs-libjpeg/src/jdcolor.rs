@@ -39,7 +39,12 @@ pub struct YccTables {
 impl YccTables {
     /// C: `build_ycc_rgb_table`.
     pub fn build() -> YccTables {
-        let mut t = YccTables { cr_r: [0; 256], cb_b: [0; 256], cr_g: [0; 256], cb_g: [0; 256] };
+        let mut t = YccTables {
+            cr_r: [0; 256],
+            cb_b: [0; 256],
+            cr_g: [0; 256],
+            cb_g: [0; 256],
+        };
         for i in 0..=(MAXJSAMPLE as usize) {
             let x = i as i64 - CENTERJSAMPLE as i64;
             // Cr=>R value is nearest int to 1.40200 * x
@@ -95,8 +100,8 @@ fn rgb_pixelsize(cs: i32) -> i32 {
     match cs {
         JCS_RGB => 3,
         JCS_EXT_RGB | JCS_EXT_BGR => 3,
-        JCS_EXT_RGBX | JCS_EXT_BGRX | JCS_EXT_XBGR | JCS_EXT_XRGB | JCS_EXT_RGBA | JCS_EXT_BGRA | JCS_EXT_ABGR
-        | JCS_EXT_ARGB => 4,
+        JCS_EXT_RGBX | JCS_EXT_BGRX | JCS_EXT_XBGR | JCS_EXT_XRGB | JCS_EXT_RGBA | JCS_EXT_BGRA
+        | JCS_EXT_ABGR | JCS_EXT_ARGB => 4,
         _ => -1,
     }
 }
@@ -228,7 +233,14 @@ fn build_rgb_y_table() -> Vec<i64> {
 }
 
 /// C: `rgb_gray_convert`.
-fn rgb_gray_convert(ctab: &[i64], input: &[RowView], input_row: u32, output: &mut [&mut [u8]], num_rows: i32, num_cols: usize) {
+fn rgb_gray_convert(
+    ctab: &[i64],
+    input: &[RowView],
+    input_row: u32,
+    output: &mut [&mut [u8]],
+    num_rows: i32,
+    num_cols: usize,
+) {
     for k in 0..num_rows.max(0) as usize {
         let ir = input_row as isize + k as isize;
         let inptr0 = &input[0].row(ir)[..num_cols];
@@ -239,7 +251,8 @@ fn rgb_gray_convert(ctab: &[i64], input: &[RowView], input_row: u32, output: &mu
             let r = inptr0[col] as usize;
             let g = inptr1[col] as usize;
             let b = inptr2[col] as usize;
-            outptr[col] = ((ctab[r + R_Y_OFF] + ctab[g + G_Y_OFF] + ctab[b + B_Y_OFF]) >> SCALEBITS) as u8;
+            outptr[col] =
+                ((ctab[r + R_Y_OFF] + ctab[g + G_Y_OFF] + ctab[b + B_Y_OFF]) >> SCALEBITS) as u8;
         }
     }
 }
@@ -290,7 +303,13 @@ fn null_convert(
 }
 
 /// C: `grayscale_convert` (`jcopy_sample_rows(input_buf[0], input_row, output_buf, 0, num_rows, output_width)`).
-fn grayscale_convert(input: &[RowView], input_row: u32, output: &mut [&mut [u8]], num_rows: i32, num_cols: usize) {
+fn grayscale_convert(
+    input: &[RowView],
+    input_row: u32,
+    output: &mut [&mut [u8]],
+    num_rows: i32,
+    num_cols: usize,
+) {
     for k in 0..num_rows.max(0) as usize {
         let inptr = &input[0].row(input_row as isize + k as isize)[..num_cols];
         output[k][..num_cols].copy_from_slice(inptr);
@@ -298,7 +317,14 @@ fn grayscale_convert(input: &[RowView], input_row: u32, output: &mut [&mut [u8]]
 }
 
 /// C: `ycck_cmyk_convert`.
-fn ycck_cmyk_convert(t: &YccTables, input: &[RowView], input_row: u32, output: &mut [&mut [u8]], num_rows: i32, num_cols: usize) {
+fn ycck_cmyk_convert(
+    t: &YccTables,
+    input: &[RowView],
+    input_row: u32,
+    output: &mut [&mut [u8]],
+    num_rows: i32,
+    num_cols: usize,
+) {
     for k in 0..num_rows.max(0) as usize {
         let ir = input_row as isize + k as isize;
         let inptr0 = &input[0].row(ir)[..num_cols];
@@ -312,7 +338,8 @@ fn ycck_cmyk_convert(t: &YccTables, input: &[RowView], input_row: u32, output: &
             let cr = inptr2[col] as usize;
             let o = col * 4;
             outptr[o] = range_limit(MAXJSAMPLE - (y + t.cr_r[cr])); // red
-            outptr[o + 1] = range_limit(MAXJSAMPLE - (y + ((t.cb_g[cb] + t.cr_g[cr]) >> SCALEBITS) as i32)); // green
+            outptr[o + 1] =
+                range_limit(MAXJSAMPLE - (y + ((t.cb_g[cb] + t.cr_g[cr]) >> SCALEBITS) as i32)); // green
             outptr[o + 2] = range_limit(MAXJSAMPLE - (y + t.cb_b[cb])); // blue
             outptr[o + 3] = inptr3[col]; // K passes through unchanged
         }
@@ -335,7 +362,8 @@ fn ycc_rgb565_convert<const DITHER: bool>(
         let inptr1 = &input[1].row(ir)[..num_cols];
         let inptr2 = &input[2].row(ir)[..num_cols];
         let outptr = &mut output[row][..num_cols * 2];
-        let mut d0 = DITHER_MATRIX[(output_scanline.wrapping_add(row as u32) & DITHER_MASK) as usize];
+        let mut d0 =
+            DITHER_MATRIX[(output_scanline.wrapping_add(row as u32) & DITHER_MASK) as usize];
         for col in 0..num_cols {
             let y = inptr0[col] as i32;
             let cb = inptr1[col] as usize;
@@ -373,7 +401,8 @@ fn rgb_rgb565_convert<const DITHER: bool>(
         let inptr1 = &input[1].row(ir)[..num_cols];
         let inptr2 = &input[2].row(ir)[..num_cols];
         let outptr = &mut output[row][..num_cols * 2];
-        let mut d0 = DITHER_MATRIX[(output_scanline.wrapping_add(row as u32) & DITHER_MASK) as usize];
+        let mut d0 =
+            DITHER_MATRIX[(output_scanline.wrapping_add(row as u32) & DITHER_MASK) as usize];
         for col in 0..num_cols {
             let (r, g, b);
             if DITHER {
@@ -403,7 +432,8 @@ fn gray_rgb565_convert<const DITHER: bool>(
     for row in 0..num_rows.max(0) as usize {
         let inptr = &input[0].row(input_row as isize + row as isize)[..num_cols];
         let outptr = &mut output[row][..num_cols * 2];
-        let mut d0 = DITHER_MATRIX[(output_scanline.wrapping_add(row as u32) & DITHER_MASK) as usize];
+        let mut d0 =
+            DITHER_MATRIX[(output_scanline.wrapping_add(row as u32) & DITHER_MASK) as usize];
         for col in 0..num_cols {
             let mut g = inptr[col] as u32;
             if DITHER {
@@ -452,13 +482,29 @@ impl ColorDeconverter {
 
     /// C: `cinfo->cconvert->_color_convert(cinfo, input_buf, input_row, output_buf, num_rows)`.
     /// `input[ci]` = component ci's rows (row index `input_row + k`), `output[k]` = output row k.
-    pub fn color_convert(&self, cinfo: &Decompress, input: &[RowView], input_row: u32, output: &mut [&mut [u8]], num_rows: i32) {
+    pub fn color_convert(
+        &self,
+        cinfo: &Decompress,
+        input: &[RowView],
+        input_row: u32,
+        output: &mut [&mut [u8]],
+        num_rows: i32,
+    ) {
         let num_cols = cinfo.output_width as usize;
         let ycc = self.ycc.as_deref();
         match self.convert {
-            Convert::Null => null_convert(cinfo.num_components.max(0) as usize, input, input_row, output, num_rows, num_cols),
+            Convert::Null => null_convert(
+                cinfo.num_components.max(0) as usize,
+                input,
+                input_row,
+                output,
+                num_rows,
+                num_cols,
+            ),
             Convert::Grayscale => grayscale_convert(input, input_row, output, num_rows, num_cols),
-            Convert::RgbGray => rgb_gray_convert(&self.rgb_y, input, input_row, output, num_rows, num_cols),
+            Convert::RgbGray => {
+                rgb_gray_convert(&self.rgb_y, input, input_row, output, num_rows, num_cols)
+            }
             Convert::YccCmyk => {
                 if let Some(t) = ycc {
                     ycck_cmyk_convert(t, input, input_row, output, num_rows, num_cols)
@@ -467,45 +513,117 @@ impl ColorDeconverter {
             Convert::YccRgb(fmt) => {
                 if let Some(t) = ycc {
                     match fmt {
-                        FMT_RGB => ycc_rgb_convert::<FMT_RGB>(t, input, input_row, output, num_rows, num_cols),
-                        FMT_RGBX => ycc_rgb_convert::<FMT_RGBX>(t, input, input_row, output, num_rows, num_cols),
-                        FMT_BGR => ycc_rgb_convert::<FMT_BGR>(t, input, input_row, output, num_rows, num_cols),
-                        FMT_BGRX => ycc_rgb_convert::<FMT_BGRX>(t, input, input_row, output, num_rows, num_cols),
-                        FMT_XBGR => ycc_rgb_convert::<FMT_XBGR>(t, input, input_row, output, num_rows, num_cols),
-                        _ => ycc_rgb_convert::<FMT_XRGB>(t, input, input_row, output, num_rows, num_cols),
+                        FMT_RGB => ycc_rgb_convert::<FMT_RGB>(
+                            t, input, input_row, output, num_rows, num_cols,
+                        ),
+                        FMT_RGBX => ycc_rgb_convert::<FMT_RGBX>(
+                            t, input, input_row, output, num_rows, num_cols,
+                        ),
+                        FMT_BGR => ycc_rgb_convert::<FMT_BGR>(
+                            t, input, input_row, output, num_rows, num_cols,
+                        ),
+                        FMT_BGRX => ycc_rgb_convert::<FMT_BGRX>(
+                            t, input, input_row, output, num_rows, num_cols,
+                        ),
+                        FMT_XBGR => ycc_rgb_convert::<FMT_XBGR>(
+                            t, input, input_row, output, num_rows, num_cols,
+                        ),
+                        _ => ycc_rgb_convert::<FMT_XRGB>(
+                            t, input, input_row, output, num_rows, num_cols,
+                        ),
                     }
                 }
             }
             Convert::GrayRgb(fmt) => match fmt {
-                FMT_RGB => gray_rgb_convert::<FMT_RGB>(input, input_row, output, num_rows, num_cols),
-                FMT_RGBX => gray_rgb_convert::<FMT_RGBX>(input, input_row, output, num_rows, num_cols),
-                FMT_BGR => gray_rgb_convert::<FMT_BGR>(input, input_row, output, num_rows, num_cols),
-                FMT_BGRX => gray_rgb_convert::<FMT_BGRX>(input, input_row, output, num_rows, num_cols),
-                FMT_XBGR => gray_rgb_convert::<FMT_XBGR>(input, input_row, output, num_rows, num_cols),
+                FMT_RGB => {
+                    gray_rgb_convert::<FMT_RGB>(input, input_row, output, num_rows, num_cols)
+                }
+                FMT_RGBX => {
+                    gray_rgb_convert::<FMT_RGBX>(input, input_row, output, num_rows, num_cols)
+                }
+                FMT_BGR => {
+                    gray_rgb_convert::<FMT_BGR>(input, input_row, output, num_rows, num_cols)
+                }
+                FMT_BGRX => {
+                    gray_rgb_convert::<FMT_BGRX>(input, input_row, output, num_rows, num_cols)
+                }
+                FMT_XBGR => {
+                    gray_rgb_convert::<FMT_XBGR>(input, input_row, output, num_rows, num_cols)
+                }
                 _ => gray_rgb_convert::<FMT_XRGB>(input, input_row, output, num_rows, num_cols),
             },
             Convert::RgbRgb(fmt) => match fmt {
                 FMT_RGB => rgb_rgb_convert::<FMT_RGB>(input, input_row, output, num_rows, num_cols),
-                FMT_RGBX => rgb_rgb_convert::<FMT_RGBX>(input, input_row, output, num_rows, num_cols),
+                FMT_RGBX => {
+                    rgb_rgb_convert::<FMT_RGBX>(input, input_row, output, num_rows, num_cols)
+                }
                 FMT_BGR => rgb_rgb_convert::<FMT_BGR>(input, input_row, output, num_rows, num_cols),
-                FMT_BGRX => rgb_rgb_convert::<FMT_BGRX>(input, input_row, output, num_rows, num_cols),
-                FMT_XBGR => rgb_rgb_convert::<FMT_XBGR>(input, input_row, output, num_rows, num_cols),
+                FMT_BGRX => {
+                    rgb_rgb_convert::<FMT_BGRX>(input, input_row, output, num_rows, num_cols)
+                }
+                FMT_XBGR => {
+                    rgb_rgb_convert::<FMT_XBGR>(input, input_row, output, num_rows, num_cols)
+                }
                 _ => rgb_rgb_convert::<FMT_XRGB>(input, input_row, output, num_rows, num_cols),
             },
             Convert::YccRgb565 => {
                 if let Some(t) = ycc {
-                    ycc_rgb565_convert::<false>(t, input, input_row, output, num_rows, num_cols, cinfo.output_scanline)
+                    ycc_rgb565_convert::<false>(
+                        t,
+                        input,
+                        input_row,
+                        output,
+                        num_rows,
+                        num_cols,
+                        cinfo.output_scanline,
+                    )
                 }
             }
             Convert::YccRgb565D => {
                 if let Some(t) = ycc {
-                    ycc_rgb565_convert::<true>(t, input, input_row, output, num_rows, num_cols, cinfo.output_scanline)
+                    ycc_rgb565_convert::<true>(
+                        t,
+                        input,
+                        input_row,
+                        output,
+                        num_rows,
+                        num_cols,
+                        cinfo.output_scanline,
+                    )
                 }
             }
-            Convert::RgbRgb565 => rgb_rgb565_convert::<false>(input, input_row, output, num_rows, num_cols, cinfo.output_scanline),
-            Convert::RgbRgb565D => rgb_rgb565_convert::<true>(input, input_row, output, num_rows, num_cols, cinfo.output_scanline),
-            Convert::GrayRgb565 => gray_rgb565_convert::<false>(input, input_row, output, num_rows, num_cols, cinfo.output_scanline),
-            Convert::GrayRgb565D => gray_rgb565_convert::<true>(input, input_row, output, num_rows, num_cols, cinfo.output_scanline),
+            Convert::RgbRgb565 => rgb_rgb565_convert::<false>(
+                input,
+                input_row,
+                output,
+                num_rows,
+                num_cols,
+                cinfo.output_scanline,
+            ),
+            Convert::RgbRgb565D => rgb_rgb565_convert::<true>(
+                input,
+                input_row,
+                output,
+                num_rows,
+                num_cols,
+                cinfo.output_scanline,
+            ),
+            Convert::GrayRgb565 => gray_rgb565_convert::<false>(
+                input,
+                input_row,
+                output,
+                num_rows,
+                num_cols,
+                cinfo.output_scanline,
+            ),
+            Convert::GrayRgb565D => gray_rgb565_convert::<true>(
+                input,
+                input_row,
+                output,
+                num_rows,
+                num_cols,
+                cinfo.output_scanline,
+            ),
         }
     }
 }
@@ -514,7 +632,11 @@ impl ColorDeconverter {
 pub fn jinit_color_deconverter(cinfo: &mut Decompress) -> Result<()> {
     // DEVIATION: the C checks the precision against the 8/12/16-bit instantiation; see jdmaster.rs master_selection.
 
-    let mut cconvert = ColorDeconverter { convert: Convert::Null, ycc: None, rgb_y: Vec::new() };
+    let mut cconvert = ColorDeconverter {
+        convert: Convert::Null,
+        ycc: None,
+        rgb_y: Vec::new(),
+    };
 
     // Make sure num_components agrees with jpeg_color_space
     match cinfo.jpeg_color_space {
@@ -566,8 +688,8 @@ pub fn jinit_color_deconverter(cinfo: &mut Decompress) -> Result<()> {
             }
         }
 
-        JCS_RGB | JCS_EXT_RGB | JCS_EXT_RGBX | JCS_EXT_BGR | JCS_EXT_BGRX | JCS_EXT_XBGR | JCS_EXT_XRGB | JCS_EXT_RGBA
-        | JCS_EXT_BGRA | JCS_EXT_ABGR | JCS_EXT_ARGB => {
+        JCS_RGB | JCS_EXT_RGB | JCS_EXT_RGBX | JCS_EXT_BGR | JCS_EXT_BGRX | JCS_EXT_XBGR
+        | JCS_EXT_XRGB | JCS_EXT_RGBA | JCS_EXT_BGRA | JCS_EXT_ABGR | JCS_EXT_ARGB => {
             if lossless && cinfo.jpeg_color_space != JCS_RGB {
                 return Err(cinfo.errexit(msg::JERR_CONVERSION_NOTIMPL, &[]));
             }
@@ -792,7 +914,10 @@ mod tests {
         }
         assert_eq!(u16::from_ne_bytes([o[0], o[1]]), 0xFFFF);
         // pixel 1: d0 rotated right 8 -> 0x0A000802 -> & 0xFF = 2 ; 0x10+2 = 0x12
-        assert_eq!(u16::from_ne_bytes([o[2], o[3]]), pack_short_565(0x12, 0x12, 0x12));
+        assert_eq!(
+            u16::from_ne_bytes([o[2], o[3]]),
+            pack_short_565(0x12, 0x12, 0x12)
+        );
     }
 
     #[test]

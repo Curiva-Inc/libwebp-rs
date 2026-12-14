@@ -4,14 +4,37 @@
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 mod common;
 use common::*;
-use std::path::Path;
 use libjpeg_oracle as oj;
+use std::path::Path;
 
-fn jpeg(w: u32, h: u32, q: i32, sampling: Option<[(i32, i32); 3]>, progressive: bool, arith: bool, rst: u32, k: oj::SynthKind, seed: u64) -> Vec<u8> {
+type Sampling = Option<[(i32, i32); 3]>;
+
+#[allow(clippy::too_many_arguments)]
+fn jpeg(
+    w: u32,
+    h: u32,
+    q: i32,
+    sampling: Sampling,
+    progressive: bool,
+    arith: bool,
+    rst: u32,
+    k: oj::SynthKind,
+    seed: u64,
+) -> Vec<u8> {
     let gray = sampling.is_none();
     let nc = if gray { 1 } else { 3 };
     let px = oj::synth_image(w, h, nc, seed, k);
-    let mut p = oj::CompressParams::new8(w, h, nc, if gray { oj::jcs::GRAYSCALE } else { oj::jcs::RGB }, px);
+    let mut p = oj::CompressParams::new8(
+        w,
+        h,
+        nc,
+        if gray {
+            oj::jcs::GRAYSCALE
+        } else {
+            oj::jcs::RGB
+        },
+        px,
+    );
     p.quality = Some(q);
     p.sampling = sampling.map(|s| s.to_vec());
     p.progressive = progressive;
@@ -25,14 +48,14 @@ fn cwebp_jpeg_input_matches_c() {
     let c_bin = oracle_jpeg_dir().join("cwebp");
     let r_bin = rust_bin("cwebp");
     let (mut matched, mut failures): (usize, Vec<String>) = (0, vec![]);
-    let mut case = |args: &[&str], inputs: &[(&str, &[u8])]| {
-        match diff_case_bins(&c_bin, &r_bin, "cwebp", args, inputs, b"") {
-            Ok(()) => matched += 1,
-            Err(e) => failures.push(e),
-        }
+    let mut case = |args: &[&str], inputs: &[(&str, &[u8])]| match diff_case_bins(
+        &c_bin, &r_bin, "cwebp", args, inputs, b"",
+    ) {
+        Ok(()) => matched += 1,
+        Err(e) => failures.push(e),
     };
 
-    let samplings: [(&str, Option<[(i32, i32); 3]>); 7] = [
+    let samplings: [(&str, Sampling); 7] = [
         ("444", Some([(1, 1), (1, 1), (1, 1)])),
         ("422", Some([(2, 1), (1, 1), (1, 1)])),
         ("420", Some([(2, 2), (1, 1), (1, 1)])),
@@ -41,13 +64,33 @@ fn cwebp_jpeg_input_matches_c() {
         ("410", Some([(4, 2), (1, 1), (1, 1)])),
         ("gray", None),
     ];
-    let kinds = [oj::SynthKind::Photo, oj::SynthKind::Noise, oj::SynthKind::Gradient];
+    let kinds = [
+        oj::SynthKind::Photo,
+        oj::SynthKind::Noise,
+        oj::SynthKind::Gradient,
+    ];
     let sizes = [(1u32, 1u32), (17, 19), (48, 40), (65, 33), (100, 75)];
-    let option_sets: [&[&str]; 6] = [&[], &["-q", "40", "-m", "6"], &["-lossless"], &["-sharp_yuv", "-q", "90"], &["-short", "-print_psnr"], &["-af", "-segments", "2"]];
+    let option_sets: [&[&str]; 6] = [
+        &[],
+        &["-q", "40", "-m", "6"],
+        &["-lossless"],
+        &["-sharp_yuv", "-q", "90"],
+        &["-short", "-print_psnr"],
+        &["-af", "-segments", "2"],
+    ];
     let mut n = 0u64;
     // 1. Every sampling x coding mode x image kind x size, one option set each (rotating).
     for (si, (sname, sf)) in samplings.iter().enumerate() {
-        for (pi, (prog, arith, rst)) in [(false, false, 0u32), (true, false, 0), (false, true, 0), (false, false, 3), (true, false, 2)].into_iter().enumerate() {
+        for (pi, (prog, arith, rst)) in [
+            (false, false, 0u32),
+            (true, false, 0),
+            (false, true, 0),
+            (false, false, 3),
+            (true, false, 2),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             for (ki, &k) in kinds.iter().enumerate() {
                 for &(w, h) in &sizes {
                     n += 1;
@@ -64,9 +107,39 @@ fn cwebp_jpeg_input_matches_c() {
     }
     // 2. All option sets on a few representative files.
     let reps = [
-        jpeg(64, 48, 80, Some([(2, 2), (1, 1), (1, 1)]), false, false, 0, oj::SynthKind::Photo, 1),
-        jpeg(50, 37, 60, Some([(1, 1), (1, 1), (1, 1)]), true, false, 0, oj::SynthKind::Photo, 2),
-        jpeg(41, 41, 90, None, false, false, 0, oj::SynthKind::Gradient, 3),
+        jpeg(
+            64,
+            48,
+            80,
+            Some([(2, 2), (1, 1), (1, 1)]),
+            false,
+            false,
+            0,
+            oj::SynthKind::Photo,
+            1,
+        ),
+        jpeg(
+            50,
+            37,
+            60,
+            Some([(1, 1), (1, 1), (1, 1)]),
+            true,
+            false,
+            0,
+            oj::SynthKind::Photo,
+            2,
+        ),
+        jpeg(
+            41,
+            41,
+            90,
+            None,
+            false,
+            false,
+            0,
+            oj::SynthKind::Gradient,
+            3,
+        ),
     ];
     for (i, data) in reps.iter().enumerate() {
         let fname = format!("rep{i}.jpg");
@@ -96,16 +169,37 @@ fn cwebp_jpeg_input_matches_c() {
         case(&["-q", "40", "-", "-o", "-"], &[]);
     }
     // Sanity: the C tool really decodes JPEG (it would otherwise "match" by failing identically).
-    let probe = run_bin(&c_bin, &["rep0.jpg", "-o", "out.webp", "-quiet"], &[("rep0.jpg", &reps[0])], b"");
-    assert_eq!(probe.code, Some(0), "C cwebp rejected a valid JPEG: {}", String::from_utf8_lossy(&probe.stderr));
+    let probe = run_bin(
+        &c_bin,
+        &["rep0.jpg", "-o", "out.webp", "-quiet"],
+        &[("rep0.jpg", &reps[0])],
+        b"",
+    );
+    assert_eq!(
+        probe.code,
+        Some(0),
+        "C cwebp rejected a valid JPEG: {}",
+        String::from_utf8_lossy(&probe.stderr)
+    );
     assert!(probe.files.get("out.webp").is_some_and(|f| f.len() > 50));
     // The libjpeg-turbo test images (baseline, progressive-free Huffman/arithmetic variants, 12-bit).
-    let ti = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/libjpeg-turbo/testimages");
+    let ti =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/libjpeg-turbo/testimages");
     let mut n_real = 0;
-    for nm in ["testorig.jpg", "testimgint.jpg", "testimgari.jpg", "monkey12.jpg"] {
+    for nm in [
+        "testorig.jpg",
+        "testimgint.jpg",
+        "testimgari.jpg",
+        "monkey12.jpg",
+    ] {
         if let Ok(data) = std::fs::read(ti.join(nm)) {
             n_real += 1;
-            for opts in [&["-q", "75"][..], &["-lossless"], &["-metadata", "all", "-m", "6"], &["-resize", "100", "0"]] {
+            for opts in [
+                &["-q", "75"][..],
+                &["-lossless"],
+                &["-metadata", "all", "-m", "6"],
+                &["-resize", "100", "0"],
+            ] {
                 let mut args: Vec<&str> = opts.to_vec();
                 args.extend_from_slice(&[nm, "-o", "out.webp"]);
                 case(&args, &[(nm, &data)]);
@@ -116,13 +210,23 @@ fn cwebp_jpeg_input_matches_c() {
     // 3. Metadata (EXIF / XMP / ICC) with -metadata variants.
     let exif = [&b"Exif\0\0"[..], &[9, 8, 7, 6, 5, 4, 3, 2, 1, 0][..]].concat();
     let xmp = [&b"http://ns.adobe.com/xap/1.0/\0"[..], b"<x:xmpmeta/>"].concat();
-    let icc: Vec<u8> = (0..90_000u32).map(|i| (i.wrapping_mul(2654435761) >> 24) as u8).collect();
+    let icc: Vec<u8> = (0..90_000u32)
+        .map(|i| (i.wrapping_mul(2654435761) >> 24) as u8)
+        .collect();
     for (nm, markers, iccp) in [
         ("exif", vec![(0xE1u8, exif.clone())], None),
         ("xmp", vec![(0xE1, xmp.clone())], None),
         ("icc", vec![], Some(icc.clone())),
-        ("all", vec![(0xE1, exif.clone()), (0xE1, xmp.clone())], Some(icc[..30_000].to_vec())),
-        ("badicc", vec![(0xE2, [&b"ICC_PROFILE\0"[..], &[1, 2, 1, 2, 3][..]].concat())], None),
+        (
+            "all",
+            vec![(0xE1, exif.clone()), (0xE1, xmp.clone())],
+            Some(icc[..30_000].to_vec()),
+        ),
+        (
+            "badicc",
+            vec![(0xE2, [&b"ICC_PROFILE\0"[..], &[1, 2, 1, 2, 3][..]].concat())],
+            None,
+        ),
     ] {
         let px = oj::synth_image(33, 27, 3, 21, oj::SynthKind::Photo);
         let mut p = oj::CompressParams::new8(33, 27, 3, oj::jcs::RGB, px);
@@ -146,7 +250,10 @@ fn cwebp_jpeg_input_matches_c() {
         p.jpeg_color_space = Some(cs);
         let data = oj::compress(&p).unwrap();
         let fname = format!("{nm}.jpg");
-        case(&[fname.as_str(), "-o", "out.webp"], &[(fname.as_str(), &data)]);
+        case(
+            &[fname.as_str(), "-o", "out.webp"],
+            &[(fname.as_str(), &data)],
+        );
     }
     {
         let px = oj::synth_image16(20, 20, 3, 5, oj::SynthKind::Photo, 12);
@@ -161,8 +268,18 @@ fn cwebp_jpeg_input_matches_c() {
         let data = oj::compress(&p).unwrap();
         case(&["ll.jpg", "-o", "out.webp"], &[("ll.jpg", &data)]);
     }
-    let base = jpeg(40, 33, 70, Some([(2, 2), (1, 1), (1, 1)]), true, false, 0, oj::SynthKind::Photo, 7);
-    let mut rng = 0x1234_5678_9ABC_DEFu64;
+    let base = jpeg(
+        40,
+        33,
+        70,
+        Some([(2, 2), (1, 1), (1, 1)]),
+        true,
+        false,
+        0,
+        oj::SynthKind::Photo,
+        7,
+    );
+    let mut rng = 0x0123_4567_89AB_CDEF_u64;
     let mut next = move || {
         rng ^= rng << 13;
         rng ^= rng >> 7;
@@ -186,9 +303,17 @@ fn cwebp_jpeg_input_matches_c() {
         }
         case(&["bad.jpg", "-o", "out.webp"], &[("bad.jpg", &d)]);
     }
-    eprintln!("cwebp_jpeg_input_matches_c: {matched} differential cases matched, {} differed", failures.len());
+    eprintln!(
+        "cwebp_jpeg_input_matches_c: {matched} differential cases matched, {} differed",
+        failures.len()
+    );
     for f in failures.iter().take(8) {
         eprintln!("---\n{f}");
     }
-    assert!(failures.is_empty(), "{} of {} cases differ", failures.len(), failures.len() + matched);
+    assert!(
+        failures.is_empty(),
+        "{} of {} cases differ",
+        failures.len(),
+        failures.len() + matched
+    );
 }

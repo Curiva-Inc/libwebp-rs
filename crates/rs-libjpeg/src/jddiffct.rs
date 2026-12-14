@@ -49,7 +49,11 @@ impl VirtSArray {
         ptrs.try_reserve_exact(numrows).ok()?;
         ptrs.extend((0..numrows).map(|r| r * samplesperrow));
         Some(VirtSArray {
-            array: SampArray { data, stride: samplesperrow, ptrs },
+            array: SampArray {
+                data,
+                stride: samplesperrow,
+                ptrs,
+            },
             rows_in_array: u32::try_from(numrows).ok()?,
             maxaccess,
             first_undef_row: 0,
@@ -164,7 +168,10 @@ impl DiffController {
         // Check that the restart interval is an integer multiple of the number of MCUs in an MCU row.
         // DEVIATION: C divides by MCUs_per_row (always >= 1 after per_scan_setup); guard the zero case.
         if cinfo.restart_interval.checked_rem(cinfo.MCUs_per_row) != Some(0) {
-            return Err(cinfo.errexit(JERR_BAD_RESTART, &[cinfo.restart_interval as i32, cinfo.MCUs_per_row as i32]));
+            return Err(cinfo.errexit(
+                JERR_BAD_RESTART,
+                &[cinfo.restart_interval as i32, cinfo.MCUs_per_row as i32],
+            ));
         }
 
         // Initialize restart counter
@@ -176,7 +183,11 @@ impl DiffController {
     }
 
     /// C: `process_restart`: check for a restart marker and resynchronize decoder and undifferencer.
-    fn process_restart(&mut self, cinfo: &mut Decompress, losslessd: &mut LosslessDecompressor) -> Result<()> {
+    fn process_restart(
+        &mut self,
+        cinfo: &mut Decompress,
+        losslessd: &mut LosslessDecompressor,
+    ) -> Result<()> {
         take_mod!(cinfo, entropy, |e| e.process_restart(cinfo))?;
 
         losslessd.start_pass(cinfo)?; // (*cinfo->idct->start_pass)
@@ -194,7 +205,11 @@ impl DiffController {
 
     /// C: `cinfo->coef->_decompress_data` (`decompress_data` for single-scan files, `output_data` for multi-scan
     /// ones). `output_buf[ci]` is the sample buffer of component `ci` (indexed by SOF position).
-    pub fn decompress_data(&mut self, cinfo: &mut Decompress, output_buf: &mut [RowViewMut]) -> Result<i32> {
+    pub fn decompress_data(
+        &mut self,
+        cinfo: &mut Decompress,
+        output_buf: &mut [RowViewMut],
+    ) -> Result<i32> {
         if self.multiscan {
             self.output_data(cinfo, output_buf)
         } else {
@@ -215,7 +230,11 @@ impl DiffController {
     }
 
     /// C: `decompress_data`. Always attempts to emit one fully interleaved MCU row ("iMCU" row).
-    fn decompress_data_single(&mut self, cinfo: &mut Decompress, output_buf: &mut [RowViewMut]) -> Result<i32> {
+    fn decompress_data_single(
+        &mut self,
+        cinfo: &mut Decompress,
+        output_buf: &mut [RowViewMut],
+    ) -> Result<i32> {
         let mut idct = cinfo.idct.take();
         let r = match idct.as_mut() {
             Some(Idct::Lossless(l)) => self.decompress_data_core(cinfo, l, output_buf),
@@ -245,8 +264,13 @@ impl DiffController {
             let mcu_col_num = self.MCU_ctr;
             // Try to fetch an MCU row (or remaining portion of suspended MCU row).
             let want = cinfo.MCUs_per_row.wrapping_sub(mcu_col_num);
-            let mcu_count =
-                take_mod!(cinfo, entropy, |e| e.decode_mcus(cinfo, &mut self.diff_buf, yoffset, mcu_col_num, want))?;
+            let mcu_count = take_mod!(cinfo, entropy, |e| e.decode_mcus(
+                cinfo,
+                &mut self.diff_buf,
+                yoffset,
+                mcu_col_num,
+                want
+            ))?;
             if mcu_count != want {
                 // Suspension forced; update state counters and exit
                 self.MCU_vert_offset = yoffset;
@@ -270,9 +294,18 @@ impl DiffController {
             let cidx = cinfo.cur_comp_info[ci];
             let (compi, v_samp, last_row_height, width) = {
                 let c = &cinfo.comp_info[cidx];
-                (c.component_index as usize, c.v_samp_factor, c.last_row_height, c.width_in_blocks as usize)
+                (
+                    c.component_index as usize,
+                    c.v_samp_factor,
+                    c.last_row_height,
+                    c.width_in_blocks as usize,
+                )
             };
-            let nrows = if cinfo.input_iMCU_row == last_iMCU_row { last_row_height } else { v_samp };
+            let nrows = if cinfo.input_iMCU_row == last_iMCU_row {
+                last_row_height
+            } else {
+                v_samp
+            };
             let mut row: i32 = 0;
             let mut prev_row: i32 = v_samp - 1;
             while row < nrows {
@@ -285,7 +318,14 @@ impl DiffController {
                         // writing undiff_buf[i], which equals reading a copy of the row.
                         self.scratch.clear();
                         self.scratch.extend_from_slice(&rows[r]);
-                        losslessd.undifference(cinfo, compi, diff_row, &self.scratch, &mut rows[r], width)?;
+                        losslessd.undifference(
+                            cinfo,
+                            compi,
+                            diff_row,
+                            &self.scratch,
+                            &mut rows[r],
+                            width,
+                        )?;
                     } else if pr < r {
                         let (a, b) = rows.split_at_mut(r);
                         losslessd.undifference(cinfo, compi, diff_row, &a[pr], &mut b[0], width)?;
@@ -319,7 +359,11 @@ impl DiffController {
 
     /// C: `consume_data` (multi-scan): consume input data and store it in the full-image sample buffer, as much as
     /// one iMCU row per call.
-    fn consume_data_multiscan(&mut self, cinfo: &mut Decompress, whole: &mut [VirtSArray]) -> Result<i32> {
+    fn consume_data_multiscan(
+        &mut self,
+        cinfo: &mut Decompress,
+        whole: &mut [VirtSArray],
+    ) -> Result<i32> {
         // Align the virtual buffers for the components used in this scan.
         let ncomp = whole.len();
         let mut starts: Vec<Option<usize>> = vec![None; ncomp];
@@ -342,10 +386,18 @@ impl DiffController {
             .iter_mut()
             .zip(starts.iter())
             .map(|(w, s)| match *s {
-                Some(origin) => {
-                    RowViewMut { data: &mut w.array.data, stride: w.array.stride, ptrs: &w.array.ptrs, origin }
-                }
-                None => RowViewMut { data: &mut [], stride: 0, ptrs: &[], origin: 0 },
+                Some(origin) => RowViewMut {
+                    data: &mut w.array.data,
+                    stride: w.array.stride,
+                    ptrs: &w.array.ptrs,
+                    origin,
+                },
+                None => RowViewMut {
+                    data: &mut [],
+                    stride: 0,
+                    ptrs: &[],
+                    origin: 0,
+                },
             })
             .collect();
         self.decompress_data_single(cinfo, &mut views)
@@ -353,12 +405,17 @@ impl DiffController {
 
     /// C: `output_data`: output some data from the full-image sample buffer in the multi-pass case. Always
     /// attempts to emit one fully interleaved MCU row ("iMCU" row).
-    fn output_data(&mut self, cinfo: &mut Decompress, output_buf: &mut [RowViewMut]) -> Result<i32> {
+    fn output_data(
+        &mut self,
+        cinfo: &mut Decompress,
+        output_buf: &mut [RowViewMut],
+    ) -> Result<i32> {
         let last_iMCU_row = cinfo.total_iMCU_rows.wrapping_sub(1);
 
         // Force some input to be done if we are getting ahead of the input.
         while cinfo.input_scan_number < cinfo.output_scan_number
-            || (cinfo.input_scan_number == cinfo.output_scan_number && cinfo.input_iMCU_row <= cinfo.output_iMCU_row)
+            || (cinfo.input_scan_number == cinfo.output_scan_number
+                && cinfo.input_iMCU_row <= cinfo.output_iMCU_row)
         {
             if inputctl_consume_input(self, cinfo)? == JPEG_SUSPENDED {
                 return Ok(JPEG_SUSPENDED);
@@ -369,7 +426,11 @@ impl DiffController {
         for ci in 0..cinfo.num_components.max(0) as usize {
             let (v_samp, height_in_blocks, width) = {
                 let c = &cinfo.comp_info[ci];
-                (c.v_samp_factor, c.height_in_blocks, c.width_in_blocks as usize)
+                (
+                    c.v_samp_factor,
+                    c.height_in_blocks,
+                    c.width_in_blocks as usize,
+                )
             };
             // Align the virtual buffer for this component.
             let start_row = cinfo.output_iMCU_row.wrapping_mul(v_samp as u32);

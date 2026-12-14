@@ -133,11 +133,19 @@ fn default_decompress_parms(cinfo: &mut Decompress) {
                 let cid1 = cinfo.comp_info[1].component_id;
                 let cid2 = cinfo.comp_info[2].component_id;
                 if cid0 == 1 && cid1 == 2 && cid2 == 3 {
-                    cinfo.jpeg_color_space = if cinfo.master.lossless { JCS_RGB } else { JCS_YCbCr };
+                    cinfo.jpeg_color_space = if cinfo.master.lossless {
+                        JCS_RGB
+                    } else {
+                        JCS_YCbCr
+                    };
                 } else if cid0 == 82 && cid1 == 71 && cid2 == 66 {
                     cinfo.jpeg_color_space = JCS_RGB;
                 } else {
-                    cinfo.jpeg_color_space = if cinfo.master.lossless { JCS_RGB } else { JCS_YCbCr };
+                    cinfo.jpeg_color_space = if cinfo.master.lossless {
+                        JCS_RGB
+                    } else {
+                        JCS_YCbCr
+                    };
                 }
             }
             cinfo.out_color_space = JCS_RGB;
@@ -217,8 +225,8 @@ pub fn jpeg_consume_input(cinfo: &mut Decompress) -> Result<i32> {
             retcode = r;
         }
         DSTATE_READY => retcode = JPEG_REACHED_SOS,
-        DSTATE_PRELOAD | DSTATE_PRESCAN | DSTATE_SCANNING | DSTATE_RAW_OK | DSTATE_BUFIMAGE | DSTATE_BUFPOST
-        | DSTATE_STOPPING => retcode = crate::jdinput::consume_input(cinfo)?,
+        DSTATE_PRELOAD | DSTATE_PRESCAN | DSTATE_SCANNING | DSTATE_RAW_OK | DSTATE_BUFIMAGE
+        | DSTATE_BUFPOST | DSTATE_STOPPING => retcode = crate::jdinput::consume_input(cinfo)?,
         _ => return Err(cinfo.errexit(JERR_BAD_STATE, &[cinfo.global_state])),
     }
     Ok(retcode)
@@ -243,7 +251,9 @@ pub fn jpeg_has_multiple_scans(cinfo: &mut Decompress) -> Result<bool> {
 /// C: `jpeg_finish_decompress`. Returns `Ok(false)` where the C returns FALSE (suspension; cannot happen with
 /// a non-suspending source except when the single-scan `dummy_consume_data` is reached before the scan finished).
 pub fn jpeg_finish_decompress(cinfo: &mut Decompress) -> Result<bool> {
-    if (cinfo.global_state == DSTATE_SCANNING || cinfo.global_state == DSTATE_RAW_OK) && !cinfo.buffered_image {
+    if (cinfo.global_state == DSTATE_SCANNING || cinfo.global_state == DSTATE_RAW_OK)
+        && !cinfo.buffered_image
+    {
         if cinfo.output_scanline < cinfo.output_height {
             return Err(cinfo.errexit(JERR_TOO_LITTLE_DATA, &[]));
         }

@@ -26,7 +26,12 @@ impl SampArray {
     }
     /// View with logical row 0 = pointer-list entry 0.
     pub fn view(&self) -> RowView<'_> {
-        RowView { data: &self.data, stride: self.stride, ptrs: &self.ptrs, origin: 0 }
+        RowView {
+            data: &self.data,
+            stride: self.stride,
+            ptrs: &self.ptrs,
+            origin: 0,
+        }
     }
     /// Mutable access to the row at pointer-list index `i`.
     pub fn row_mut(&mut self, i: usize) -> &mut [u8] {
@@ -59,7 +64,10 @@ impl<'a> RowView<'a> {
     /// C: `array + k`.
     #[inline]
     pub fn offset(&self, k: isize) -> RowView<'a> {
-        RowView { origin: (self.origin as isize + k) as usize, ..*self }
+        RowView {
+            origin: (self.origin as isize + k) as usize,
+            ..*self
+        }
     }
 }
 
@@ -78,7 +86,11 @@ impl VirtBArray {
         let mut blocks: Vec<Block> = Vec::new();
         blocks.try_reserve_exact(n).ok()?;
         blocks.resize(n, [0; 64]);
-        Some(VirtBArray { blocks, blocksperrow, rows })
+        Some(VirtBArray {
+            blocks,
+            blocksperrow,
+            rows,
+        })
     }
     /// The blocks of rows `start_row .. start_row + num_rows` (C: `access_virt_barray`). `None` when out of range
     /// (C: `ERREXIT(JERR_BAD_VIRTUAL_ACCESS)`).
@@ -117,6 +129,9 @@ impl<'a> RowViewMut<'a> {
     /// C: `array + k`.
     #[inline]
     pub fn offset(self, k: isize) -> RowViewMut<'a> {
-        RowViewMut { origin: (self.origin as isize + k) as usize, ..self }
+        RowViewMut {
+            origin: (self.origin as isize + k) as usize,
+            ..self
+        }
     }
 }

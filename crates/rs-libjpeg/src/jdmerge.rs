@@ -4,8 +4,8 @@
 //! The dispatch conditions (`use_merged_upsample`) live in jdmaster.c; like the C, nothing here re-checks them.
 use crate::buf::RowView;
 use crate::jdcolor::{
-    dither_rotate, ext_fmt_of, fmt_params, pack_short_565, put_565, YccTables, FMT_BGR, FMT_BGRX, FMT_RGB, FMT_RGBX,
-    FMT_XBGR, FMT_XRGB,
+    dither_rotate, ext_fmt_of, fmt_params, pack_short_565, put_565, YccTables, FMT_BGR, FMT_BGRX,
+    FMT_RGB, FMT_RGBX, FMT_XBGR, FMT_XRGB,
 };
 use crate::jdsample::Upsampler;
 use crate::types::*;
@@ -142,9 +142,23 @@ fn h2v2_merged_upsample<const FMT: u8>(
         let cblue = t.cb_b[cb];
         // Fetch 4 Y values and emit 4 pixels
         put(outptr0, op, inptr00[ip0] as i32, cred, cgreen, cblue);
-        put(outptr0, op + sz, inptr00[ip0 + 1] as i32, cred, cgreen, cblue);
+        put(
+            outptr0,
+            op + sz,
+            inptr00[ip0 + 1] as i32,
+            cred,
+            cgreen,
+            cblue,
+        );
         put(outptr1, op, inptr01[ip0] as i32, cred, cgreen, cblue);
-        put(outptr1, op + sz, inptr01[ip0 + 1] as i32, cred, cgreen, cblue);
+        put(
+            outptr1,
+            op + sz,
+            inptr01[ip0 + 1] as i32,
+            cred,
+            cgreen,
+            cblue,
+        );
         ip0 += 2;
         op += 2 * sz;
     }
@@ -172,7 +186,11 @@ fn px565<const DITHER: bool>(y: i32, cred: i32, cgreen: i32, cblue: i32, d: u32)
         gi += ((d & 0xFF) >> 1) as i32;
         bi += (d & 0xFF) as i32;
     }
-    pack_short_565(range_limit(ri) as u32, range_limit(gi) as u32, range_limit(bi) as u32)
+    pack_short_565(
+        range_limit(ri) as u32,
+        range_limit(gi) as u32,
+        range_limit(bi) as u32,
+    )
 }
 
 /// C: `h2v1_merged_upsample_565_internal` (`DITHER = false`) / `h2v1_merged_upsample_565D_internal` (`true`).
@@ -288,8 +306,16 @@ fn h2v2_merged_upsample_565<const DITHER: bool>(
         let cred = t.cr_r[cr];
         let cgreen = ((t.cb_g[cb] + t.cr_g[cr]) >> SCALEBITS) as i32;
         let cblue = t.cb_b[cb];
-        put_565(outptr0, px, px565::<DITHER>(inptr00[ip0] as i32, cred, cgreen, cblue, d0));
-        put_565(outptr1, px, px565::<DITHER>(inptr01[ip0] as i32, cred, cgreen, cblue, d1));
+        put_565(
+            outptr0,
+            px,
+            px565::<DITHER>(inptr00[ip0] as i32, cred, cgreen, cblue, d0),
+        );
+        put_565(
+            outptr1,
+            px,
+            px565::<DITHER>(inptr01[ip0] as i32, cred, cgreen, cblue, d1),
+        );
     }
 }
 
@@ -317,9 +343,25 @@ impl MergedUpsampler {
         out_rows_avail: u32,
     ) -> Result<()> {
         if self.two_v {
-            self.merged_2v_upsample(cinfo, input, in_row_group_ctr, in_row_groups_avail, output, out_row_ctr, out_rows_avail)
+            self.merged_2v_upsample(
+                cinfo,
+                input,
+                in_row_group_ctr,
+                in_row_groups_avail,
+                output,
+                out_row_ctr,
+                out_rows_avail,
+            )
         } else {
-            self.merged_1v_upsample(cinfo, input, in_row_group_ctr, in_row_groups_avail, output, out_row_ctr, out_rows_avail)
+            self.merged_1v_upsample(
+                cinfo,
+                input,
+                in_row_group_ctr,
+                in_row_groups_avail,
+                output,
+                out_row_ctr,
+                out_rows_avail,
+            )
         }
     }
 
@@ -369,14 +411,38 @@ impl MergedUpsampler {
             let output_width = cinfo.output_width as usize;
             let scanline = cinfo.output_scanline;
             let ctr = *in_row_group_ctr;
-            let MergedUpsampler { upmethod, tables, spare_row, spare_full, .. } = self;
+            let MergedUpsampler {
+                upmethod,
+                tables,
+                spare_row,
+                spare_full,
+                ..
+            } = self;
             let rest = &mut output[start..];
             if num_rows > 1 {
                 let (first, others) = rest.split_at_mut(1);
-                run_h2v2(*upmethod, tables, output_width, scanline, input, ctr, &mut *first[0], &mut *others[0]);
+                run_h2v2(
+                    *upmethod,
+                    tables,
+                    output_width,
+                    scanline,
+                    input,
+                    ctr,
+                    &mut *first[0],
+                    &mut *others[0],
+                );
             } else {
                 *spare_full = true;
-                run_h2v2(*upmethod, tables, output_width, scanline, input, ctr, &mut *rest[0], &mut spare_row[..]);
+                run_h2v2(
+                    *upmethod,
+                    tables,
+                    output_width,
+                    scanline,
+                    input,
+                    ctr,
+                    &mut *rest[0],
+                    &mut spare_row[..],
+                );
             }
         }
 
@@ -433,14 +499,42 @@ fn run_h2v2(
     out1: &mut [u8],
 ) {
     match m {
-        UpMethod::H2v2(FMT_BGR) => h2v2_merged_upsample::<FMT_BGR>(t, output_width, input, ctr, out0, out1),
-        UpMethod::H2v2(FMT_RGBX) => h2v2_merged_upsample::<FMT_RGBX>(t, output_width, input, ctr, out0, out1),
-        UpMethod::H2v2(FMT_BGRX) => h2v2_merged_upsample::<FMT_BGRX>(t, output_width, input, ctr, out0, out1),
-        UpMethod::H2v2(FMT_XBGR) => h2v2_merged_upsample::<FMT_XBGR>(t, output_width, input, ctr, out0, out1),
-        UpMethod::H2v2(FMT_XRGB) => h2v2_merged_upsample::<FMT_XRGB>(t, output_width, input, ctr, out0, out1),
-        UpMethod::H2v2(_) => h2v2_merged_upsample::<FMT_RGB>(t, output_width, input, ctr, out0, out1),
-        UpMethod::H2v2_565 => h2v2_merged_upsample_565::<false>(t, output_width, output_scanline, input, ctr, out0, out1),
-        UpMethod::H2v2_565D => h2v2_merged_upsample_565::<true>(t, output_width, output_scanline, input, ctr, out0, out1),
+        UpMethod::H2v2(FMT_BGR) => {
+            h2v2_merged_upsample::<FMT_BGR>(t, output_width, input, ctr, out0, out1)
+        }
+        UpMethod::H2v2(FMT_RGBX) => {
+            h2v2_merged_upsample::<FMT_RGBX>(t, output_width, input, ctr, out0, out1)
+        }
+        UpMethod::H2v2(FMT_BGRX) => {
+            h2v2_merged_upsample::<FMT_BGRX>(t, output_width, input, ctr, out0, out1)
+        }
+        UpMethod::H2v2(FMT_XBGR) => {
+            h2v2_merged_upsample::<FMT_XBGR>(t, output_width, input, ctr, out0, out1)
+        }
+        UpMethod::H2v2(FMT_XRGB) => {
+            h2v2_merged_upsample::<FMT_XRGB>(t, output_width, input, ctr, out0, out1)
+        }
+        UpMethod::H2v2(_) => {
+            h2v2_merged_upsample::<FMT_RGB>(t, output_width, input, ctr, out0, out1)
+        }
+        UpMethod::H2v2_565 => h2v2_merged_upsample_565::<false>(
+            t,
+            output_width,
+            output_scanline,
+            input,
+            ctr,
+            out0,
+            out1,
+        ),
+        UpMethod::H2v2_565D => h2v2_merged_upsample_565::<true>(
+            t,
+            output_width,
+            output_scanline,
+            input,
+            ctr,
+            out0,
+            out1,
+        ),
         // h2v1 methods are never installed together with merged_2v_upsample
         _ => {}
     }
@@ -457,14 +551,28 @@ fn run_h2v1(
     out: &mut [u8],
 ) {
     match m {
-        UpMethod::H2v1(FMT_BGR) => h2v1_merged_upsample::<FMT_BGR>(t, output_width, input, ctr, out),
-        UpMethod::H2v1(FMT_RGBX) => h2v1_merged_upsample::<FMT_RGBX>(t, output_width, input, ctr, out),
-        UpMethod::H2v1(FMT_BGRX) => h2v1_merged_upsample::<FMT_BGRX>(t, output_width, input, ctr, out),
-        UpMethod::H2v1(FMT_XBGR) => h2v1_merged_upsample::<FMT_XBGR>(t, output_width, input, ctr, out),
-        UpMethod::H2v1(FMT_XRGB) => h2v1_merged_upsample::<FMT_XRGB>(t, output_width, input, ctr, out),
+        UpMethod::H2v1(FMT_BGR) => {
+            h2v1_merged_upsample::<FMT_BGR>(t, output_width, input, ctr, out)
+        }
+        UpMethod::H2v1(FMT_RGBX) => {
+            h2v1_merged_upsample::<FMT_RGBX>(t, output_width, input, ctr, out)
+        }
+        UpMethod::H2v1(FMT_BGRX) => {
+            h2v1_merged_upsample::<FMT_BGRX>(t, output_width, input, ctr, out)
+        }
+        UpMethod::H2v1(FMT_XBGR) => {
+            h2v1_merged_upsample::<FMT_XBGR>(t, output_width, input, ctr, out)
+        }
+        UpMethod::H2v1(FMT_XRGB) => {
+            h2v1_merged_upsample::<FMT_XRGB>(t, output_width, input, ctr, out)
+        }
         UpMethod::H2v1(_) => h2v1_merged_upsample::<FMT_RGB>(t, output_width, input, ctr, out),
-        UpMethod::H2v1_565 => h2v1_merged_upsample_565::<false>(t, output_width, output_scanline, input, ctr, out),
-        UpMethod::H2v1_565D => h2v1_merged_upsample_565::<true>(t, output_width, output_scanline, input, ctr, out),
+        UpMethod::H2v1_565 => {
+            h2v1_merged_upsample_565::<false>(t, output_width, output_scanline, input, ctr, out)
+        }
+        UpMethod::H2v1_565D => {
+            h2v1_merged_upsample_565::<true>(t, output_width, output_scanline, input, ctr, out)
+        }
         _ => {}
     }
 }
@@ -475,20 +583,30 @@ pub fn jinit_merged_upsampler(cinfo: &mut Decompress) -> Result<()> {
     // reachable precision matches its instantiation there, so no check fires. This port has only the 8-bit sample
     // path and rejects precision > 8 in `jpeg_read_scanlines`, like the 8-bit C API.
 
-    let out_row_width = cinfo.output_width.wrapping_mul(cinfo.out_color_components as u32);
+    let out_row_width = cinfo
+        .output_width
+        .wrapping_mul(cinfo.out_color_components as u32);
     let fmt = ext_fmt_of(cinfo.out_color_space);
     let two_v = cinfo.max_v_samp_factor == 2;
     let (upmethod, spare_row) = if two_v {
         let mut m = UpMethod::H2v2(fmt);
         if cinfo.out_color_space == JCS_RGB565 {
-            m = if cinfo.dither_mode != 0 { UpMethod::H2v2_565D } else { UpMethod::H2v2_565 };
+            m = if cinfo.dither_mode != 0 {
+                UpMethod::H2v2_565D
+            } else {
+                UpMethod::H2v2_565
+            };
         }
         // Allocate a spare row buffer
         (m, vec![0u8; out_row_width as usize])
     } else {
         let mut m = UpMethod::H2v1(fmt);
         if cinfo.out_color_space == JCS_RGB565 {
-            m = if cinfo.dither_mode != 0 { UpMethod::H2v1_565D } else { UpMethod::H2v1_565 };
+            m = if cinfo.dither_mode != 0 {
+                UpMethod::H2v1_565D
+            } else {
+                UpMethod::H2v1_565
+            };
         }
         // No spare row needed
         (m, Vec::new())
@@ -583,7 +701,8 @@ mod tests {
                 let crv = cr.row(0)[col / 2] as usize;
                 let dd = (d & 0xFF) as i32;
                 let r = range_limit(yy + t.cr_r[crv] + dd) as u32;
-                let g = range_limit(yy + ((t.cb_g[cbv] + t.cr_g[crv]) >> 16) as i32 + (dd >> 1)) as u32;
+                let g =
+                    range_limit(yy + ((t.cb_g[cbv] + t.cr_g[crv]) >> 16) as i32 + (dd >> 1)) as u32;
                 let b = range_limit(yy + t.cb_b[cbv] + dd) as u32;
                 let v = u16::from_ne_bytes([o[2 * col], o[2 * col + 1]]);
                 assert_eq!(v, pack_short_565(r, g, b), "row {row} col {col}");

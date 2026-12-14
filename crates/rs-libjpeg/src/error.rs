@@ -161,7 +161,10 @@ impl Decompress {
     /// C: `WARNMS`/`WARNMS1..2` (`emit_message(cinfo, -1)` of the stock error manager).
     pub fn warn(&mut self, code: i32, parms: &[i32]) {
         self.set_msg(code, parms);
-        let w = Warning { code, parm: self.err.msg_parm };
+        let w = Warning {
+            code,
+            parm: self.err.msg_parm,
+        };
         self.err.warnings.push(w);
         if self.err.num_warnings == 0 || self.err.trace_level >= 3 {
             self.output_message();

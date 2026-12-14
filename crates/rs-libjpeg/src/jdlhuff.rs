@@ -50,7 +50,10 @@ impl LHuffDecoder {
         for ci in 0..cinfo.comps_in_scan as usize {
             let dctbl = cinfo.comp_info[cinfo.cur_comp_info[ci]].dc_tbl_no;
             // Make sure requested tables are present.
-            if dctbl < 0 || dctbl >= NUM_HUFF_TBLS as i32 || cinfo.dc_huff_tbl_ptrs[dctbl as usize].is_none() {
+            if dctbl < 0
+                || dctbl >= NUM_HUFF_TBLS as i32
+                || cinfo.dc_huff_tbl_ptrs[dctbl as usize].is_none()
+            {
                 return Err(cinfo.errexit(JERR_NO_HUFF_TABLE, &[dctbl]));
             }
             // Compute derived values for Huffman tables.
@@ -61,11 +64,16 @@ impl LHuffDecoder {
         let mut sampn: usize = 0;
         let mut ptrn: usize = 0;
         while (sampn as i32) < cinfo.blocks_in_MCU {
-            let compptr = &cinfo.comp_info[cinfo.cur_comp_info[cinfo.MCU_membership[sampn] as usize]];
+            let compptr =
+                &cinfo.comp_info[cinfo.cur_comp_info[cinfo.MCU_membership[sampn] as usize]];
             let ci = compptr.component_index;
             for yoffset in 0..compptr.MCU_height {
                 // Precalculate the setup info for each output pointer.
-                self.output_ptr_info[ptrn] = OutputPtrInfo { ci, yoffset, mcu_width: compptr.MCU_width };
+                self.output_ptr_info[ptrn] = OutputPtrInfo {
+                    ci,
+                    yoffset,
+                    mcu_width: compptr.MCU_width,
+                };
                 for _xoffset in 0..compptr.MCU_width {
                     // Precalculate the output pointer index for each sample.
                     self.output_ptr_index[sampn] = ptrn as i32;
@@ -89,7 +97,10 @@ impl LHuffDecoder {
     pub fn process_restart(&mut self, cinfo: &mut Decompress) -> Result<()> {
         // Throw away any unused bits remaining in bit buffer; include any full bytes in next_marker's count of
         // discarded bytes.
-        cinfo.marker.discarded_bytes = cinfo.marker.discarded_bytes.wrapping_add((self.bitstate.bits_left / 8) as u32);
+        cinfo.marker.discarded_bytes = cinfo
+            .marker
+            .discarded_bytes
+            .wrapping_add((self.bitstate.bits_left / 8) as u32);
         self.bitstate.bits_left = 0;
 
         // Advance past the RSTn marker.
@@ -143,7 +154,11 @@ impl LHuffDecoder {
                 for sampn in 0..cinfo.blocks_in_MCU as usize {
                     let dctbl = match self.derived_tbls[self.cur_tbls[sampn]].as_deref() {
                         Some(t) => t,
-                        None => return Err(cinfo.errexit(JERR_NO_HUFF_TABLE, &[self.cur_tbls[sampn] as i32])),
+                        None => {
+                            return Err(
+                                cinfo.errexit(JERR_NO_HUFF_TABLE, &[self.cur_tbls[sampn] as i32])
+                            )
+                        }
                     };
 
                     // Section H.2.2: decode the sample difference.

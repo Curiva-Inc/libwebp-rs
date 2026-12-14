@@ -86,7 +86,10 @@ fn extract_metadata_from_jpeg(cinfo: &Decompress, metadata: &mut Metadata) -> bo
     let markers: Vec<Marker> = cinfo
         .marker_list
         .iter()
-        .map(|m| Marker { marker: m.marker, data: &m.data })
+        .map(|m| Marker {
+            marker: m.marker,
+            data: &m.data,
+        })
         .collect();
     // Treat ICC profiles separately as they may be segmented and out of order.
     if !store_iccp(&markers, &mut metadata.iccp) {
@@ -155,7 +158,8 @@ fn decode_body(
     let height = cinfo.output_height as i32;
     let stride = cinfo.output_width as i64 * cinfo.output_components as i64;
     *dims = (width, height, stride);
-    if stride != stride as i32 as i64 || !img_io_util_check_size_arguments_overflow(stride as u64, height as usize)
+    if stride != stride as i32 as i64
+        || !img_io_util_check_size_arguments_overflow(stride as u64, height as usize)
     {
         return Ok(false);
     }
@@ -257,7 +261,7 @@ fn read_jpeg_internal(
     if !ok {
         pic.width = 0; // WebPPictureImportRGB() barely touches 'pic' on failure.
         pic.height = 0;
-        if let Some(m) = metadata.as_deref_mut() {
+        if let Some(m) = metadata {
             metadata_free(m);
         }
         return false;

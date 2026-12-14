@@ -1828,7 +1828,10 @@ mod tests {
         let qf = [1f32; 64];
         let mut out = vec![0u8; 16 * 20];
         idct_float(&qf, &coef, &mut out, 20);
-        assert!(out.chunks(20).take(8).all(|r| r[..8].iter().all(|&v| v == 128)));
+        assert!(out
+            .chunks(20)
+            .take(8)
+            .all(|r| r[..8].iter().all(|&v| v == 128)));
     }
 
     #[test]
@@ -1845,7 +1848,10 @@ mod tests {
                     for c in 0..n {
                         let got = out[r * 20 + c] as i32;
                         assert_eq!(got, out[0] as i32, "size {n} dc {dc} not constant");
-                        assert!((got - want).abs() <= 1, "size {n} dc {dc}: got {got} want {want}");
+                        assert!(
+                            (got - want).abs() <= 1,
+                            "size {n} dc {dc}: got {got} want {want}"
+                        );
                     }
                 }
             }
@@ -1879,8 +1885,16 @@ mod tests {
                 let mut s = 0.0;
                 for v in 0..8 {
                     for u in 0..8 {
-                        let cu = if u == 0 { std::f64::consts::FRAC_1_SQRT_2 } else { 1.0 };
-                        let cv = if v == 0 { std::f64::consts::FRAC_1_SQRT_2 } else { 1.0 };
+                        let cu = if u == 0 {
+                            std::f64::consts::FRAC_1_SQRT_2
+                        } else {
+                            1.0
+                        };
+                        let cv = if v == 0 {
+                            std::f64::consts::FRAC_1_SQRT_2
+                        } else {
+                            1.0
+                        };
                         s += cu
                             * cv
                             * coef[v * 8 + u] as f64

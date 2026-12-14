@@ -93,7 +93,11 @@ pub fn reset_marker_reader(cinfo: &mut Decompress) {
 }
 
 /// C: `jpeg_save_markers`.
-pub fn jpeg_save_markers(cinfo: &mut Decompress, marker_code: i32, mut length_limit: u32) -> Result<()> {
+pub fn jpeg_save_markers(
+    cinfo: &mut Decompress,
+    marker_code: i32,
+    mut length_limit: u32,
+) -> Result<()> {
     // max_alloc_chunk (1e9) - sizeof(struct jpeg_marker_struct) (32 on LP64)
     let maxlength: i64 = 1_000_000_000 - 32;
     if length_limit as i64 > maxlength {
@@ -309,7 +313,13 @@ fn get_dht(cinfo: &mut Decompress) -> Result<()> {
         } else {
             &mut cinfo.dc_huff_tbl_ptrs[index as usize]
         };
-        let t = slot.get_or_insert_with(|| Box::new(JHuffTbl { bits: [0; 17], huffval: [0; 256], sent_table: false }));
+        let t = slot.get_or_insert_with(|| {
+            Box::new(JHuffTbl {
+                bits: [0; 17],
+                huffval: [0; 256],
+                sent_table: false,
+            })
+        });
         t.bits = bits;
         t.huffval = huffval;
     }
@@ -331,10 +341,17 @@ fn get_dqt(cinfo: &mut Decompress) -> Result<()> {
             return Err(cinfo.errexit(JERR_DQT_INDEX, &[n]));
         }
         if cinfo.quant_tbl_ptrs[n as usize].is_none() {
-            cinfo.quant_tbl_ptrs[n as usize] = Some(Box::new(JQuantTbl { quantval: [0; DCTSIZE2], sent_table: false }));
+            cinfo.quant_tbl_ptrs[n as usize] = Some(Box::new(JQuantTbl {
+                quantval: [0; DCTSIZE2],
+                sent_table: false,
+            }));
         }
         for i in 0..DCTSIZE2 {
-            let tmp = if prec != 0 { input_2bytes(cinfo)? } else { cinfo.input_byte()? as u32 };
+            let tmp = if prec != 0 {
+                input_2bytes(cinfo)?
+            } else {
+                cinfo.input_byte()? as u32
+            };
             if let Some(q) = cinfo.quant_tbl_ptrs[n as usize].as_mut() {
                 q.quantval[JPEG_NATURAL_ORDER[i] as usize] = tmp as u16;
             }
@@ -363,7 +380,13 @@ fn get_dri(cinfo: &mut Decompress) -> Result<()> {
 // C: jdmarker.c:examine_app0
 fn examine_app0(cinfo: &mut Decompress, data: &[u8], _remaining: i64) {
     let datalen = data.len();
-    if datalen >= APP0_DATA_LEN && data[0] == 0x4A && data[1] == 0x46 && data[2] == 0x49 && data[3] == 0x46 && data[4] == 0 {
+    if datalen >= APP0_DATA_LEN
+        && data[0] == 0x4A
+        && data[1] == 0x46
+        && data[2] == 0x49
+        && data[3] == 0x46
+        && data[4] == 0
+    {
         cinfo.saw_JFIF_marker = true;
         cinfo.JFIF_major_version = data[5];
         cinfo.JFIF_minor_version = data[6];
@@ -371,7 +394,10 @@ fn examine_app0(cinfo: &mut Decompress, data: &[u8], _remaining: i64) {
         cinfo.X_density = ((data[8] as u16) << 8) + data[9] as u16;
         cinfo.Y_density = ((data[10] as u16) << 8) + data[11] as u16;
         if cinfo.JFIF_major_version != 1 {
-            let (a, b) = (cinfo.JFIF_major_version as i32, cinfo.JFIF_minor_version as i32);
+            let (a, b) = (
+                cinfo.JFIF_major_version as i32,
+                cinfo.JFIF_minor_version as i32,
+            );
             cinfo.warn(JWRN_JFIF_MAJOR, &[a, b]);
         }
     }
@@ -380,7 +406,13 @@ fn examine_app0(cinfo: &mut Decompress, data: &[u8], _remaining: i64) {
 
 // C: jdmarker.c:examine_app14
 fn examine_app14(cinfo: &mut Decompress, data: &[u8], _remaining: i64) {
-    if data.len() >= APP14_DATA_LEN && data[0] == 0x41 && data[1] == 0x64 && data[2] == 0x6F && data[3] == 0x62 && data[4] == 0x65 {
+    if data.len() >= APP14_DATA_LEN
+        && data[0] == 0x41
+        && data[1] == 0x64
+        && data[2] == 0x6F
+        && data[3] == 0x62
+        && data[4] == 0x65
+    {
         cinfo.saw_Adobe_marker = true;
         cinfo.Adobe_transform = data[11];
     }
@@ -458,7 +490,11 @@ fn save_marker(cinfo: &mut Decompress) -> Result<()> {
         _ => {}
     }
     if saved {
-        cinfo.marker_list.push(SavedMarker { marker: marker as u8, original_length, data });
+        cinfo.marker_list.push(SavedMarker {
+            marker: marker as u8,
+            original_length,
+            data,
+        });
     }
     let _ = remaining;
     if length > 0 {
@@ -485,7 +521,11 @@ fn next_marker(cinfo: &mut Decompress) -> Result<()> {
     let mut sync = cinfo.src.pos;
     let r = next_marker_inner(cinfo, &mut sync);
     if r.is_err() {
-        cinfo.src.pos = if cinfo.src.data.len() > len0 { cinfo.src.data.len() - 2 } else { sync };
+        cinfo.src.pos = if cinfo.src.data.len() > len0 {
+            cinfo.src.data.len() - 2
+        } else {
+            sync
+        };
     }
     r
 }
@@ -540,7 +580,11 @@ fn synced<T>(cinfo: &mut Decompress, f: impl FnOnce(&mut Decompress) -> Result<T
     let r = f(cinfo);
     if r.is_err() {
         // After a fake-EOI refill the C source manager points at the 2-byte fake buffer.
-        cinfo.src.pos = if cinfo.src.data.len() > len { cinfo.src.data.len() - 2 } else { pos };
+        cinfo.src.pos = if cinfo.src.data.len() > len {
+            cinfo.src.data.len() - 2
+        } else {
+            pos
+        };
     }
     r
 }
