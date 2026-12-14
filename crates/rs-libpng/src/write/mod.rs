@@ -216,7 +216,10 @@ impl<'a> PngWrite<'a> {
     fn warning(&mut self, msg: &str) {
         match &mut self.warn_fn {
             Some(f) => f(msg),
-            None => eprintln!("libpng warning: {msg}"),
+            None => {
+                // straight to fd 2 (like the C's fprintf(stderr)): not subject to a test harness' output capture
+                let _ = std::io::stderr().write_all(format!("libpng warning: {msg}\n").as_bytes());
+            }
         }
     }
 

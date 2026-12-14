@@ -5,6 +5,15 @@
 //! per pass, and the text / eXIf / iCCP metadata of the head `png_info` and then of the `end_info` is extracted in
 //! the same order. libpng warnings go to stderr as `libpng warning: <msg>` and errors as `libpng error: <msg>`;
 //! `read_png_dimensions` is the silent variant (`error_function_silent` / `warning_function_silent`).
+// `fprintf(stderr, ...)` of the C: writes the line straight to file descriptor 2. (`eprintln!` would be swallowed by the
+// libtest output capture of a test process, while `rs-libpng`'s own warning/error text already bypasses it.)
+macro_rules! stderr_line {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = std::io::stderr().write_all(format!("{}\n", format_args!($($arg)*)).as_bytes());
+    }};
+}
+
 use crate::imageio_util::img_io_util_check_size_arguments_overflow;
 use crate::metadata::{metadata_copy, metadata_free, Metadata, MetadataPayload};
 use rs_libpng::{
@@ -58,7 +67,7 @@ fn process_raw_profile(profile: &[u8], payload: &mut MetadataPayload) -> bool {
     let mut src = 0usize;
     // ImageMagick formats 'raw profiles' as '\n<name>\n<length>(%8lu)\n<hex payload>\n'.
     if p[src] != b'\n' {
-        eprintln!(
+        stderr_line!(
             "Malformed raw profile, expected '\\n' got '\\x{:02X}'",
             p[src]
         );
@@ -95,7 +104,7 @@ fn process_raw_profile(profile: &[u8], payload: &mut MetadataPayload) -> bool {
         (if neg { -v } else { v }, q)
     };
     if p[end] != b'\n' {
-        eprintln!(
+        stderr_line!(
             "Malformed raw profile, expected '\\n' got '\\x{:02X}'",
             p[end]
         );
@@ -106,13 +115,13 @@ fn process_raw_profile(profile: &[u8], payload: &mut MetadataPayload) -> bool {
         || expected_length > i32::MAX as i64
         || (expected_length as usize) > profile.len() / 2
     {
-        eprintln!("Malformed raw profile, invalid length {expected_length}");
+        stderr_line!("Malformed raw profile, invalid length {expected_length}");
         return false;
     }
     let name_and_length_size = end;
     let payload_size = profile.len() - name_and_length_size;
     if (expected_length as usize) * 2 - 1 > payload_size {
-        eprintln!(
+        stderr_line!(
             "Truncated raw profile, expected at least {} hex chars, got {}",
             (expected_length as usize) * 2 - 1,
             payload_size
@@ -155,7 +164,7 @@ fn extract_metadata_from_png(png: &PngRead<'_>, infos: [&Info; 2], metadata: &mu
         // Look for an 'eXIf' tag. Preference is given to this tag as it's newer than the TextualData tags.
         if let Some(exif) = png.get_exif_1(info) {
             if metadata.exif.is_set() {
-                eprintln!("Ignoring additional eXIf");
+                stderr_line!("Ignoring additional eXIf");
             } else if !metadata_copy(exif, &mut metadata.exif) {
                 return false;
             }
@@ -176,7 +185,7 @@ fn extract_metadata_from_png(png: &PngRead<'_>, infos: [&Info; 2], metadata: &mu
                 };
                 let name_s = String::from_utf8_lossy(name);
                 if payload.is_set() {
-                    eprintln!("Ignoring additional '{name_s}'");
+                    stderr_line!("Ignoring additional '{name_s}'");
                 } else {
                     let bytes = &text.text[..text_length.min(text.text.len())];
                     let ok = match process {
@@ -184,7 +193,7 @@ fn extract_metadata_from_png(png: &PngRead<'_>, infos: [&Info; 2], metadata: &mu
                         Process::Copy => metadata_copy(bytes, payload),
                     };
                     if !ok {
-                        eprintln!("Failed to process: '{name_s}'");
+                        stderr_line!("Failed to process: '{name_s}'");
                         return false;
                     }
                 }
@@ -194,7 +203,7 @@ fn extract_metadata_from_png(png: &PngRead<'_>, infos: [&Info; 2], metadata: &mu
         // Look for an ICC profile.
         if let Some((_name, profile)) = png.get_iccp(info) {
             if metadata.iccp.is_set() {
-                eprintln!("Ignoring additional iCCP");
+                stderr_line!("Ignoring additional iCCP");
             } else if !metadata_copy(profile, &mut metadata.iccp) {
                 return false;
             }
@@ -284,7 +293,7 @@ fn read_png_body(
 
     if let Some(m) = metadata {
         if !extract_metadata_from_png(png, [&info, &end_info], m) {
-            eprintln!("Error extracting PNG metadata!");
+            stderr_line!("Error extracting PNG metadata!");
             return Err(());
         }
     }

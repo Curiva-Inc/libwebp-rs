@@ -105,3 +105,20 @@ fn imageio_png_corrupt() {
     assert!(files >= 3000);
     t.finish("imageio_png_corrupt");
 }
+
+/// Regression test for a harness artefact: the messages `pngdec` prints (here "Ignoring additional 'Raw profile type
+/// exif'") must reach file descriptor 2 even when libtest's output capture is active (`eprintln!` would have been
+/// swallowed by it, which made the stderr comparison above fail in the default `cargo test` mode).
+#[test]
+fn pngdec_messages_reach_fd2_despite_test_output_capture() {
+    let mut rng = Rng(1);
+    let mut s = PngSpec { w: 8, h: 8, color: 2, depth: 8, ..Default::default() };
+    s.exif = Some(b"II*\0abcdefghijkl".to_vec());
+    s.text_end.push(("Raw profile type exif".into(), raw_profile("exif", &[1, 2, 3, 4, 5, 6])));
+    let png = make_png(&s, &mut rng);
+    let guard = lock();
+    let (img, err) = capture_stderr(&guard, || rust_read(&png, true, true, true));
+    assert!(img.is_some(), "the PNG must decode");
+    let err = String::from_utf8_lossy(&err);
+    assert!(err.contains("Ignoring additional 'Raw profile type exif'"), "stderr was {err:?}");
+}
