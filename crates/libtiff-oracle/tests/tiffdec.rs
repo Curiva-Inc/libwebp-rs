@@ -231,3 +231,48 @@ fn tiffdec_matches_c_on_damaged_files_and_odd_inputs() {
     }
     assert!(mismatches.is_empty());
 }
+
+/// The files libwebp's own TIFF writer produces (`WebPWriteTIFF`, here the Rust port of it) read through both
+/// readers: this covers the associated-alpha path (premultiplied colourspaces write ExtraSamples = 1).
+#[test]
+fn tiffdec_matches_c_on_writer_output() {
+    use webp::dec::buffer::{WebPDecBuffer, WebPRGBABuffer};
+    use webp_imageio::image_enc::webp_write_tiff;
+    let mut rng = Rng(0x71ff_0001);
+    let (mut files, mut decoded) = (0, 0);
+    let mut mismatches = Vec::new();
+    for &(w, h) in &[(1usize, 1usize), (2, 3), (7, 5), (16, 16), (33, 9), (64, 40), (100, 7)] {
+        for mode in 0..=10i32 {
+            for pad in [0usize, 5] {
+                let bpp = 4;
+                let stride = w * bpp + pad;
+                let rgba: Vec<u8> = (0..stride * h).map(|_| rng.next() as u8).collect();
+                let buf = WebPDecBuffer {
+                    colorspace: mode,
+                    width: w as i32,
+                    height: h as i32,
+                    is_external_memory: 1,
+                    rgba: WebPRGBABuffer { rgba: rgba.clone(), offset: 0, stride: stride as i32, size: rgba.len() },
+                    ..Default::default()
+                };
+                let mut out = Vec::new();
+                assert!(webp_write_tiff(&mut out, &buf));
+                for (keep_alpha, use_argb) in [(true, true), (false, true), (true, false)] {
+                    files += 1;
+                    if o::dec(&out, keep_alpha, use_argb, true).ok {
+                        decoded += 1;
+                    }
+                    if let Some(m) = compare(&out, keep_alpha, use_argb, true) {
+                        mismatches.push(format!("{w}x{h} mode{mode} pad{pad} alpha{keep_alpha} argb{use_argb}: {m}"));
+                    }
+                }
+            }
+        }
+    }
+    eprintln!("tiffdec writer output: {files} reads compared ({decoded} decoded by C), {} mismatches", mismatches.len());
+    for m in mismatches.iter().take(10) {
+        eprintln!("  MISMATCH {m}");
+    }
+    assert!(decoded > files / 2);
+    assert!(mismatches.is_empty());
+}
