@@ -101,7 +101,10 @@ fn main() {
         .include(&webp_root)
         .define("HAVE_CONFIG_H", None)
         .warnings(false)
-        .opt_level(2);
+        .opt_level(2)
+        // aarch64 gcc fuses a*b+c by default, x86-64 does not; the port is plain IEEE, so build the oracle the same way
+        // to keep the comparison independent of the host architecture.
+        .flag_if_supported("-ffp-contract=off");
     for f in LIBTIFF_FILES {
         b.file(tiff_dir.join(f));
     }

@@ -379,7 +379,7 @@ impl<'a> Tiff<'a> {
             return -1;
         }
         let plane = (tile / self.dir.stripsperimage) as u16;
-        if crate::codecs::decode_tile(self, &mut buf[..size as usize], plane) > 0 {
+        if crate::codecs::decode_tile(self, &mut buf[..size as usize], plane) != 0 {
             self.post_decode(buf, size);
             size
         } else {
@@ -544,7 +544,7 @@ impl<'a> Tiff<'a> {
         *buf = Some(vec![0u8; bufsizetoalloc as usize]);
         let b = buf.as_mut().unwrap();
         let plane = (tile / self.dir.stripsperimage) as u16;
-        if crate::codecs::decode_tile(self, &mut b[..size_to_read as usize], plane) > 0 {
+        if crate::codecs::decode_tile(self, &mut b[..size_to_read as usize], plane) != 0 {
             self.post_decode(b, size_to_read);
             size_to_read
         } else {

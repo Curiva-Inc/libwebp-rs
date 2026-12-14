@@ -23,3 +23,24 @@ mod zip;
 
 pub use dir::V;
 pub use tiff::{set_sinks, take_captured, Directory, MemIo, Sink, Tiff, TiffIo};
+
+/// Direct access to the `tif_color.c` conversions, for differential tests.
+pub mod color_api {
+    use crate::color::*;
+
+    /// `TIFFCIELabToRGBInit` with the sRGB display used by `tif_getimage.c`, plus the three conversion calls.
+    pub struct CieLab(CieLabToRgb);
+    impl CieLab {
+        pub fn new(ref_white: [f32; 3]) -> CieLab {
+            CieLab(CieLabToRgb::new(DISPLAY_SRGB, ref_white))
+        }
+        /// `TIFFCIELab16ToXYZ`.
+        pub fn lab16_to_xyz(&self, l: u32, a: i32, b: i32) -> (f32, f32, f32) {
+            self.0.lab16_to_xyz(l, a, b)
+        }
+        /// `TIFFXYZToRGB`.
+        pub fn xyz_to_rgb(&self, x: f32, y: f32, z: f32) -> (u32, u32, u32) {
+            self.0.xyz_to_rgb(x, y, z)
+        }
+    }
+}

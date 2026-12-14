@@ -239,8 +239,6 @@ char* lt_dump(const uint8_t* data, size_t n) {
   if (TIFFGetField(tif, TIFFTAG_PREDICTOR, &u16)) sb_printf(&sb, "predictor=%u\n", u16);
   if (TIFFGetField(tif, TIFFTAG_GROUP3OPTIONS, &u32)) sb_printf(&sb, "group3options=%u\n", u32);
   if (TIFFGetField(tif, TIFFTAG_GROUP4OPTIONS, &u32)) sb_printf(&sb, "group4options=%u\n", u32);
-  if (TIFFGetField(tif, TIFFTAG_COLORMAP, &pu16, &pu16 + 0)) {
-  }
   {
     uint16_t *r, *g, *b;
     if (TIFFGetField(tif, TIFFTAG_COLORMAP, &r, &g, &b)) {
