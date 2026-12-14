@@ -116,9 +116,8 @@ pub unsafe extern "C" fn WebPAnimEncoderAssemble(
             return 0;
         }
         if webp_data.is_null() {
-            let mut none = RData::default();
-            // SAFETY: valid handle; mirrors upstream's "NULL input" error.
-            unsafe { (*enc).enc.assemble(&mut none) };
+            // SAFETY: valid handle; records upstream's "ERROR assembling: NULL input." error.
+            unsafe { webp::mux::anim_encode::webp_anim_encoder_assemble(Some(&mut (*enc).enc), None) };
             return 0;
         }
         // SAFETY: valid handle / out-parameter (C contract).

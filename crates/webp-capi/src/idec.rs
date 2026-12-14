@@ -168,7 +168,7 @@ pub unsafe extern "C" fn WebPINewDecoder(output_buffer: *mut WebPDecBuffer) -> *
         }
         // SAFETY: `output_buffer` is a valid `WebPDecBuffer` (C contract).
         unsafe {
-            let (rbuf, bases) = buffer_in(&*output_buffer);
+            let (rbuf, bases) = buffer_in(&*output_buffer, None);
             let ext = (*output_buffer).is_external_memory != 0;
             let base = if rb::webp_is_rgb_mode(rbuf.colorspace) {
                 [
@@ -305,7 +305,7 @@ pub unsafe extern "C" fn WebPIDecode(
                 );
             }
             let c = ptr::read(config);
-            let (rout, bases) = buffer_in(&c.output);
+            let (rout, bases) = buffer_in(&c.output, None);
             let ext = c.output.is_external_memory != 0;
             let base = if rb::webp_is_rgb_mode(rout.colorspace) {
                 [

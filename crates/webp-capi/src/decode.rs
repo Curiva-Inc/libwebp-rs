@@ -202,7 +202,8 @@ pub unsafe extern "C" fn WebPDecodeYUV(
 /// Decodes into caller memory: the user's bytes are copied in and back so padding and untouched bytes
 /// survive exactly as with upstream's direct writes (C: `DecodeInto` with `is_external_memory = 1`).
 unsafe fn decode_external(data: &[u8], buf: &mut WebPDecBuffer) -> bool {
-    let (rout, bases) = buffer_in(buf);
+    let dims = output_dims(data, &rb::WebPDecoderOptions::default());
+    let (rout, bases) = buffer_in(buf, dims);
     let mut rc = rb::WebPDecoderConfig {
         input: rb::WebPBitstreamFeatures::default(),
         output: rout,
@@ -371,9 +372,35 @@ fn is_rgb(mode: c_int) -> bool {
     (0..rb::MODE_YUV).contains(&mode)
 }
 
+/// Bytes of caller memory that precede the plane pointer for a plane of `rows` rows with `stride` and a declared
+/// `size`: `(rows - 1) * |stride|` for a negative stride (pointer at the first row, rows going down in memory
+/// order backwards), 0 otherwise or when that does not fit in `size` (the port's buffer check then rejects it).
+fn bytes_before(stride: c_int, rows: c_int, size: usize) -> usize {
+    if stride >= 0 || rows < 1 {
+        return 0;
+    }
+    let back = u64::from(stride.unsigned_abs()) * (rows as u64 - 1);
+    if back <= size as u64 {
+        back as usize
+    } else {
+        0
+    }
+}
+
 /// Copy-in of a `WebPDecBuffer`. External (or already private) planes are copied so decoding writes land in
 /// the Rust Vecs and are copied back by [`buffer_out`].
-pub(crate) fn buffer_in(b: &WebPDecBuffer) -> (rb::WebPDecBuffer, OutBases) {
+///
+/// `dims` is the final output size when the caller already knows it (decode entry points parse the headers
+/// first). Then the buffer geometry is validated BEFORE any caller memory is read, exactly like C's
+/// `CheckDecBuffer` runs before C touches a pixel: a caller that declares a plane larger than it owns and
+/// expects `VP8_STATUS_INVALID_PARAM` gets that status, and its memory is not read. Planes with a negative
+/// stride are copied from `(rows - 1) * |stride|` bytes before the plane pointer (the pointer addresses the
+/// first row, which sits at the highest address). Without `dims` (incremental decoding, whose size is only
+/// known after the headers) the declared `size` bytes are copied as given.
+pub(crate) fn buffer_in(
+    b: &WebPDecBuffer,
+    dims: Option<(c_int, c_int)>,
+) -> (rb::WebPDecBuffer, OutBases) {
     let mut r = rb::WebPDecBuffer {
         colorspace: b.colorspace,
         width: b.width,
@@ -389,33 +416,77 @@ pub(crate) fn buffer_in(b: &WebPDecBuffer) -> (rb::WebPDecBuffer, OutBases) {
     };
     let existing = b.is_external_memory != 0 || !b.private_memory.is_null();
     if existing && (0..rb::MODE_LAST).contains(&b.colorspace) {
+        let (w, h) = dims.unwrap_or((b.width, b.height));
+        let uv_h = (h.max(0) + 1) / 2;
         if is_rgb(b.colorspace) {
             // SAFETY: the union member matching the colorspace is the active one (C contract).
             let s = unsafe { b.u.rgba };
-            bases.rgba = s.rgba;
-            // SAFETY: `s.rgba` is NULL or valid for `s.size` bytes (WebPRGBABuffer contract).
-            let v = unsafe { slice_in(s.rgba, s.size) }.to_vec();
+            let mut geometry = rb::WebPDecBuffer {
+                colorspace: b.colorspace,
+                width: w,
+                height: h,
+                ..Default::default()
+            };
+            geometry.rgba.stride = s.stride;
+            geometry.rgba.size = s.size;
+            let readable = dims.is_none() || rb::check_dec_buffer_geometry(&geometry);
+            let back = bytes_before(s.stride, h, s.size);
+            let base = if s.rgba.is_null() { s.rgba } else { s.rgba.wrapping_sub(back) };
+            bases.rgba = base;
+            // SAFETY: `base` is NULL or valid for `s.size` bytes (WebPRGBABuffer contract, window as above); not
+            // read at all when the geometry check failed.
+            let v = if readable { unsafe { slice_in(base, s.size) }.to_vec() } else { Vec::new() };
             r.rgba = rb::WebPRGBABuffer {
                 rgba: v,
-                offset: 0,
+                offset: back,
                 stride: s.stride,
                 size: s.size,
             };
         } else {
             // SAFETY: as above for the YUVA member.
             let s = unsafe { b.u.yuva };
-            bases.planes = [s.y, s.u, s.v, s.a];
-            // SAFETY: each plane is NULL or valid for its declared size (WebPYUVABuffer contract).
-            let cp = |p: *mut u8, n: usize| unsafe { slice_in(p, n) }.to_vec();
+            let mut geometry = rb::WebPDecBuffer {
+                colorspace: b.colorspace,
+                width: w,
+                height: h,
+                ..Default::default()
+            };
+            geometry.yuva.y_stride = s.y_stride;
+            geometry.yuva.u_stride = s.u_stride;
+            geometry.yuva.v_stride = s.v_stride;
+            geometry.yuva.a_stride = s.a_stride;
+            geometry.yuva.y_size = s.y_size;
+            geometry.yuva.u_size = s.u_size;
+            geometry.yuva.v_size = s.v_size;
+            geometry.yuva.a_size = s.a_size;
+            let readable = dims.is_none() || rb::check_dec_buffer_geometry(&geometry);
+            // Negative strides: see the RGBA branch.
+            let back = [
+                bytes_before(s.y_stride, h, s.y_size),
+                bytes_before(s.u_stride, uv_h, s.u_size),
+                bytes_before(s.v_stride, uv_h, s.v_size),
+                bytes_before(s.a_stride, h, s.a_size),
+            ];
+            let at = |p: *mut u8, i: usize| if p.is_null() { p } else { p.wrapping_sub(back[i]) };
+            bases.planes = [at(s.y, 0), at(s.u, 1), at(s.v, 2), at(s.a, 3)];
+            // SAFETY: each plane is NULL or valid for its declared size (WebPYUVABuffer contract); not read at
+            // all when the geometry check failed.
+            let cp = |p: *mut u8, n: usize| {
+                if readable {
+                    unsafe { slice_in(p, n) }.to_vec()
+                } else {
+                    Vec::new()
+                }
+            };
             r.yuva = rb::WebPYUVABuffer {
-                y: cp(s.y, s.y_size),
-                u: cp(s.u, s.u_size),
-                v: cp(s.v, s.v_size),
-                a: cp(s.a, s.a_size),
-                y_off: 0,
-                u_off: 0,
-                v_off: 0,
-                a_off: 0,
+                y: cp(bases.planes[0], s.y_size),
+                u: cp(bases.planes[1], s.u_size),
+                v: cp(bases.planes[2], s.v_size),
+                a: cp(bases.planes[3], s.a_size),
+                y_off: back[0],
+                u_off: back[1],
+                v_off: back[2],
+                a_off: back[3],
                 y_stride: s.y_stride,
                 u_stride: s.u_stride,
                 v_stride: s.v_stride,
@@ -428,6 +499,16 @@ pub(crate) fn buffer_in(b: &WebPDecBuffer) -> (rb::WebPDecBuffer, OutBases) {
         }
     }
     (r, bases)
+}
+
+/// Final output size of decoding `data` with `options` (headers parsed, then crop / scale applied), or `None`
+/// when the headers or the options are rejected (the decode then fails before writing anything).
+pub(crate) fn output_dims(data: &[u8], options: &rb::WebPDecoderOptions) -> Option<(c_int, c_int)> {
+    let mut f = rb::WebPBitstreamFeatures::default();
+    if rw::webp_get_features(data, &mut f) != VP8StatusCode::Ok {
+        return None;
+    }
+    rb::output_dimensions(f.width, f.height, Some(options))
 }
 
 /// Copy-out of a decoded buffer: pixels back into external memory, or into a (re)allocated private block.
@@ -587,11 +668,12 @@ pub unsafe extern "C" fn WebPDecode(
         }
         // SAFETY: `data` readable for `data_size` bytes; `config` a valid `WebPDecoderConfig` (C contract).
         let (d, mut c) = unsafe { (slice_in(data, data_size), ptr::read(config)) };
-        let (rout, bases) = buffer_in(&c.output);
+        let options = options_in(&c.options);
+        let (rout, bases) = buffer_in(&c.output, output_dims(d, &options));
         let mut rc = rb::WebPDecoderConfig {
             input: rb::WebPBitstreamFeatures::default(),
             output: rout,
-            options: options_in(&c.options),
+            options,
         };
         let status = rw::webp_decode(d, &mut rc);
         features_out(&rc.input, &mut c.input);
