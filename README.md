@@ -31,7 +31,7 @@ claim below is "N cases matched", never "identical".
 
 - **Not ported:** WIC (Windows-only) image I/O; MIPS DSP/MSA code paths (no stable Rust intrinsics for them).
 - **Not verified:** the `vwebp` window layer and the SDL helpers (`vwebp_sdl`, `webp_to_sdl`; no display, no SDL on the dev host); the `-info` overlay text goes into the window title because the GLUT bitmap font is not bundled.
-- **C undefined behaviour:** where the C is undefined (out-of-range gamma sample, reads before a buffer) the port panics or returns an error instead.
+- **C undefined behaviour:** where the C is undefined (out-of-range gamma sample, reads before a buffer) the port panics or returns an error instead. Fuzzing also found two places where the C returns uninitialised memory (chroma rows of a partial incremental decode, unused Huffman table entries); the port is deterministic there. Details and reproducers: `docs/c-undefined-behaviour.md`. Only what the tests reached is listed.
 - **JPEG input is not bit-exact with libjpeg:** the `jpeg-decoder` crate differs from libjpeg's IDCT and
   upsampling; 4.45% of pixels differ by at most 3 per channel on our test set. `cwebp` fed JPEG may therefore
   produce different WebP bytes than the C tool.
