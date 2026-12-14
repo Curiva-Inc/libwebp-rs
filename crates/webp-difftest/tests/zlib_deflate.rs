@@ -353,7 +353,8 @@ fn deflate_gzip_header() {
     for i in 0..600u32 {
         let input = gen_input(i % 8, [0usize, 10, 3000][(i % 3) as usize], &mut rng);
         let extra_len = [0usize, 5, 300, 700, 70000][rng.range(5) as usize];
-        let extra: Option<Vec<u8>> = if i % 3 == 0 { Some((0..extra_len).map(|_| rng.byte()).collect()) } else { None };
+        // (extra fields over 65535 bytes are not valid in a gzip header: neither side gets them)
+        let extra: Option<Vec<u8>> = if i % 3 == 0 && extra_len <= 65535 { Some((0..extra_len).map(|_| rng.byte()).collect()) } else { None };
         let name = if i % 4 != 1 { Some(std::ffi::CString::new("file".repeat(1 + (i % 150) as usize)).unwrap()) } else { None };
         let comment = if i % 5 == 0 { Some(std::ffi::CString::new("a comment ".repeat(1 + (i % 90) as usize)).unwrap()) } else { None };
         let (text, time, os, hcrc) = ((i % 2) as i32, rng.next() & 0xffff_ffff, rng.range(256) as i32, ((i / 2) % 2) as i32);
@@ -372,7 +373,7 @@ fn deflate_gzip_header() {
         let (level, mem) = ((i % 10) as i32, [1, 8][(i % 2) as usize]);
         let mut cs = c::CDeflate::new(level, 8, 31, mem, 0).unwrap();
         let mut rs = Deflater::new(level, 8, 31, mem, 0).unwrap();
-        let r = cs.set_header(text, time, os, hcrc, extra.as_deref().filter(|e| e.len() <= 65535), name.as_deref(), comment.as_deref());
+        let r = cs.set_header(text, time, os, hcrc, extra.as_deref(), name.as_deref(), comment.as_deref());
         assert_eq!(r, rs.set_header(h), "set_header");
         assert_eq!(cs.bound(input.len() as u64), rs.bound(input.len() as u64), "bound with gzip header");
         let ochunk = [1usize, 7, 100, 4096, 200000][rng.range(5) as usize];

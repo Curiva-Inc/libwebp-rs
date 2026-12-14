@@ -9,6 +9,8 @@
 //! fails like libpng does without a palette ("Valid palette required for paletted images"). Interlaced images
 //! (`PNG_INTERLACE_ADAM7` without `png_set_interlace_handling`) take the caller-supplied pass rows path of the C.
 //! Errors that libpng raises with `png_error()` (a `longjmp` in C) are returned as `Err(PngWriteError)`.
+// The ported C functions take their IHDR fields as separate arguments.
+#![allow(clippy::too_many_arguments)]
 use rs_zlib::{crc32, Deflater, Z_DEFAULT_COMPRESSION, Z_FINISH, Z_NO_FLUSH, Z_OK, Z_STREAM_END};
 use std::io::Write;
 
@@ -24,6 +26,7 @@ impl std::fmt::Display for PngWriteError {
 impl std::error::Error for PngWriteError {}
 
 type R<T> = Result<T, PngWriteError>;
+type WarnFn<'a> = Box<dyn FnMut(&str) + 'a>;
 
 pub const PNG_COLOR_TYPE_GRAY: i32 = 0;
 pub const PNG_COLOR_TYPE_RGB: i32 = 2;
@@ -117,7 +120,7 @@ impl WriteInfo {
 /// C: `png_struct` (write side).
 pub struct PngWrite<'a> {
     out: &'a mut dyn Write,
-    warn_fn: Option<Box<dyn FnMut(&str) + 'a>>,
+    warn_fn: Option<WarnFn<'a>>,
     mode: u32,
     flags_do_filter: u32,
     // IHDR state

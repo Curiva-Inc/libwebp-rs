@@ -2,6 +2,14 @@
 //! Compressed bytes and inflate behaviour are checked against the original C by the differential tests in
 //! `crates/webp-difftest/tests/zlib_*.rs` (see `scripts/fetch-zlib-png.sh`).
 #![forbid(unsafe_code)]
+// The code follows the C line by line (ranges as `a < 0 || a > n`, index loops over the static tables, ...); these
+// style lints would rewrite it away from the C it mirrors.
+#![allow(
+    clippy::manual_range_contains,
+    clippy::needless_range_loop,
+    clippy::manual_div_ceil,
+    clippy::implicit_saturating_sub
+)]
 
 pub mod adler32;
 pub mod compress;

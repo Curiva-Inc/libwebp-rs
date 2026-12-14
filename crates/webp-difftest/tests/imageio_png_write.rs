@@ -52,9 +52,9 @@ fn compare_webp_write_png(mode: i32, w: usize, h: usize, stride: usize, data: &[
 
 #[test]
 fn png_write_webp_writer_synthetic() {
-    let sizes: [(usize, usize); 22] = [
+    let sizes: [(usize, usize); 24] = [
         (1, 1), (1, 2), (2, 1), (1, 40), (40, 1), (2, 2), (3, 5), (7, 9), (8, 8), (15, 17), (16, 16), (33, 31),
-        (64, 64), (100, 40), (127, 3), (128, 128), (200, 90), (255, 255), (301, 197), (512, 33), (640, 480), (97, 1031),
+        (64, 64), (100, 40), (127, 3), (128, 128), (200, 90), (255, 255), (301, 197), (512, 33), (640, 480), (97, 1031), (5, 13), (77, 5),
     ];
     let (mut n, mut mism, mut total_bytes) = (0usize, 0usize, 0usize);
     let mut seed = 1u64;
@@ -212,7 +212,7 @@ fn fill(kind: usize, rng: &mut Rng, plan: &[usize]) -> Vec<u8> {
                     }
                 }
                 5 => WORDS[(x / 7 + y) % WORDS.len()].as_bytes()[x % 3],
-                _ => (((x + y * 2) & 0xff) as u8).wrapping_add((rng.byte() >> 6) as u8),
+                _ => (((x + y * 2) & 0xff) as u8).wrapping_add(rng.byte() >> 6),
             };
             v.push(b);
         }

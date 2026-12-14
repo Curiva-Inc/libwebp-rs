@@ -67,7 +67,7 @@ pub fn adler32_combine(adler1: u32, adler2: u32, len2: i64) -> u32 {
     if len2 < 0 {
         return 0xffff_ffff;
     }
-    let rem = (len2 as u64 % BASE) as u64;
+    let rem = len2 as u64 % BASE;
     let mut sum1 = (adler1 & 0xffff) as u64;
     let mut sum2 = (rem * sum1) % BASE;
     sum1 += (adler2 & 0xffff) as u64 + BASE - 1;

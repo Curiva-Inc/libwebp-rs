@@ -42,7 +42,7 @@ pub fn write_png(
 ) -> CPngWrite {
     let mut out: *mut u8 = std::ptr::null_mut();
     let mut n = 0usize;
-    let mut msg = vec![0 as c_char; 4096];
+    let mut msg = vec![0u8; 4096];
     // SAFETY: all pointers are valid for the lengths passed; `out` is freed below with the matching deallocator.
     let ok = unsafe {
         zp_png_write(
@@ -56,7 +56,7 @@ pub fn write_png(
             fail_after,
             &mut out,
             &mut n,
-            msg.as_mut_ptr(),
+            msg.as_mut_ptr().cast::<c_char>(),
             msg.len(),
         )
     };
@@ -70,7 +70,7 @@ pub fn write_png(
         v
     };
     let end = msg.iter().position(|&c| c == 0).unwrap_or(msg.len());
-    let messages = String::from_utf8_lossy(&msg[..end].iter().map(|&c| c as u8).collect::<Vec<_>>()).into_owned();
+    let messages = String::from_utf8_lossy(&msg[..end]).into_owned();
     CPngWrite {
         ok: ok != 0,
         bytes,
