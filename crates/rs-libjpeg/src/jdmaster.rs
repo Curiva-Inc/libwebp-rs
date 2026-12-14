@@ -1,8 +1,9 @@
 //! C: jdmaster.c (master control for decompression: output dimensions, module selection, per-pass setup).
 //!
-//! DEVIATIONS: colour quantization (jquant1.c / jquant2.c) and raw-data output are not ported:
-//! `quantize_colors` / `raw_data_out` make `jpeg_start_decompress` fail with `JERR_NOT_COMPILED`
-//! (`raw_data_out` with `quantize_colors` keeps C's `JERR_NOTIMPL`). `progress` monitors do not exist.
+//! DEVIATIONS: colour quantization (jquant1.c / jquant2.c) is not ported: `quantize_colors` makes
+//! `jpeg_start_decompress` fail with `JERR_NOT_COMPILED` (`raw_data_out` with `quantize_colors` keeps C's
+//! `JERR_NOTIMPL`). Raw (downsampled) data output is ported (`jpeg_read_raw_data`). `progress` monitors exist
+//! only as the scan-number limit of [`Decompress::progress_scan_limit`].
 use crate::msg::*;
 use crate::types::*;
 use crate::util::*;
@@ -217,18 +218,17 @@ fn master_selection(cinfo: &mut Decompress) -> Result<()> {
         // DEVIATION: colour quantization is not ported.
         return Err(cinfo.errexit(JERR_NOT_COMPILED, &[]));
     }
-    if cinfo.raw_data_out {
-        // DEVIATION: raw (downsampled) data output is not ported.
-        return Err(cinfo.errexit(JERR_NOT_COMPILED, &[]));
-    }
 
-    if cinfo.master.using_merged_upsample {
-        crate::jdmerge::jinit_merged_upsampler(cinfo)?;
-    } else {
-        crate::jdcolor::jinit_color_deconverter(cinfo)?;
-        crate::jdsample::jinit_upsampler(cinfo)?;
+    // Post-processing: in particular, color conversion first
+    if !cinfo.raw_data_out {
+        if cinfo.master.using_merged_upsample {
+            crate::jdmerge::jinit_merged_upsampler(cinfo)?;
+        } else {
+            crate::jdcolor::jinit_color_deconverter(cinfo)?;
+            crate::jdsample::jinit_upsampler(cinfo)?;
+        }
+        crate::jdpostct::jinit_d_post_controller(cinfo, cinfo.enable_2pass_quant)?;
     }
-    crate::jdpostct::jinit_d_post_controller(cinfo, cinfo.enable_2pass_quant)?;
 
     if cinfo.master.lossless {
         crate::jdlossls::jinit_lossless_decompressor(cinfo)?;
@@ -251,7 +251,9 @@ fn master_selection(cinfo: &mut Decompress) -> Result<()> {
         crate::jdcoefct::jinit_d_coef_controller(cinfo, use_c_buffer)?;
     }
 
-    crate::jdmainct::jinit_d_main_controller(cinfo, false)?;
+    if !cinfo.raw_data_out {
+        crate::jdmainct::jinit_d_main_controller(cinfo, false)?;
+    }
 
     // realize_virt_arrays: arrays are allocated eagerly above.
     crate::jdinput::start_input_pass(cinfo)?;

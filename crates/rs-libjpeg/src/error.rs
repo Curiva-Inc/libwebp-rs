@@ -15,6 +15,10 @@ pub struct JpegError {
     pub code: i32,
 }
 
+/// `JpegError::code` of an abort requested by the client's progress monitor (see
+/// [`crate::types::Decompress::progress_scan_limit`]); it is not a libjpeg message code.
+pub const PROGRESS_ABORT: i32 = -2;
+
 pub type Result<T> = std::result::Result<T, JpegError>;
 
 /// Where `output_message` writes (C: `err->output_message`; default prints to stderr).
@@ -24,6 +28,9 @@ pub enum OutputMode {
     Stderr,
     /// No output (jpegdec.c's `my_output_message_silent`).
     Silent,
+    /// The formatted message is appended to [`ErrorMgr::captured`] (an `output_message` that hands the text to
+    /// the client, like libtiff's `TIFFjpeg_output_message`).
+    Capture,
 }
 
 /// One warning, as passed to `emit_message(cinfo, -1)`.
@@ -44,6 +51,8 @@ pub struct ErrorMgr {
     pub output: OutputMode,
     /// Every warning passed to `emit_message(-1)`, in order (test hook; the C only keeps the count).
     pub warnings: Vec<Warning>,
+    /// Messages produced by `output_message` in [`OutputMode::Capture`] mode, in order (drained by the client).
+    pub captured: Vec<String>,
 }
 
 impl Default for ErrorMgr {
@@ -56,6 +65,7 @@ impl Default for ErrorMgr {
             num_warnings: 0,
             output: OutputMode::Stderr,
             warnings: Vec::new(),
+            captured: Vec::new(),
         }
     }
 }
@@ -172,10 +182,15 @@ impl Decompress {
         self.err.num_warnings += 1;
     }
 
-    /// C: stock `output_message`.
-    pub fn output_message(&self) {
-        if self.err.output == OutputMode::Stderr {
-            eprintln!("{}", self.err.format_message());
+    /// C: `err->output_message`.
+    pub fn output_message(&mut self) {
+        match self.err.output {
+            OutputMode::Stderr => eprintln!("{}", self.err.format_message()),
+            OutputMode::Silent => {}
+            OutputMode::Capture => {
+                let m = self.err.format_message();
+                self.err.captured.push(m);
+            }
         }
     }
 }

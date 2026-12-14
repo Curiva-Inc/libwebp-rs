@@ -12,6 +12,7 @@ impl Decompress {
             err: ErrorMgr::default(),
             global_state: DSTATE_START,
             src: Source::new(data, eof_mode),
+            progress_scan_limit: None,
             image_width: 0,
             image_height: 0,
             num_components: 0,

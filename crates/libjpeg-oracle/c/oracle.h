@@ -207,4 +207,49 @@ typedef struct {
 oc_result *oc_compress(const oc_params *p);
 void oc_result_free(oc_result *r);
 
+/* ----------------------------------------------------- libtiff-style decode */
+
+#define OT_MAX_WARNINGS 64
+
+typedef struct {
+  int mode;      /* 0: JCS_UNKNOWN both ways, scanlines; 1: YCbCr -> RGB, scanlines; 2: raw data */
+  int max_scan;  /* progress monitor limit on input_scan_number; < 0: no monitor */
+  const uint8_t *tables; /* JPEGTables stream or NULL */
+  size_t tables_len;
+} ot_opts;
+
+typedef struct {
+  int ok;
+  int stage;            /* 0 tables, 1 header, 2 start, 3 read, 4 finish, 5 done */
+  int has_error;
+  int error_code;
+  char error_message[OJ_MSG_LEN];
+  int progress_abort;
+  int bogus_tables;
+  int tables_result;
+  int header_result;
+  size_t n_warnings;    /* every warning, in order */
+  int warn_code[OT_MAX_WARNINGS];
+  int warn_parm[OT_MAX_WARNINGS];
+  long num_warnings;
+  int n_printed;        /* warnings that reached output_message (the first one only) */
+  char printed[8][OJ_MSG_LEN];
+  unsigned int image_width, image_height;
+  int ncomp, prec, progressive, multiscan, max_h, max_v;
+  int h[4], v[4];
+  unsigned int wib[4], hib[4];
+  unsigned int out_w, out_h;
+  int out_comps;
+  unsigned int rows_read;
+  int finish_result;
+  size_t consumed, bytes_left;
+  uint8_t *data;
+  size_t data_len;
+} ot_result;
+
+ot_result *ot_decode(const uint8_t *data, size_t size, const ot_opts *o);
+void ot_result_free(ot_result *r);
+size_t ot_sizeof_opts(void);
+size_t ot_sizeof_result(void);
+
 #endif
