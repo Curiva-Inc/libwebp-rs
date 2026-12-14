@@ -29,7 +29,7 @@ fn dec_idec_threads_suspend_delivers_rows_like_c() {
                     let chunks = vec![chunk as i32; n];
                     let mode = [MODE_RGBA, MODE_YUVA, MODE_BGR][(i + chunk) % 3];
                     let name = format!("{k:?}/{a:?}/{w}x{h}/{params:?}");
-                    let t = check(&name, &data, &chunks, mode, i % 2 == 0, cfg);
+                    let t = check(&name, &data, &chunks, mode, i.is_multiple_of(2), cfg);
                     cases += 1;
                     if t.last_ys.iter().any(|&y| y > 0 && y < t.wh[1]) {
                         partial += 1;

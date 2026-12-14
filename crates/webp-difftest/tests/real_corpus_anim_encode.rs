@@ -21,11 +21,14 @@ use webp_oracle as oracle;
 struct Group {
     w: i32,
     h: i32,
-    frames: Vec<(String, Vec<u8>)>, // RGBA
+    frames: Vec<Frame>, // RGBA
 }
 
+/// A frame: its corpus file name and RGBA pixels.
+type Frame = (String, Vec<u8>);
+
 fn groups(max_area: usize) -> Vec<Group> {
-    let mut by: BTreeMap<(i32, i32), Vec<(String, Vec<u8>)>> = BTreeMap::new();
+    let mut by: BTreeMap<(i32, i32), Vec<Frame>> = BTreeMap::new();
     for f in real::webp_files() {
         let d = oracle::decode(&f.data, oracle::mode::RGBA, &[]);
         if d.status != 0 || d.width <= 0 || (d.width as usize) * (d.height as usize) > max_area {

@@ -127,10 +127,8 @@ pub fn rs_encode(px: &[u8], w: usize, h: usize, stride: usize, fmt: i32, cs: &En
     let np = p.len();
     let has = |i: usize| i < np && p[i] != -1;
     let mut c = WebPConfig::default();
-    if cs.preset >= 0 {
-        if !webp_config_preset(&mut c, Preset::from_raw(cs.preset), cs.preset_q100 as f32 / 100.0) {
-            return fail(-1);
-        }
+    if cs.preset >= 0 && !webp_config_preset(&mut c, Preset::from_raw(cs.preset), cs.preset_q100 as f32 / 100.0) {
+        return fail(-1);
     }
     if cs.z >= 0 && !webp_config_lossless_preset(&mut c, cs.z) {
         return fail(-2);
@@ -196,7 +194,7 @@ pub fn rs_encode(px: &[u8], w: usize, h: usize, stride: usize, fmt: i32, cs: &En
     let wr = pic.set_memory_writer();
     pic.stats = Some(WebPAuxStats::default());
     let ok = webp_encode(&c, &mut pic);
-    let (si, sf) = stats_words(&pic.stats.clone().unwrap_or_default());
+    let (si, sf) = stats_words(&pic.stats.unwrap_or_default());
     let result = if ok { Ok(wr.borrow().bytes().to_vec()) } else { Err(pic.error_code as i32) };
     webp_picture_free(&mut pic);
     EncOut { result, stats_i: si, stats_f: sf }

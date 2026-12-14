@@ -156,7 +156,7 @@ fn dwebp_arg_sets(w: usize, h: usize, huge: bool, full: bool, fi: usize) -> Vec<
         // fast subset: always the first 8 (formats), plus a rotating third of the rest
         let base = 8;
         let mut keep: Vec<Vec<String>> = v[..base].to_vec();
-        keep.extend(v[base..].iter().enumerate().filter(|(i, _)| (i + fi) % 3 == 0).map(|(_, a)| a.clone()));
+        keep.extend(v[base..].iter().enumerate().filter(|(i, _)| (i + fi).is_multiple_of(3)).map(|(_, a)| a.clone()));
         return keep;
     }
     v
@@ -219,7 +219,7 @@ fn real_corpus_dwebp_damaged() {
         if real::area(&f.data) > 400_000 {
             return;
         }
-        let mut rng = Rng(0xd0eb ^ fi as u64 * 7919);
+        let mut rng = Rng(0xd0eb ^ (fi as u64 * 7919));
         let len = f.data.len();
         let ncut = if full { 16 } else { 3 };
         for k in 1..=ncut {
@@ -356,7 +356,7 @@ fn run_webpinfo(files: &[RealFile], full: bool) {
             c.case("webpinfo", &args, &[("in.webp", &f.data)], b"");
         }
         let len = f.data.len();
-        let mut rng = Rng(0x1f0 ^ fi as u64 * 31);
+        let mut rng = Rng(0x1f0 ^ (fi as u64 * 31));
         let nvar = if full { 24 } else { 4 };
         for k in 0..nvar {
             let d: Vec<u8> = if k % 2 == 0 {

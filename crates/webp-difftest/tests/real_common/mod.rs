@@ -240,7 +240,6 @@ pub fn mine(data: &[u8], mode: i32, params: &[i32]) -> oracle::Decoded {
         alpha_dithering_strength: p(params, 11),
         use_threads: p(params, 14),
         flip: p(params, 15),
-        ..Default::default()
     };
     let external = p(params, 12);
     let extra = p(params, 13);
