@@ -42,6 +42,11 @@ pub const DSTATE_RDCOEFS: i32 = 209;
 pub const DSTATE_STOPPING: i32 = 210;
 
 // ---- return codes of jpeg_consume_input / read_markers ---------------------------------------------------
+pub const JPEG_HEADER_OK: i32 = 1;
+pub const JPEG_HEADER_TABLES_ONLY: i32 = 2;
+pub const JDITHER_NONE: i32 = 0;
+pub const JDITHER_ORDERED: i32 = 1;
+pub const JDITHER_FS: i32 = 2;
 pub const JPEG_SUSPENDED: i32 = 0;
 pub const JPEG_REACHED_SOS: i32 = 1;
 pub const JPEG_REACHED_EOI: i32 = 2;
