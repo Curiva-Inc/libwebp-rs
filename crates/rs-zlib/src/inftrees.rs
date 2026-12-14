@@ -95,9 +95,9 @@ pub(crate) fn inflate_table(
 
     // check for an over-subscribed or incomplete set of lengths
     let mut left: i32 = 1;
-    for len in 1..=MAXBITS {
+    for &cnt in count.iter().skip(1) {
         left <<= 1;
-        left -= count[len] as i32;
+        left -= cnt as i32;
         if left < 0 {
             return -1; // over-subscribed
         }

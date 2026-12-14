@@ -58,9 +58,7 @@ pub fn uncompress2(source: &[u8], dest_cap: usize) -> (i32, Vec<u8>, usize) {
     dest.truncate(dest_len);
     let ret = if err == Z_STREAM_END {
         Z_OK
-    } else if err == Z_NEED_DICT {
-        Z_DATA_ERROR
-    } else if err == Z_BUF_ERROR && left + avail_out != 0 {
+    } else if err == Z_NEED_DICT || (err == Z_BUF_ERROR && left + avail_out != 0) {
         Z_DATA_ERROR
     } else {
         err

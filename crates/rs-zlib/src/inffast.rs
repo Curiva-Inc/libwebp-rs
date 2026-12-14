@@ -6,6 +6,7 @@ impl Inflater {
     // C: inffast.c:inflate_fast. Entry assumptions (as in C): mode == LEN, have >= 6, left >= 258, start >= left,
     // bits < 8. `start` is inflate()'s initial avail_out; the output position at the start of the call is
     // `io.put - (start - io.left)`.
+    #[allow(unused_assignments)] // the C also bumps `from` after the last byte of a window run
     pub(crate) fn inflate_fast(&mut self, input: &[u8], output: &mut [u8], io: &mut Io, start: u32) {
         // copy state to local variables
         let next_end = io.next + io.have as usize;

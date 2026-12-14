@@ -441,7 +441,7 @@ impl Inflater {
                         h.done = -1;
                     }
                     if (self.wrap & 1) == 0 // check if zlib header allowed
-                        || (((bitsn!(8) << 8) as u64).wrapping_add(hold >> 8)) % 31 != 0
+                        || !((bitsn!(8) << 8) as u64).wrapping_add(hold >> 8).is_multiple_of(31)
                     {
                         self.msg = Some("incorrect header check");
                         self.mode = Mode::Bad;
