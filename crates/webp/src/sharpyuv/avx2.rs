@@ -1,9 +1,8 @@
 // C: sharpyuv/sharpyuv_avx2.c
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 #![allow(unsafe_code)]
-//! AVX2 speed-critical functions for Sharp YUV (there is no `sharpyuv_sse2.c` counterpart in this oracle; the
-//! SSE2 variant of the C tree is not ported here). Faithful intrinsic-by-intrinsic port; every public entry point
-//! is a safe wrapper that asserts AVX2 support and the slice bounds the raw-pointer code touches.
+//! AVX2 speed-critical functions for Sharp YUV (the SSE2 counterpart is `sharpyuv/sse2.rs`). Faithful
+//! intrinsic-by-intrinsic port; every public entry point is a safe wrapper that asserts AVX2 support and the slice bounds the raw-pointer code touches.
 // DEVIATION: values the C code only guards with `assert()` / leaves undefined become defined behaviour here:
 //  * `bit_depth` outside the range the AVX2 kernels are written for (UpdateW/UpdateChroma: 10..=14, C asserts
 //    `shift_right >= 0` and sharpyuv.c caps the depth at kMaxBitDepth = 14 (15 and 16 were seen to differ from the
@@ -700,12 +699,14 @@ pub fn sharp_yuv_convert_row_uv(
 // BT.709 and sRGB gamma<->linear fast paths for UpdateW/UpdateChroma.
 // Leverage vpgatherdd gather instruction!
 
-/// DEVIATION: C gathers table entries with `vpgatherdd`. Under `qemu-x86_64 -cpu max` (the only x86 runner this port
-/// was verified on) `_mm256_i32gather_epi32` made `update_chroma` differ from the scalar port (while `update_w`
-/// matched), and replacing the instruction by element-wise loads made every case match. `gather32` therefore does the
-/// element-wise loads (bit-identical numerics by construction) unless this switch is flipped; flip it and rerun
-/// `tests/simd_x86_misc.rs` on real hardware to restore the gather instruction.
-const USE_HW_GATHER: bool = false;
+/// DEVIATION: the C gathers table entries with `vpgatherdd`. By default the port does the same eight lookups with
+/// ordinary loads (identical result by construction); cargo feature `hw-gather` uses the instruction instead. Reason:
+/// under `qemu-x86_64` 8.2.2 `vpgatherdd` is computed wrongly in some instruction sequences (the ORIGINAL C
+/// `UpdateW_AVX2`, built with Zig/clang, loses the third channel's contribution there; with the gather replaced by
+/// loads it matches the C scalar code), so the hardware gather could not be verified against the C on the only x86
+/// runner available. Where it can run on real hardware: `cargo test -p webp --features hw-gather` and the
+/// `x86_sharpyuv_kernels` difftest.
+const USE_HW_GATHER: bool = cfg!(feature = "hw-gather");
 
 // 8 x u32 table lookups: `tab[idx[k]]`.
 // SAFETY contract: every lane of `idx` is a valid index into `tab` (callers clamp to the table size - 2).

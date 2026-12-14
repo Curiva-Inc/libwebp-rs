@@ -14,3 +14,7 @@ repository.workspace = true
 # match the CPU the binary targets (the C picks them from the compiler's __mips_dsp_rev / __mips_msa).
 mips-dsp-r2 = []
 mips-msa = []
+# x86 only: use the `vpgatherdd` instruction (`_mm256_i32gather_epi32`) for the table lookups of the sharpyuv AVX2
+# kernels, as the C does. Off by default: the port then does the same eight lookups with ordinary loads (same
+# result by construction). See `sharpyuv/avx2.rs` and the README ("x86 SIMD") for why.
+hw-gather = []

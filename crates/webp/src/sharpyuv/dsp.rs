@@ -101,6 +101,9 @@ pub fn sharp_yuv_update_y(
         if crate::dsp::cpu::have_avx2() {
             return super::avx2::sharp_yuv_update_y(ref_, src, dst, len, bit_depth);
         }
+        if crate::dsp::cpu::have_sse2() {
+            return super::sse2::sharp_yuv_update_y(ref_, src, dst, len, bit_depth);
+        }
     }
     sharp_yuv_update_y_c(ref_, src, dst, len, bit_depth)
 }
@@ -124,6 +127,9 @@ pub fn sharp_yuv_update_rgb(ref_: &[i16], src: &[i16], dst: &mut [i16], len: i32
     {
         if crate::dsp::cpu::have_avx2() {
             return super::avx2::sharp_yuv_update_rgb(ref_, src, dst, len);
+        }
+        if crate::dsp::cpu::have_sse2() {
+            return super::sse2::sharp_yuv_update_rgb(ref_, src, dst, len);
         }
     }
     sharp_yuv_update_rgb_c(ref_, src, dst, len)
@@ -167,6 +173,9 @@ pub fn sharp_yuv_filter_row(
     {
         if crate::dsp::cpu::have_avx2() {
             return super::avx2::sharp_yuv_filter_row(a, b, len, best_y, out, bit_depth);
+        }
+        if crate::dsp::cpu::have_sse2() {
+            return super::sse2::sharp_yuv_filter_row(a, b, len, best_y, out, bit_depth);
         }
     }
     sharp_yuv_filter_row_c(a, b, len, best_y, out, bit_depth)

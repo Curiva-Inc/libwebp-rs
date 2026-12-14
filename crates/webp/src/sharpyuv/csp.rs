@@ -31,7 +31,19 @@ pub const K_SHARP_YUV_MATRIX_NUM: i32 = 5;
 
 // C: sharpyuv_csp.c:20
 fn to_fixed16(f: f32) -> i32 {
-    f64::from(f * ((1i32 << 16) as f32) + 0.5f32).floor() as i32
+    double_to_int(f64::from(f * ((1i32 << 16) as f32) + 0.5f32).floor())
+}
+
+/// C: `(int)x` for a `double`. Out of range (bit depths of 16 and more) it is undefined in C; the result is what the
+/// CPU gives: x86's `cvttsd2si` returns `INT_MIN` for NaN and out-of-range values, other targets (aarch64's `fcvtzs`)
+/// saturate, which is also what a Rust `as` cast does.
+fn double_to_int(x: f64) -> i32 {
+    if cfg!(any(target_arch = "x86", target_arch = "x86_64"))
+        && !(-2147483648.0..2147483648.0).contains(&x)
+    {
+        return i32::MIN;
+    }
+    x as i32
 }
 
 /// C: `SharpYuvComputeConversionMatrix`. Fills in 'matrix' for the given color space.

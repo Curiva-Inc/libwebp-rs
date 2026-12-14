@@ -148,10 +148,10 @@ fn import_row_expand_inner(wrk: &mut Rescaler, src: &[u8]) {
 pub fn webp_rescaler_import_row_expand(wrk: &mut Rescaler, src: &[u8]) {
     assert_hw(CpuFeature::SSE2);
     // SSE2 implementation only works with 16b signed arithmetic at max.
-    if wrk.src_width < 8
-        || wrk.x_add >= (1 << 15)
-        || (wrk.num_channels != 4 && wrk.num_channels != 1)
-    {
+    // Like the C, every channel count other than 4 runs the single-channel loop (libwebp only calls the rescaler
+    // with 1 or 4 channels; for 2 or 3 the C SSE2 result differs from the scalar one, and the port follows the C:
+    // checked against the C built with SSE2 by `dsp_pixel_rescaler`).
+    if wrk.src_width < 8 || wrk.x_add >= (1 << 15) {
         webp_rescaler_import_row_expand_c(wrk, src);
         return;
     }
