@@ -1,0 +1,14 @@
+[package]
+name = "rs-libjpeg"
+description = "Pure-Rust port of the libjpeg-turbo decoder (libjpeg 6.2 API), checked against the original C."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# No third-party dependencies in the port itself. The oracle is a dev-dependency only.
+[dependencies]
+
+[dev-dependencies]
+
