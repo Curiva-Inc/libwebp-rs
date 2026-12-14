@@ -148,4 +148,53 @@ fn main() {
     }
     b.file(manifest.join("c/lt_shim.c"));
     b.compile("libtiff_oracle");
+
+    build_reference_prefix(&manifest, &out, &tiff_dir, &conf_without_codecs(&inc));
+}
+
+/// `tif_config.h` is shared; `tiffconf.h` of the reference prefix has no Deflate/JPEG (see `build_reference_prefix`).
+fn conf_without_codecs(inc: &std::path::Path) -> PathBuf {
+    let ref_inc = inc.parent().unwrap().join("include_ref");
+    std::fs::create_dir_all(&ref_inc).unwrap();
+    std::fs::copy(inc.join("tif_config.h"), ref_inc.join("tif_config.h")).unwrap();
+    std::fs::copy(inc.join("tiffvers.h"), ref_inc.join("tiffvers.h")).unwrap();
+    let tconf = std::fs::read_to_string(inc.join("tiffconf.h")).unwrap();
+    let stripped: String = tconf
+        .lines()
+        .filter(|l| !l.contains("ZIP_SUPPORT") && !l.contains("JPEG_SUPPORT"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    std::fs::write(ref_inc.join("tiffconf.h"), stripped).unwrap();
+    ref_inc
+}
+
+/// A conventional install prefix (`include/*.h`, `lib/libtiff.a`) of the same libtiff sources, with no Deflate/JPEG,
+/// so that libwebp's own CMake build can compile the original `cwebp` against it (tests/ in webp-tools). It is not
+/// linked into any Rust artifact (`cargo_metadata(false)`); its path is exported as `LIBTIFF_ORACLE_PREFIX`.
+fn build_reference_prefix(manifest: &std::path::Path, out: &std::path::Path, tiff_dir: &std::path::Path, ref_inc: &std::path::Path) {
+    let _ = manifest;
+    let prefix = out.join("prefix");
+    let (inc_dir, lib_dir) = (prefix.join("include"), prefix.join("lib"));
+    std::fs::create_dir_all(&inc_dir).unwrap();
+    std::fs::create_dir_all(&lib_dir).unwrap();
+    for h in ["tiff.h", "tiffio.h"] {
+        std::fs::copy(tiff_dir.join(h), inc_dir.join(h)).unwrap();
+    }
+    for h in ["tiffconf.h", "tiffvers.h"] {
+        std::fs::copy(ref_inc.join(h), inc_dir.join(h)).unwrap();
+    }
+    let mut b = cc::Build::new();
+    b.include(ref_inc)
+        .include(tiff_dir)
+        .define("HAVE_CONFIG_H", None)
+        .warnings(false)
+        .opt_level(2)
+        .flag_if_supported("-ffp-contract=off")
+        .cargo_metadata(false)
+        .out_dir(&lib_dir);
+    for f in LIBTIFF_FILES {
+        b.file(tiff_dir.join(f));
+    }
+    b.compile("tiff");
+    println!("cargo:rustc-env=LIBTIFF_ORACLE_PREFIX={}", prefix.display());
 }

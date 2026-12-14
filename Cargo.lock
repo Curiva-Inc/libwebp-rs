@@ -933,6 +933,7 @@ dependencies = [
 name = "webp-tools"
 version = "0.1.0"
 dependencies = [
+ "libtiff-oracle",
  "png",
  "webp",
  "webp-difftest",

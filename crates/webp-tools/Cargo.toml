@@ -58,3 +58,4 @@ webp-imageio = { path = "../webp-imageio" }
 webp-difftest = { path = "../webp-difftest" }
 webp-oracle = { path = "../webp-oracle" }
 png = "0.18"
+libtiff-oracle = { path = "../libtiff-oracle", default-features = false }

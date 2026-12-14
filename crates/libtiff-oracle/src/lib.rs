@@ -13,6 +13,10 @@ use std::sync::Mutex;
 
 pub mod adapters;
 
+/// Install prefix (`include/`, `lib/libtiff.a`) of the same libtiff sources without Deflate/JPEG, for building the
+/// original C `cwebp` with TIFF input support.
+pub const PREFIX: &str = env!("LIBTIFF_ORACLE_PREFIX");
+
 extern crate webp_oracle; // links the C libwebp that the original tiffdec.c calls into
 
 static LOCK: Mutex<()> = Mutex::new(());
