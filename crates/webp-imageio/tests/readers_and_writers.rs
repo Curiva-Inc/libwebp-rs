@@ -1,5 +1,5 @@
-//! Self-contained tests that need no C oracle: TIFF reader (functional; libtiff is not available on the
-//! build host), PNG writer round trip (pixels compared by decoding), dispatch and file helpers.
+//! Self-contained tests that need no C oracle: TIFF reader (functional smoke test; the differential tests against C libtiff are in
+//! crates/libtiff-oracle), PNG writer round trip (pixels compared by decoding), dispatch and file helpers.
 use std::io::Cursor;
 use webp::dec::buffer::{WebPDecBuffer, WebPRGBABuffer, MODE_RGB, MODE_RGBA};
 use webp::enc::picture::webp_picture_init;
@@ -42,54 +42,74 @@ fn read(data: &[u8], keep_alpha: bool) -> Option<(i32, i32, Vec<u8>, Metadata)> 
     Some((pic.width, pic.height, argb_to_rgba(&pic), meta))
 }
 
+/// Minimal little-endian classic TIFF with one uncompressed strip (no third-party encoder).
+fn make_tiff(w: u32, h: u32, spp: u16, bps: u16, photometric: u16, data: &[u8]) -> Vec<u8> {
+    let mut out = vec![b'I', b'I', 42, 0, 8, 0, 0, 0];
+    let entries: Vec<(u16, u16, u32, u32)> = {
+        // the data follows the IFD (and the 3-entry BitsPerSample array when spp > 2)
+        let ifd_end = 8 + 2 + 9 * 12 + 4;
+        let data_off = ifd_end + if spp > 2 { 6 } else { 0 };
+        let bps_val = if spp > 2 { 8 + 2 + 9 * 12 + 4 } else { bps as u32 };
+        vec![
+            (256, 4, 1, w),
+            (257, 4, 1, h),
+            (258, 3, spp as u32, bps_val),
+            (262, 3, 1, photometric as u32),
+            (273, 4, 1, data_off),
+            (277, 3, 1, spp as u32),
+            (278, 4, 1, h),
+            (279, 4, 1, data.len() as u32),
+            (284, 3, 1, 1),
+        ]
+    };
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    for (tag, ty, count, val) in entries {
+        out.extend_from_slice(&tag.to_le_bytes());
+        out.extend_from_slice(&ty.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
+        if ty == 3 && count == 1 {
+            out.extend_from_slice(&(val as u16).to_le_bytes());
+            out.extend_from_slice(&[0, 0]);
+        } else {
+            out.extend_from_slice(&val.to_le_bytes());
+        }
+    }
+    out.extend_from_slice(&[0, 0, 0, 0]);
+    if spp > 2 {
+        for _ in 0..spp.min(3) {
+            out.extend_from_slice(&bps.to_le_bytes());
+        }
+    }
+    out.extend_from_slice(data);
+    out
+}
+
 #[test]
 fn tiff_reader_layouts() {
-    use tiff::encoder::{colortype, TiffEncoder};
     for (w, h) in [(1u32, 1u32), (3, 2), (17, 9), (40, 33)] {
         let n = (w * h) as usize;
         // Gray 8
         let g = rng_bytes(n, 1 + n as u64);
-        let mut buf = Cursor::new(Vec::new());
-        TiffEncoder::new(&mut buf)
-            .unwrap()
-            .write_image::<colortype::Gray8>(w, h, &g)
-            .unwrap();
-        let (rw, rh, px, _) = read(buf.get_ref(), true).expect("gray8");
+        let buf = make_tiff(w, h, 1, 8, 1, &g);
+        let (rw, rh, px, _) = read(&buf, true).expect("gray8");
         assert_eq!((rw as u32, rh as u32), (w, h));
         for i in 0..n {
             assert_eq!(&px[i * 4..i * 4 + 4], &[g[i], g[i], g[i], 255]);
         }
         // RGB 8
         let c = rng_bytes(n * 3, 7 + n as u64);
-        let mut buf = Cursor::new(Vec::new());
-        TiffEncoder::new(&mut buf)
-            .unwrap()
-            .write_image::<colortype::RGB8>(w, h, &c)
-            .unwrap();
-        let (_, _, px, _) = read(buf.get_ref(), true).expect("rgb8");
+        let buf = make_tiff(w, h, 3, 8, 2, &c);
+        let (_, _, px, _) = read(&buf, true).expect("rgb8");
         for i in 0..n {
-            assert_eq!(
-                &px[i * 4..i * 4 + 4],
-                &[c[i * 3], c[i * 3 + 1], c[i * 3 + 2], 255]
-            );
+            assert_eq!(&px[i * 4..i * 4 + 4], &[c[i * 3], c[i * 3 + 1], c[i * 3 + 2], 255]);
         }
-        assert_eq!(
-            read_tiff_dimensions(buf.get_ref()),
-            Some((w as i32, h as i32))
-        );
-        // Gray 16 -> high byte
-        let g16: Vec<u16> = rng_bytes(n * 2, 3)
-            .chunks(2)
-            .map(|b| u16::from_le_bytes([b[0], b[1]]))
-            .collect();
-        let mut buf = Cursor::new(Vec::new());
-        TiffEncoder::new(&mut buf)
-            .unwrap()
-            .write_image::<colortype::Gray16>(w, h, &g16)
-            .unwrap();
-        let (_, _, px, _) = read(buf.get_ref(), true).expect("gray16");
+        assert_eq!(read_tiff_dimensions(&buf), Some((w as i32, h as i32)));
+        // Gray 16 -> high byte (libtiff's 16-to-8 conversion)
+        let g16 = rng_bytes(n * 2, 3);
+        let buf = make_tiff(w, h, 1, 16, 1, &g16);
+        let (_, _, px, _) = read(&buf, true).expect("gray16");
         for i in 0..n {
-            let v = (g16[i] >> 8) as u8;
+            let v = g16[i * 2 + 1];
             assert_eq!(&px[i * 4..i * 4 + 4], &[v, v, v, 255]);
         }
     }

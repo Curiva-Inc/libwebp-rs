@@ -20,8 +20,8 @@ webp = { path = "../webp" }
 png = "0.18"
 # JPEG decoding (replaces libjpeg); see jpegdec.rs for the IDCT/upsampling caveat.
 jpeg-decoder = "0.3"
-# TIFF decoding (replaces libtiff).
-tiff = "0.11"
+# TIFF decoding (replaces libtiff): our own port of the libtiff routines tiffdec.c uses.
+rs-libtiff = { path = "../rs-libtiff" }
 webp-oracle = { path = "../webp-oracle", optional = true }
 libpng-sys = { version = "1", features = ["build"], optional = true }
 mozjpeg-sys = { version = "2", default-features = false, optional = true }

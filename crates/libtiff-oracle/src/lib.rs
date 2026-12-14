@@ -8,8 +8,12 @@ extern crate libz_sys;
 #[cfg(feature = "jpeg")]
 extern crate mozjpeg_sys;
 
-use std::ffi::{c_char, c_int, CStr};
+use std::ffi::{c_char, c_int, c_void, CStr};
 use std::sync::Mutex;
+
+pub mod adapters;
+
+extern crate webp_oracle; // links the C libwebp that the original tiffdec.c calls into
 
 static LOCK: Mutex<()> = Mutex::new(());
 
@@ -112,6 +116,16 @@ extern "C" {
     fn lt_read_encoded(data: *const u8, n: usize, tiled: c_int, index: u32, out: *mut *mut u8) -> i64;
     fn lt_dump(data: *const u8, n: usize) -> *mut c_char;
     fn lt_write(sp: *const Spec, out_len: *mut usize) -> *mut u8;
+    fn lt_dec(data: *const u8, n: usize, keep_alpha: c_int, use_argb: c_int, want_meta: c_int) -> *mut c_void;
+    fn lt_dec_ok(s: *const c_void) -> c_int;
+    fn lt_dec_width(s: *const c_void) -> c_int;
+    fn lt_dec_height(s: *const c_void) -> c_int;
+    fn lt_dec_use_argb(s: *const c_void) -> c_int;
+    fn lt_dec_has_a(s: *const c_void) -> c_int;
+    fn lt_dec_get_argb(s: *const c_void, out: *mut u32);
+    fn lt_dec_get_yuva(s: *const c_void, y: *mut u8, u: *mut u8, v: *mut u8, a: *mut u8);
+    fn lt_dec_meta(s: *const c_void, kind: c_int, out: *mut *const u8) -> usize;
+    fn lt_dec_free(s: *mut c_void);
     fn lt_dims(data: *const u8, n: usize, w: *mut c_int, h: *mut c_int) -> c_int;
 }
 
@@ -219,4 +233,64 @@ pub fn dims(data: &[u8]) -> (bool, i32, i32, Vec<String>) {
     // SAFETY: valid slice and out pointers.
     let ok = unsafe { lt_dims(data.as_ptr(), data.len(), &mut w, &mut h) } != 0;
     (ok, w, h, log_lines(log()))
+}
+
+/// Result of [`dec`]: the original `ReadTIFF` of libwebp's imageio/tiffdec.c.
+pub struct DecResult {
+    pub ok: bool,
+    pub width: i32,
+    pub height: i32,
+    /// ARGB words when the picture was imported as ARGB (`use_argb` 1), else empty.
+    pub argb: Vec<u32>,
+    /// Y, U, V (and A when present) planes, tightly packed, when imported as YUV(A).
+    pub yuva: Option<(Vec<u8>, Vec<u8>, Vec<u8>, Option<Vec<u8>>)>,
+    pub exif: Vec<u8>,
+    pub icc: Vec<u8>,
+    pub xmp: Vec<u8>,
+    pub log: Vec<String>,
+}
+
+/// `ReadTIFF` of the original tiffdec.c (libtiff messages are captured; the C file's own `fprintf(stderr)` is not).
+pub fn dec(data: &[u8], keep_alpha: bool, use_argb: bool, want_meta: bool) -> DecResult {
+    let _g = lock();
+    // SAFETY: valid input slice; the returned handle is released with lt_dec_free below.
+    let h = unsafe { lt_dec(data.as_ptr(), data.len(), keep_alpha as c_int, use_argb as c_int, want_meta as c_int) };
+    // SAFETY: `h` is a live handle for all the accessor calls below; buffers are sized from the picture dimensions.
+    unsafe {
+        let ok = lt_dec_ok(h) != 0;
+        let (w, hh) = (lt_dec_width(h), lt_dec_height(h));
+        let mut r = DecResult {
+            ok,
+            width: w,
+            height: hh,
+            argb: Vec::new(),
+            yuva: None,
+            exif: Vec::new(),
+            icc: Vec::new(),
+            xmp: Vec::new(),
+            log: log_lines(log()),
+        };
+        if ok && w > 0 && hh > 0 {
+            if lt_dec_use_argb(h) != 0 {
+                r.argb = vec![0u32; w as usize * hh as usize];
+                lt_dec_get_argb(h, r.argb.as_mut_ptr());
+            } else {
+                let (n, nuv) = (w as usize * hh as usize, ((w as usize + 1) / 2) * ((hh as usize + 1) / 2));
+                let (mut y, mut u, mut v) = (vec![0u8; n], vec![0u8; nuv], vec![0u8; nuv]);
+                let has_a = lt_dec_has_a(h) != 0;
+                let mut a = vec![0u8; if has_a { n } else { 0 }];
+                lt_dec_get_yuva(h, y.as_mut_ptr(), u.as_mut_ptr(), v.as_mut_ptr(), if has_a { a.as_mut_ptr() } else { std::ptr::null_mut() });
+                r.yuva = Some((y, u, v, if has_a { Some(a) } else { None }));
+            }
+        }
+        for (kind, dst) in [(0, &mut r.exif), (1, &mut r.icc), (2, &mut r.xmp)] {
+            let mut p: *const u8 = std::ptr::null();
+            let n = lt_dec_meta(h, kind, &mut p);
+            if !p.is_null() && n > 0 {
+                *dst = std::slice::from_raw_parts(p, n).to_vec();
+            }
+        }
+        lt_dec_free(h);
+        r
+    }
 }

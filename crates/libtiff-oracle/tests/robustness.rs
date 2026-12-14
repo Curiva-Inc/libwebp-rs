@@ -51,62 +51,6 @@ fn metadata_dump_matches() {
     assert!(mism.is_empty());
 }
 
-fn mutate(data: &[u8], rng: &mut Rng) -> Vec<u8> {
-    let mut d = data.to_vec();
-    match rng.next() % 6 {
-        0 => {
-            let n = rng.next() as usize % (d.len() + 1);
-            d.truncate(n);
-        }
-        1 => {
-            // overwrite bytes in the header + directory area
-            let k = 1 + rng.next() % 4;
-            for _ in 0..k {
-                let region = d.len().min(400).max(1);
-                let p = rng.next() as usize % region;
-                d[p] = rng.next() as u8;
-            }
-        }
-        2 => {
-            // anywhere
-            let k = 1 + rng.next() % 6;
-            for _ in 0..k {
-                let p = rng.next() as usize % d.len().max(1);
-                if !d.is_empty() {
-                    d[p] = rng.next() as u8;
-                }
-            }
-        }
-        3 => {
-            // the tail, where the directory usually lives (libtiff writes it after the data)
-            let k = 1 + rng.next() % 4;
-            for _ in 0..k {
-                let back = rng.next() as usize % d.len().min(300).max(1);
-                let p = d.len().saturating_sub(back + 1);
-                if !d.is_empty() {
-                    d[p] = rng.next() as u8;
-                }
-            }
-        }
-        4 => {
-            // flip single bits
-            let k = 1 + rng.next() % 3;
-            for _ in 0..k {
-                let p = rng.next() as usize % d.len().max(1);
-                if !d.is_empty() {
-                    d[p] ^= 1 << (rng.next() % 8);
-                }
-            }
-        }
-        _ => {
-            // truncate a little
-            let cut = rng.next() as usize % 40;
-            let n = d.len().saturating_sub(cut);
-            d.truncate(n);
-        }
-    }
-    d
-}
 
 fn run_mutations(label: &str, seed: u64, count: usize, comps: &[u16]) {
     let mut rng = Rng(seed);

@@ -12,6 +12,7 @@ pub struct PortRgba {
 }
 
 pub fn capture_begin() {
+    libtiff_oracle::adapters::register_all();
     set_sinks(Sink::Capture, Sink::Capture);
     let _ = take_captured();
 }
@@ -328,4 +329,62 @@ pub fn port_dump(data: &[u8]) -> (Option<String>, Vec<String>) {
     let nd = t.number_of_directories();
     let _ = writeln!(s, "ndirs={}", nd);
     (Some(s), take_captured())
+}
+
+/// Random damage of a file: truncation, byte overwrites in the header/directory area, anywhere, near the tail, bit flips.
+pub fn mutate(data: &[u8], rng: &mut Rng) -> Vec<u8> {
+    let mut d = data.to_vec();
+    match rng.next() % 6 {
+        0 => {
+            let n = rng.next() as usize % (d.len() + 1);
+            d.truncate(n);
+        }
+        1 => {
+            // overwrite bytes in the header + directory area
+            let k = 1 + rng.next() % 4;
+            for _ in 0..k {
+                let region = d.len().min(400).max(1);
+                let p = rng.next() as usize % region;
+                d[p] = rng.next() as u8;
+            }
+        }
+        2 => {
+            // anywhere
+            let k = 1 + rng.next() % 6;
+            for _ in 0..k {
+                let p = rng.next() as usize % d.len().max(1);
+                if !d.is_empty() {
+                    d[p] = rng.next() as u8;
+                }
+            }
+        }
+        3 => {
+            // the tail, where the directory usually lives (libtiff writes it after the data)
+            let k = 1 + rng.next() % 4;
+            for _ in 0..k {
+                let back = rng.next() as usize % d.len().min(300).max(1);
+                let p = d.len().saturating_sub(back + 1);
+                if !d.is_empty() {
+                    d[p] = rng.next() as u8;
+                }
+            }
+        }
+        4 => {
+            // flip single bits
+            let k = 1 + rng.next() % 3;
+            for _ in 0..k {
+                let p = rng.next() as usize % d.len().max(1);
+                if !d.is_empty() {
+                    d[p] ^= 1 << (rng.next() % 8);
+                }
+            }
+        }
+        _ => {
+            // truncate a little
+            let cut = rng.next() as usize % 40;
+            let n = d.len().saturating_sub(cut);
+            d.truncate(n);
+        }
+    }
+    d
 }

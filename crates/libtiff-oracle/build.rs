@@ -125,6 +125,24 @@ fn main() {
     }
     // The original libwebp TIFF reader, compiled with TIFF support on, and its helpers.
     b.define("WEBP_HAVE_TIFF", None);
+    // The webp-imageio oracle also compiles these files (with a stub tiffdec.c); rename the globals so that both can
+    // be linked into one test binary (cargo feature unification can enable both).
+    for sym in [
+        "ImgIoUtilCheckSizeArgumentsOverflow",
+        "ImgIoUtilCopyPlane",
+        "ImgIoUtilReadFile",
+        "ImgIoUtilReadFromStdin",
+        "ImgIoUtilSetBinaryMode",
+        "ImgIoUtilWriteFile",
+        "MetadataCopy",
+        "MetadataFree",
+        "MetadataInit",
+        "MetadataPayloadDelete",
+        "ReadTIFF",
+        "ReadTiffDimensions",
+    ] {
+        b.define(sym, format!("lt_{sym}").as_str());
+    }
     for f in ["imageio/tiffdec.c", "imageio/imageio_util.c", "imageio/metadata.c"] {
         b.file(webp_root.join(f));
     }
