@@ -94,13 +94,13 @@ pub fn u32s_to_bytes(w: &[u32]) -> Vec<u8> {
     w.iter().flat_map(|v| v.to_le_bytes()).collect()
 }
 pub fn bytes_to_u32s(b: &[u8]) -> Vec<u32> {
-    b.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect()
+    b.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect()
 }
 pub fn i16s_to_bytes(w: &[i16]) -> Vec<u8> {
     w.iter().flat_map(|v| v.to_le_bytes()).collect()
 }
 pub fn bytes_to_i16s(b: &[u8]) -> Vec<i16> {
-    b.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect()
+    b.as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c)).collect()
 }
 
 fn repo_root() -> PathBuf {
@@ -112,7 +112,7 @@ fn serialize(cases: &[Case], dump: bool) -> Vec<u8> {
     out.extend_from_slice(&0x5341_434du32.to_le_bytes());
     out.extend_from_slice(&(dump as u32).to_le_bytes());
     let pad = |v: &mut Vec<u8>| {
-        while v.len() % 4 != 0 {
+        while !v.len().is_multiple_of(4) {
             v.push(0);
         }
     };
@@ -150,6 +150,23 @@ pub fn build_oracle(variant: &str) {
 
 /// Runs the cases through the original C under qemu; one output line per case (hash, or hex dump if `dump`).
 pub fn run_oracle_lines(variant: &str, cases: &[Case], dump: bool) -> Vec<String> {
+    // The runner keeps its whole input in a fixed arena: send the cases in chunks of at most ~16 MiB.
+    let mut out = Vec::with_capacity(cases.len());
+    let mut start = 0;
+    while start < cases.len() {
+        let mut end = start;
+        let mut size = 0usize;
+        while end < cases.len() && (end == start || size + cases[end].buf.len() + 64 <= (16 << 20)) {
+            size += cases[end].buf.len() + 64;
+            end += 1;
+        }
+        out.extend(run_oracle_chunk(variant, &cases[start..end], dump));
+        start = end;
+    }
+    out
+}
+
+fn run_oracle_chunk(variant: &str, cases: &[Case], dump: bool) -> Vec<String> {
     build_oracle(variant);
     let root = repo_root();
     let mut child = Command::new(root.join("scripts/run-mips-oracle.sh"))

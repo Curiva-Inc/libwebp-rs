@@ -13,6 +13,7 @@
 void mips_init_libwebp(void) {
   VP8DspInit();
   VP8EncDspInit();
+  VP8EncDspCostInit();
   VP8LDspInit();
   VP8LEncDspInit();
   WebPInitAlphaProcessing();

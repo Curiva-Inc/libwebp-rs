@@ -29,7 +29,8 @@ void mips_init_libwebp(void);
   X(pixel_mips32)      \
   X(pixel_dsp)         \
   X(pixel_msa)         \
-  X(lossless_msa)
+  X(lossless_msa)      \
+  X(msa_core)
 
 #define MIPS_DECLARE_GROUP(g) void mips_reg_##g(void);
 #define MIPS_CALL_GROUP(g) mips_reg_##g();

@@ -25,7 +25,7 @@ objs=()
 build_obj() { # source object [extra flags...]
   local s="$1" o="$2"; shift 2
   if [ ! -f "$o" ] || [ "$s" -nt "$o" ] || [ -n "$(find "$src" "$here/scripts/build-mips-oracle.sh" -newer "$o" -name '*.h' -o -newer "$o" -name build-mips-oracle.sh 2>/dev/null | head -1)" ]; then
-    "$zig" cc "${cflags[@]}" "$@" -c "$s" -o "$o"
+    "$zig" cc "${cflags[@]}" "$@" -c "$s" -o "$o.tmp.o" && mv "$o.tmp.o" "$o"
   fi
   objs+=("$o")
 }

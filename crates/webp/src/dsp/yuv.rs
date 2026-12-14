@@ -203,6 +203,16 @@ macro_rules! row_func {
 
 // Dispatchers mirror WebPInitSamplers: C, then SSE2, then SSE4.1 (which only overrides RGB and BGR).
 pub fn yuv_to_rgb_row(y: &[u8], u: &[u8], v: &[u8], dst: &mut [u8], len: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `WebPInitSamplers`: MIPS32 installs this slot, then DSP R2 overrides it.
+        if super::cpu::have_mips_dsp_r2() {
+            return super::yuv_mips_dsp_r2::yuv_to_rgb_row(y, u, v, dst, len);
+        }
+        if super::cpu::have_mips32() {
+            return super::yuv_mips32::yuv_to_rgb_row(y, u, v, dst, len);
+        }
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse4_1() {
@@ -216,6 +226,16 @@ pub fn yuv_to_rgb_row(y: &[u8], u: &[u8], v: &[u8], dst: &mut [u8], len: usize) 
 }
 
 pub fn yuv_to_bgr_row(y: &[u8], u: &[u8], v: &[u8], dst: &mut [u8], len: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `WebPInitSamplers`: MIPS32 installs this slot, then DSP R2 overrides it.
+        if super::cpu::have_mips_dsp_r2() {
+            return super::yuv_mips_dsp_r2::yuv_to_bgr_row(y, u, v, dst, len);
+        }
+        if super::cpu::have_mips32() {
+            return super::yuv_mips32::yuv_to_bgr_row(y, u, v, dst, len);
+        }
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse4_1() {
@@ -229,6 +249,16 @@ pub fn yuv_to_bgr_row(y: &[u8], u: &[u8], v: &[u8], dst: &mut [u8], len: usize) 
 }
 
 pub fn yuv_to_rgba_row(y: &[u8], u: &[u8], v: &[u8], dst: &mut [u8], len: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `WebPInitSamplers`: MIPS32 installs this slot, then DSP R2 overrides it.
+        if super::cpu::have_mips_dsp_r2() {
+            return super::yuv_mips_dsp_r2::yuv_to_rgba_row(y, u, v, dst, len);
+        }
+        if super::cpu::have_mips32() {
+            return super::yuv_mips32::yuv_to_rgba_row(y, u, v, dst, len);
+        }
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
@@ -239,6 +269,16 @@ pub fn yuv_to_rgba_row(y: &[u8], u: &[u8], v: &[u8], dst: &mut [u8], len: usize)
 }
 
 pub fn yuv_to_bgra_row(y: &[u8], u: &[u8], v: &[u8], dst: &mut [u8], len: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `WebPInitSamplers`: MIPS32 installs this slot, then DSP R2 overrides it.
+        if super::cpu::have_mips_dsp_r2() {
+            return super::yuv_mips_dsp_r2::yuv_to_bgra_row(y, u, v, dst, len);
+        }
+        if super::cpu::have_mips32() {
+            return super::yuv_mips32::yuv_to_bgra_row(y, u, v, dst, len);
+        }
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
@@ -295,6 +335,15 @@ pub fn webp_sampler_process_plane(
 /// C: `WebPSamplers[mode]` (filled by `WebPInitSamplers`, src/dsp/yuv.c:361). `None` for the YUV/YUVA
 /// modes, whose table entries are NULL in C.
 pub fn webp_sampler(mode: CspMode) -> Option<SamplerRowFunc> {
+    #[cfg(target_arch = "mips")]
+    {
+        // The MIPS init functions only install MODE_RGB/RGBA/BGR/BGRA; the premultiplied slots stay plain C.
+        match mode {
+            CspMode::PremulRgba => return Some(yuv_to_rgba_row_c),
+            CspMode::PremulBgra => return Some(yuv_to_bgra_row_c),
+            _ => {}
+        }
+    }
     match mode {
         CspMode::Rgb => Some(yuv_to_rgb_row),
         CspMode::Rgba => Some(yuv_to_rgba_row),
