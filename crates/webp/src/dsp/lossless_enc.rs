@@ -8,7 +8,7 @@
 //! `LOG_2_RECIPROCAL_FIXED_DOUBLE * v * log((double)v) + .5` in `double` for `v >= 65536`. GCC on aarch64
 //! contracts `a * b + c` into a fused multiply-add (`-ffp-contract=fast` is its GNU-C default), on x86-64
 //! without `-mfma` it does not. The Rust port selects the matching form per target
-//! (`target_arch = "aarch64"` fused via `f64::mul_add`, otherwise separate multiply and add); the operation
+//! (`target_arch = "aarch64"` or `target_feature = "fma"` fused via `f64::mul_add`, otherwise separate multiply and add); the operation
 //! order is otherwise the C one. `ln` is the platform libm `log`, like the C. See the differential tests.
 
 use super::lossless::{
@@ -898,12 +898,12 @@ pub fn vp8l_fast_slog2(v: u32) -> u64 {
 }
 
 // `a * b + .5` as the C compiler on the target evaluates it (see the module-level DEVIATION note).
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_feature = "fma"))]
 #[inline]
 fn mul_add_half(a: f64, b: f64) -> f64 {
     a.mul_add(b, 0.5)
 }
-#[cfg(not(target_arch = "aarch64"))]
+#[cfg(not(any(target_arch = "aarch64", target_feature = "fma")))]
 #[inline]
 fn mul_add_half(a: f64, b: f64) -> f64 {
     a * b + 0.5

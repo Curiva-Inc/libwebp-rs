@@ -4,7 +4,7 @@
 //!
 //! Floating-point note: the oracle is GCC on aarch64, whose default `-ffp-contract=fast` fuses
 //! `a * b + c` into `fmaf` / `fma`. The Rust port selects the matching form per target
-//! (`target_arch = "aarch64"` fused via `mul_add`, otherwise separate multiply and add); the choice of
+//! (`target_arch = "aarch64"` or `target_feature = "fma"` fused via `mul_add`, otherwise separate multiply and add); the choice of
 //! fused sites was verified against the oracle over every 16-bit input (see the sharpyuv difftests).
 
 // Float constants are copied verbatim from the C source.
@@ -37,7 +37,7 @@ pub struct GammaTables {
 
 #[inline]
 fn fma64(a: f64, b: f64, c: f64) -> f64 {
-    if cfg!(target_arch = "aarch64") {
+    if cfg!(any(target_arch = "aarch64", target_feature = "fma")) {
         a.mul_add(b, c)
     } else {
         a * b + c
@@ -46,7 +46,7 @@ fn fma64(a: f64, b: f64, c: f64) -> f64 {
 
 #[inline]
 fn fma32(a: f32, b: f32, c: f32) -> f32 {
-    if cfg!(target_arch = "aarch64") {
+    if cfg!(any(target_arch = "aarch64", target_feature = "fma")) {
         a.mul_add(b, c)
     } else {
         a * b + c

@@ -116,12 +116,13 @@ pub fn quantize_levels(
                 // DEVIATION (platform): GCC's default `-ffp-contract=fast` turns C's `err += freq * error *
                 // error` into one fused multiply-add on aarch64 (confirmed in the oracle object code: one
                 // `fmadd` in QuantizeLevels), which changes `sse` by 1 in ~6e-5 of random planes. Keep the same
-                // contraction there; elsewhere (x86-64 without -mfma) the expression is evaluated unfused.
-                #[cfg(target_arch = "aarch64")]
+                // contraction there and on x86 with the `fma` target feature (C built with -mfma); elsewhere (x86-64
+                // without -mfma) the expression is evaluated unfused.
+                #[cfg(any(target_arch = "aarch64", target_feature = "fma"))]
                 {
                     err = fe.mul_add(error, err);
                 }
-                #[cfg(not(target_arch = "aarch64"))]
+                #[cfg(not(any(target_arch = "aarch64", target_feature = "fma")))]
                 {
                     err += fe * error;
                 }

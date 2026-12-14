@@ -272,13 +272,15 @@ fn quality_to_jpeg_compression(c: f64, alpha: f64) -> f64 {
     c.powf(expn)
 }
 
-/// `a + b * c`: fused on aarch64 where GCC contracts it (default `-ffp-contract=fast`), separate otherwise.
-#[cfg(target_arch = "aarch64")]
+/// `a + b * c`: fused on aarch64 where GCC contracts it (default `-ffp-contract=fast`) and on x86 builds with the FMA
+/// target feature (`-C target-feature=+fma` / `target-cpu=haswell`, where the C compiler's `-mfma` contracts it
+/// too), separate otherwise (baseline x86-64 has no FMA instruction).
+#[cfg(any(target_arch = "aarch64", target_feature = "fma"))]
 #[inline(always)]
 fn fma_add(a: f64, b: f64, c: f64) -> f64 {
     b.mul_add(c, a)
 }
-#[cfg(not(target_arch = "aarch64"))]
+#[cfg(not(any(target_arch = "aarch64", target_feature = "fma")))]
 #[inline(always)]
 fn fma_add(a: f64, b: f64, c: f64) -> f64 {
     a + b * c
