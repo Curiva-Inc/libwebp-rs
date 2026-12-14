@@ -139,7 +139,7 @@ int shim_real_anim_decode(const uint8_t* data, size_t size, int mode, int use_th
 // Encoder: WebPConfigPreset / WebPConfigLosslessPreset + facade params + crop + rescale, with the aux stats.
 #include "src/webp/encode.h"
 
-// stats_i layout (45 ints): coded_size, block_count[3], header_bytes[2], residual_bytes[3][4], segment_size[4],
+// stats_i layout (41 ints used, 45 slots): coded_size, block_count[3], header_bytes[2], residual_bytes[3][4], segment_size[4],
 // segment_quant[4], segment_level[4], alpha_data_size, layer_data_size, lossless_features, histogram_bits,
 // transform_bits, cache_bits, palette_size, lossless_size, lossless_hdr_size, lossless_data_size,
 // cross_color_transform_bits; stats_f: psnr[5].

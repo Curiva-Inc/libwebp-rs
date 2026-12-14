@@ -854,6 +854,16 @@ pub fn vp8_enter_critical<'a>(
     VP8StatusCode::Ok
 }
 
+/// The `Sync(&dec->worker)` that idec_dec.c:DecodeRemaining runs before it suspends (so that the rows of the last
+/// launched job are delivered, i.e. `put` has run, when the caller observes `last_y`). True when there is no worker.
+pub fn vp8_sync_worker<'a>(
+    dec: &mut VP8Decoder<'a>,
+    io: &VP8Io<'a>,
+    hooks: &mut dyn VP8IoHooks,
+) -> bool {
+    dec.mt_method == 0 || mt_sync(dec, io, hooks)
+}
+
 // C: src/dec/frame_dec.c:VP8ExitCritical
 pub fn vp8_exit_critical<'a>(
     dec: &mut VP8Decoder<'a>,

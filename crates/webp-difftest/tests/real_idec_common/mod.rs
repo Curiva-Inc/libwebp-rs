@@ -136,30 +136,8 @@ pub fn cfgs(w: i32, h: i32) -> Vec<(&'static str, Cfg)> {
 }
 
 fn idec_case(name: &str, data: &[u8], chunks: &[i32], mode: i32, append: bool, cfg: Cfg) -> Result<(i32, bool), String> {
-    if cfg.opts.is_some_and(|o| o[10] != 0) {
-        return idec_case_threads(name, data, chunks, mode, append, cfg);
-    }
     let r = guarded(AssertUnwindSafe(|| check(name, data, chunks, mode, append, cfg)))?;
     Ok((r.status, r.statuses.contains(&5)))
-}
-
-/// With `use_threads` the rows delivered while a chunk is being processed depend on the worker thread's timing
-/// (in the C too: `last_y` is written by the worker), so only the per-chunk statuses and, when the decode
-/// completed, the final dimensions and pixels are compared.
-fn idec_case_threads(name: &str, data: &[u8], chunks: &[i32], mode: i32, append: bool, cfg: Cfg) -> Result<(i32, bool), String> {
-    use crate::dec_idec_common::{run_c, run_rs};
-    let c = run_c(data, chunks, mode, append, cfg);
-    let r = guarded(AssertUnwindSafe(|| run_rs(data, chunks, mode, append, cfg)))?;
-    if c.status != r.status || c.statuses != r.statuses {
-        return Err(format!(
-            "idec(threads) {name} mode={mode}: statuses C {} {:?} Rust {} {:?}",
-            c.status, c.statuses, r.status, r.statuses
-        ));
-    }
-    if c.status == 0 && (c.wh != r.wh || c.bytes != r.bytes) {
-        return Err(format!("idec(threads) {name} mode={mode}: final picture differs (wh C {:?} Rust {:?})", c.wh, r.wh));
-    }
-    Ok((c.status, c.statuses.contains(&5)))
 }
 
 pub fn run_idec(files: &[RealFile], full: bool, damaged: bool) {

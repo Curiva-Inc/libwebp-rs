@@ -117,6 +117,7 @@ fn stats_words(s: &WebPAuxStats) -> (Vec<i32>, Vec<u32>) {
         s.lossless_data_size,
         s.cross_color_transform_bits,
     ]);
+    v.resize(45, 0); // the shim's array has 45 slots, 41 used
     (v, s.psnr.iter().map(|f| f.to_bits()).collect())
 }
 
