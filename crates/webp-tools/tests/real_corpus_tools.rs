@@ -69,6 +69,30 @@ fn par<T: Sync>(items: &[T], f: impl Fn(usize, &T) + Sync) {
     });
 }
 
+/// Whether the ORIGINAL C tools (built from oracle/libwebp by common/mod.rs) can write PNG / read PNG / read TIFF.
+/// This host has the libpng/libtiff/libjpeg runtime libraries but no headers, so CMake builds the C tools without
+/// them: those comparisons cannot be made here and are skipped (and printed as skipped), not passed.
+fn c_supports(kind: &str) -> bool {
+    use std::sync::OnceLock;
+    static CACHE: OnceLock<Mutex<std::collections::HashMap<String, bool>>> = OnceLock::new();
+    let m = CACHE.get_or_init(Default::default);
+    if let Some(&v) = m.lock().unwrap().get(kind) {
+        return v;
+    }
+    let dir = real::test_data_dir().unwrap();
+    let (tool, args, input): (&str, Vec<&str>, Vec<u8>) = match kind {
+        "png-write" => ("dwebp", vec!["in.webp", "-png", "-o", "out.png"], std::fs::read(dir.join("small_1x1.webp")).unwrap()),
+        "png-read" => ("cwebp", vec!["in.png", "-o", "out.webp"], std::fs::read(dir.join("grid.png")).unwrap()),
+        _ => ("cwebp", vec!["in.tiff", "-o", "out.webp"], std::fs::read(dir.join("grid.tiff")).unwrap()),
+    };
+    let name = if kind == "png-write" { "in.webp" } else if kind == "png-read" { "in.png" } else { "in.tiff" };
+    let r = run_bin(&oracle_bin(tool), &args, &[(name, &input)], b"");
+    let ok = r.code == Some(0) && !r.files.is_empty();
+    println!("C tools support for {kind}: {ok}");
+    m.lock().unwrap().insert(kind.to_string(), ok);
+    ok
+}
+
 fn dims(data: &[u8]) -> (usize, usize) {
     let f = webp_oracle::get_features(data);
     if f[0] == 0 {
@@ -138,11 +162,18 @@ fn dwebp_arg_sets(w: usize, h: usize, huge: bool, full: bool, fi: usize) -> Vec<
     v
 }
 
+static SKIPPED_PNG: AtomicUsize = AtomicUsize::new(0);
+
 fn run_dwebp(files: &[RealFile], full: bool) {
     let c = Count::default();
+    let skipped = &SKIPPED_PNG;
     par(files, |fi, f| {
         let (w, h) = dims(&f.data);
         for set in dwebp_arg_sets(w, h, is_huge(f), full, fi) {
+            if set.iter().any(|a| a == "-png") && !c_supports("png-write") {
+                skipped.fetch_add(1, Ordering::Relaxed);
+                continue;
+            }
             let mut args: Vec<&str> = vec!["in.webp"];
             args.extend(set.iter().map(|s| s.as_str()));
             args.extend(["-o", "out.bin"]);
@@ -154,6 +185,7 @@ fn run_dwebp(files: &[RealFile], full: bool) {
             c.case("dwebp", &["-", "-pam", "-o", "-"], &[], &f.data);
         }
     });
+    println!("tools/dwebp: {} -png cases skipped (the C tools were built without libpng)", skipped.load(Ordering::Relaxed));
     c.finish("tools/dwebp (every output format and option)");
 }
 
@@ -568,6 +600,11 @@ fn run_cwebp(files: &[RealFile], full: bool) {
     });
     // 2. the corpus' PAM/PPM/PGM/BMP/PNG/TIFF test pictures
     par(&pnm_like, |fi, f| {
+        let ext = f.name.rsplit('.').next().unwrap_or("");
+        if (ext == "png" && !c_supports("png-read")) || (ext == "tiff" && !c_supports("tiff-read")) {
+            println!("skipped {}: the C cwebp was built without that reader", f.name);
+            return;
+        }
         for (si, set) in sets.iter().enumerate() {
             if !(full || si == 0 || si == 14 || (si + fi) % 9 == 0) {
                 continue;
