@@ -84,7 +84,7 @@ fn dec_vp8l_alpha_plane_matches() {
                 }
                 for (zi, &(w, h)) in SIZES.iter().enumerate() {
                     n += 1;
-                    if !n.is_multiple_of(13) {
+                    if !webp_difftest::keep(n, 13) {
                         continue;
                     }
                     let seed = (si * 1000 + ki * 100 + ai * 10 + zi) as u64 + 1;

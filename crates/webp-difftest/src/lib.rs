@@ -99,9 +99,33 @@ pub fn oracle_encode(rgba: &[u8], w: usize, h: usize, params: &[i32]) -> Option<
     oracle::encode(rgba, w as i32, h as i32, (w * 4) as i32, 0, params).ok()
 }
 
+/// Sampling stride of the synthetic-corpus tests: `n` in the default (fast) run, 1 (every case) when the
+/// exhaustive run is requested with `WEBP_FULL=1`. See README "Running the tests".
+pub fn stride(n: usize) -> usize {
+    if real::full() {
+        1
+    } else {
+        n
+    }
+}
+
+/// `true` when case number `n` belongs to the 1-in-`k` sample of the default run (always `true` under `WEBP_FULL=1`).
+pub fn keep(n: usize, k: usize) -> bool {
+    real::full() || k <= 1 || n % k == 0
+}
+
 /// A corpus of (name, webp bytes) made by the original encoder, covering the settings x kinds x alphas x sizes
-/// grid sampled with a stride so the default run stays fast. `stride`=1 is the full grid.
+/// grid sampled with a stride so the default run stays fast. `stride`=1 is the full grid, and `WEBP_FULL=1` forces
+/// it. The full grid is generated once per process and shared.
 pub fn corpus(stride: usize) -> Vec<(String, Vec<u8>)> {
+    if real::full() {
+        static FULL: std::sync::OnceLock<Vec<(String, Vec<u8>)>> = std::sync::OnceLock::new();
+        return FULL.get_or_init(|| corpus_stride(1)).clone();
+    }
+    corpus_stride(stride)
+}
+
+fn corpus_stride(stride: usize) -> Vec<(String, Vec<u8>)> {
     let mut out = Vec::new();
     let settings = encoder_settings();
     let mut n = 0usize;
@@ -122,3 +146,5 @@ pub fn corpus(stride: usize) -> Vec<(String, Vec<u8>)> {
     }
     out
 }
+
+pub mod real;

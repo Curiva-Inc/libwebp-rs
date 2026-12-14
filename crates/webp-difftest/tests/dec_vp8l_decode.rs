@@ -182,7 +182,7 @@ fn lossless_corpus(stride: usize) -> Vec<(String, Vec<u8>)> {
             for (ai, &a) in ALPHAS.iter().enumerate() {
                 for (zi, &(w, h)) in SIZES.iter().enumerate() {
                     n += 1;
-                    if !n.is_multiple_of(stride) {
+                    if !webp_difftest::keep(n, stride) {
                         continue;
                     }
                     let seed = (si * 1000 + ki * 100 + ai * 10 + zi) as u64 + 1;

@@ -251,7 +251,7 @@ fn enc_picture_import_matches_c() {
                 for (ki, &k) in KINDS.iter().enumerate() {
                     for (ai, &al) in ALPHAS.iter().enumerate() {
                         // keep the grid moderate: rotate kinds/alphas against sizes
-                        if !(ki + ai + zi + fmt as usize).is_multiple_of(3) {
+                        if !webp_difftest::keep(ki + ai + zi + fmt as usize, 3) {
                             continue;
                         }
                         let img = image(k, al, w, h, (zi * 31 + ki * 7 + ai) as u64 + 1);
@@ -467,7 +467,7 @@ fn enc_picture_argb_to_yuva_matches_c() {
     for (zi, &(w, h)) in SIZES.iter().enumerate() {
         for (ki, &k) in KINDS.iter().enumerate() {
             for (ai, &al) in ALPHAS.iter().enumerate() {
-                if (ki + ai + zi) % 3 != 0 {
+                if !webp_difftest::keep(ki + ai + zi, 3) {
                     continue;
                 }
                 let f = make_flat(true, true, w, h, k, al, (zi * 13 + ki * 5 + ai) as u64 + 9);
@@ -493,7 +493,7 @@ fn enc_picture_yuva_to_argb_matches_c() {
     for (zi, &(w, h)) in SIZES.iter().enumerate() {
         for (ki, &k) in KINDS.iter().enumerate() {
             for (ai, &al) in ALPHAS.iter().enumerate() {
-                if (ki + ai + zi) % 3 != 0 {
+                if !webp_difftest::keep(ki + ai + zi, 3) {
                     continue;
                 }
                 for has_alpha in [false, true] {
@@ -600,7 +600,7 @@ fn enc_picture_transparency_tools_match_c() {
         for use_argb in [false, true] {
             for (ki, &k) in KINDS.iter().enumerate() {
                 for (ai, &al) in ALPHAS.iter().enumerate() {
-                    if (ki + ai + zi) % 2 != 0 {
+                    if !webp_difftest::keep(ki + ai + zi, 2) {
                         continue;
                     }
                     let f = make_flat(

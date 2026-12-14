@@ -325,7 +325,7 @@ fn grid(alpha_images: bool) -> Vec<Case> {
                 }
                 n += 1;
                 // alpha grid: a rotating subset of the (kind, alpha) pairs per setting keeps it tractable
-                if alpha_images && !(ki * 4 + ai + si + n).is_multiple_of(3) {
+                if alpha_images && !webp_difftest::keep(ki * 4 + ai + si + n, 3) {
                     continue;
                 }
                 let (w, h) = SIZES[(n * 7 + si) % SIZES.len()];

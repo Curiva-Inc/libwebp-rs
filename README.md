@@ -106,8 +106,39 @@ claim below is "N cases matched", never "identical".
   SIMD build (no x86 C compiler on the host) and **not** run on real x86 hardware or 32-bit x86 (compile-checked
   only for x86-64). One known emulator-related deviation: the sharpyuv AVX2 table gather uses element-wise loads
   (`USE_HW_GATHER = false` in `sharpyuv/avx2.rs`) because `_mm256_i32gather_epi32` disagreed with scalar under qemu.
-- The differential-test corpus is mostly synthetic and several large corpora are sampled by stride rather than
-  exhaustive. Upstream's own test suite (below) does run on the real `libwebp-test-data`.
+- **Real-image corpus.** Google's `libwebp-test-data` (153 files, pinned in `scripts/fetch-test-data.sh`) is now
+  used, in addition to the synthetic corpus, by `crates/webp-difftest/tests/real_corpus_*.rs` and
+  `crates/webp-tools/tests/real_corpus_tools.rs`. It covers decode, incremental decode, demux, anim decode,
+  the encoder API (about 140 settings), anim_encode, and the dwebp, cwebp, webpinfo, webpmux and img2webp tools,
+  including the corpus' intentionally bad files and truncated/corrupted copies of every file. Every test prints
+  `REAL-CORPUS <path>: N differential cases, M matched, K mismatches`. A default run uses a documented fast
+  subset; `WEBP_FULL=1` (or `-- --ignored` for the `*_full` tests) runs the exhaustive grid. In the last full run
+  every case matched (0 mismatches) in the full variants of decode (35,763 cases), incremental decode (13,385),
+  demux (17,890 stills, 1,200 animations), anim decode (9,600), damaged decode (35,652), damaged incremental
+  decode (270,023), damaged demux and anim decode (174,279 and 173,573), anim_encode (4,752), encoder API
+  (21,235), and the five tools (cwebp 11,006, dwebp 4,188, webpinfo 4,192, webpmux 3,522, img2webp 121).
+  What this does **not** cover:
+  - The corpus has **no animated WebP and no GIF**; animations are assembled from real frames (gif2webp,
+    anim_dump and anim_diff have no real-corpus input).
+  - The C oracle CLI tools are built here without libpng, libtiff and libjpeg (headers absent), so
+    `cwebp` on the corpus' PNG and TIFF files, `dwebp -png`, and every JPEG path are **not** compared on real
+    input (skipped, and counted, by the tests). PNM, PAM, BMP and the TIFF writer are compared.
+  - Damaged-input tests compare matching builds (scalar vs scalar; NEON vs C NEON with
+    `--features webp-difftest/simd`), because out-of-contract coefficients decode differently in NEON and
+    scalar; the incremental decoder is never fed zero bytes in the differential tests (the oracle's C asserts on
+    that, `dec_idec_empty_input.rs` pins the port to the NDEBUG result).
+  - The encoder and anim_encode comparisons use a bounded window of each image (40,000 pixels fast, 160,000 full)
+    and about 140 option sets, not every combination.
+  - The synthetic differential tests are still sampled by stride in the default run. `WEBP_FULL=1` switches
+    them to the exhaustive grid, but it was run for only six of them (`dec_api_decode`, `dec_api_features`,
+    `dec_api_flip`, `dec_api_simple`, `dec_idec_config`, `dec_idec_corpus`; all matched). The switch exists but
+    was **not run** for `dec_idec_hooks`, `dec_idec_mutated`, `dec_idec_yuv_ext`, `dec_idec_yuv`,
+    `dec_vp8_decode`, `dec_vp8_endtoend`, `dec_vp8l_alpha`, `dec_vp8l_decode`, `demux_container`,
+    `enc_picture_csp`, `enc_picture_encode`, `enc_picture_psnr`, `enc_vp8frame_encode`, `enc_vp8l_b_histo`,
+    `enc_vp8l_b_refs`, `imageio_webp`, `oracle_smoke`, `threads_dec` and `threads_enc`; those remain sampled.
+  Bug found by this corpus: the incremental decoder with `use_threads` returned SUSPENDED without syncing its
+  worker, so `last_y`/rows lagged the C (fixed in `dec/idec.rs`; regression test `dec_idec_threads_sync.rs`).
+  Upstream's own test suite (below) also runs on the real `libwebp-test-data`.
 - **MIPS backends** (`crates/webp/src/dsp/*_{mips32,mips_dsp_r2,msa}.rs`, `msa.rs`/`msa_macro.rs` = software model of the
   MSA vector ISA): verified against the original C only **under qemu-user** (CPU models 24Kc, 74Kf = DSP R2, P5600 =
   MSA; little-endian `mipsel`, 32-bit): never on real MIPS hardware and never big-endian `mips`. The oracle C is built
@@ -214,9 +245,29 @@ can only find bugs, never prove their absence: `docs/fuzzing-campaign.md` states
 
 ```
 scripts/fetch-oracle.sh
+scripts/fetch-test-data.sh      # Google's libwebp-test-data, into third_party/ (git-ignored), pinned commit
+export WEBP_TEST_DATA=$PWD/third_party/libwebp-test-data   # optional: this is also the default location
 scripts/fetch-libtiff.sh        # libtiff v4.7.2 for the TIFF oracle (crates/libtiff-oracle)
-cargo test --release            # the encoder grid test is #[ignore]d: add -- --ignored (about 9 minutes)
+cargo test --release            # fast subsets; the encoder grid test is #[ignore]d: add -- --ignored (about 9 minutes)
 ```
+
+Real-corpus tests (`crates/webp-difftest/tests/real_corpus_*.rs`, `crates/webp-tools/tests/real_corpus_tools.rs`)
+print `REAL-CORPUS <path>: N differential cases, M matched, K mismatches`. If the corpus is missing they panic with
+instructions; with `CI` set or `WEBP_TEST_DATA_SKIP=1` they print a `SKIPPED ... did NOT run` line instead.
+
+- `-- --ignored` runs the exhaustive `*_full` variants of the real-corpus tests (`WEBP_FULL=1` does the same for
+  the stride-sampled synthetic tests). Run one at a time, for example `cargo test --release -j4 -p webp-difftest
+  --test real_corpus_decode -- --ignored --nocapture`. Runtimes on the aarch64 development host (20 cores, shared):
+  `real_corpus_decode` 262 s, `real_corpus_demux` 33 s, `real_corpus_damaged` 477 s for decode/demux/anim decode,
+  plus 1,441 s for the damaged incremental decoder alone, `real_corpus_anim_encode` 271 s, `real_corpus_encode`
+  510 s, the five `real_corpus_tools` full tests 286 s together. `WEBP_FULL=1` on the synthetic tests:
+  `dec_api_decode` 1,409 s, `dec_api_features` 362 s, `dec_api_flip` 447 s, `dec_api_simple` 357 s,
+  `dec_idec_config` 845 s, `dec_idec_corpus` 808 s.
+- `WEBP_RC_THREADS=<n>` sets the worker threads of the real-corpus tests (default 4).
+- `WEBP_RC_DUMP=<dir>` writes the input of each mismatching decode case; `WEBP_RC_TRACE=1` prints every
+  incremental-decoder case before it runs (to find the case behind a crash).
+- Damaged-input tests compare matching builds: scalar by default, NEON against the C's NEON with
+  `--features webp-difftest/simd`.
 
 WebAssembly (needs `rustup target add wasm32-unknown-unknown wasm32-wasip1`, `node` on PATH, optionally `wasmtime`):
 

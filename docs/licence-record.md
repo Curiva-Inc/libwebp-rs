@@ -59,3 +59,8 @@ These are fetched by `scripts/fetch-upstream-test-deps.sh` / `scripts/build-upst
 - Oracle: the original libtiff sources are NOT vendored. `scripts/fetch-libtiff.sh` downloads the pinned release into `third_party/libtiff` (git-ignored); `crates/libtiff-oracle` compiles them (with a hand-written configuration header) for differential tests only, and nothing from that crate is linked into the ported crates. The libtiff test build also compiles zlib and libjpeg from source through the `libz-sys` and `mozjpeg-sys` crates (their own licences apply to those test-only builds).
 - Pinned original: libtiff v4.7.2, commit d01a94be176f5f6a87f7ee1c0b32e65416aa2b4d.
 - Not legal advice: the human owner / counsel should confirm the attribution wording before the repository is announced.
+
+## libwebp-test-data (test input only)
+
+- `scripts/fetch-test-data.sh` clones Google's `libwebp-test-data` repository (https://chromium.googlesource.com/webm/libwebp-test-data) at commit 06ddd96e276c2c638a72d39d3c0f340afd61978c into the git-ignored `third_party/libwebp-test-data/`. The real-corpus tests read the files from there (`$WEBP_TEST_DATA`) and never copy, commit or redistribute them.
+- The repository carries no licence file of its own; its files are the test vectors of the libwebp project. Nothing from it is part of this repository or of a published crate.
