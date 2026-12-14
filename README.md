@@ -13,6 +13,7 @@ claim below is "N cases matched", never "identical".
 |---|---|---|
 | Utilities, DSP (scalar paths) | done | per-function tests against the C internals |
 | DSP, aarch64 NEON (yuv, alpha processing, upsampling, lossless dec+enc, filters, rescaler, cost, VP8 decoder dsp, VP8 encoder dsp, sharpyuv) | done; runtime-dispatched via `dsp::cpu`, `WEBP_RS_NO_SIMD=1` forces scalar | NEON vs scalar port on random/edge inputs, and the C built with its NEON (`webp-difftest` feature `simd`) |
+| DSP, x86 SSE2 / SSE4.1 / AVX2 (every `*_sse2.c`, `*_sse41.c`, `*_avx2.c` of `src/dsp` and `sharpyuv`) | done; runtime-dispatched via `dsp::cpu`, `WEBP_RS_NO_SIMD=1` forces scalar | the ORIGINAL C built with its SSE2/SSE4.1/AVX2 code (Zig clang, `webp-oracle` feature `simd`), both x86-64 under `qemu-x86_64` for four CPU models (`cargo run --release -p webp-x86-check`); not on real x86 hardware (see "Known gaps") |
 | DSP, MIPS32 / MIPS DSP R2 / MIPS MSA (all 23 `*_mips32.c`, `*_mips_dsp_r2.c`, `*_msa.c` files of the pinned tree) | done as plain safe stable Rust (no asm, no intrinsics): each module computes what the asm/intrinsics compute; on `target_arch = "mips"` they are dispatched like the C does at build time (MIPS32 always, DSP R2 / MSA via cargo features `mips-dsp-r2` / `mips-msa`, since stable Rust cannot see those ASEs); the modules compile and are tested on every host | the ORIGINAL C MIPS code, cross-compiled with Zig and run under `qemu-user` (`webp-difftest` feature `mips-oracle`, `scripts/fetch-mips-tools.sh`), plus vs the scalar port on in-contract inputs, plus an end-to-end encode/decode corpus run on `mipsel` under qemu (`scripts/mips-e2e.sh`) |
 | Threading (`WebPWorker`, `use_threads`, `thread_level`) | done; the `io->put` hook runs on the calling thread | pixels / bytes vs the C built with pthreads, and vs single-threaded output |
 | Decoder: lossy, lossy+alpha, lossless | done | pixels, status, size for all colourspaces and many option sets |
@@ -114,16 +115,47 @@ claim below is "N cases matched", never "identical".
   every colour type, bit depth and interlace setting libpng accepts in an IHDR-only file). PLTE/tRNS/text/colour-space
   chunk writing, write transforms and `png_set_filter`/compression setters are not ported (nothing in libwebp calls them).
   PNG output bytes are compared with the C only for IHDR-only files; paletted files fail like libpng without a palette.
-- **Host coverage:** all differential testing ran on aarch64. Where GCC fuses multiply-add the port uses
-  `f64::mul_add` under `cfg(target_arch = "aarch64")`; the x86-64 branch is **untested**.
+- **Host coverage:** the development host is aarch64. Everything ran there natively; the x86-64 backends additionally
+  ran as x86-64 code under qemu-user (next bullet). Where GCC fuses multiply-add the port uses `f64::mul_add` under
+  `cfg(any(target_arch = "aarch64", target_feature = "fma"))`; baseline x86-64 is unfused. Both x86 branches were run
+  against the original C under qemu: the unfused one with the C built `-ffp-contract=off` (the normal x86 runs below),
+  the fused one with the C built `-mfma -ffp-contract=fast` and the port built with `-C target-feature=+fma`
+  (`webp-x86-check --fma`, `-cpu Haswell`: 48,166,198 differential cases matched (0 mismatches) in the five test
+  programs that reach the four fused sites). Before the `target_feature = "fma"` branch existed the same run gave 5
+  failing tests, so an x86 build with FMA needs it. The oracle C compiler is clang (Zig), not GCC, and GCC's own x86 code
+  was never compared. **Not run:** real x86 hardware, 32-bit x86 (i686 is not installed as a Rust target; the oracle's
+  `-msse2` 32-bit branch is untested), an x86-64 glibc target (the runs use `x86_64-unknown-linux-musl`, the only
+  x86-64 target here that can be run without a glibc sysroot), and the hardware AVX2 gather (below).
 - **x86 SIMD (SSE2 / SSE4.1 / AVX2), runtime-dispatched** through `dsp::cpu` (`WEBP_RS_NO_SIMD=1` forces scalar):
-  every `*_sse2.c`, `*_sse41.c`, `*_avx2.c` of the pinned tree is ported to `crates/webp/src/dsp/*_{sse2,sse41,avx2}.rs`
-  (and `sharpyuv/avx2.rs`; there is no `sharpyuv_sse2.c`). The development host is aarch64, so these were checked by
-  cross-compiling to x86-64 and running `crates/webp/tests/simd_x86_*.rs` under `qemu-x86_64` with `-cpu max`:
-  per-function SIMD-vs-scalar-port cases plus encode/decode end-to-end. They were **not** compared against the C
-  SIMD build (no x86 C compiler on the host) and **not** run on real x86 hardware or 32-bit x86 (compile-checked
-  only for x86-64). One known emulator-related deviation: the sharpyuv AVX2 table gather uses element-wise loads
-  (`USE_HW_GATHER = false` in `sharpyuv/avx2.rs`) because `_mm256_i32gather_epi32` disagreed with scalar under qemu.
+  every `*_sse2.c`, `*_sse41.c`, `*_avx2.c` of the pinned tree is ported to `crates/webp/src/dsp/*_{sse2,sse41,avx2}.rs`,
+  and `sharpyuv_sse2.c` / `sharpyuv_avx2.c` to `sharpyuv/{sse2,avx2}.rs` (the port lacked the SSE2 one until this work).
+  The port is compared with **the original C libwebp built with its SSE2, SSE4.1 and AVX2 code** (Zig's clang,
+  `-ffp-contract=off`, the per-file `-msse4.1` / `-mavx2` flags of the upstream CMake build; `webp-oracle` feature
+  `simd` on x86), both as x86-64 code under `qemu-x86_64` 8.2.2, once per CPU model: `max` and `Haswell` (AVX2, FMA),
+  `Nehalem` (SSE4.2, no AVX2: the C and the port take the SSE4.1 paths) and `qemu64` (SSE2 only). Reproduce with
+  `cargo run --release -p webp-x86-check` (see "Running the tests"). Result of the default (dsp) suite, 25 test programs
+  (`dsp_*`, `simd_neon_*`, `sharpyuv_*`, `x86_sharpyuv_kernels`): 542,388,954 differential cases matched (0 mismatches)
+  on `max` and on `Haswell`, 542,361,954 (0 mismatches) on `Nehalem` and on `qemu64` (the AVX2 level of
+  `x86_sharpyuv_kernels` is skipped there); 97 tests passed on each. The counts are the numbers the test programs
+  print; the three `simd_neon_*` test programs compare the port's SSE2 with its scalar code on in-contract inputs.
+  The older `crates/webp/tests/simd_x86_*.rs` (port SIMD vs port scalar, end to end) are separate.
+  Bugs this found in the port and fixed: `sharpyuv_sse2.c` was missing (above); the SSE2 rescaler fell back to scalar for
+  2 and 3 channels where the C's SSE2 code does not (libwebp only uses 1 and 4); `SharpYuvComputeConversionMatrix` at
+  bit depth 16 converted an out-of-range float with Rust's saturating cast where the C on x86 gives `INT_MIN`.
+  Test-side corrections, not port bugs: the C intra predictors need 16-byte aligned buffers, the C x86
+  `AddVector`/`ExtraCost` have size preconditions (>= 32 and even, multiple of 8), the overlapping `PredictorAdd` layout
+  is undefined with the C's `restrict`, and the C SSE2 quantizers differ from the scalar C on 126 of 18,000 real
+  matrices (they never read `zthresh`; the port's SSE2 equals the C's SSE2 on all of them).
+  **Not covered:** the decoder/encoder programs beyond the list in "Running the tests" were not run under every CPU
+  model; the hand-written SSE2 shims (`dsp_*` programs) exercise functions, not every call site; no real x86 hardware.
+  **sharpyuv AVX2 gather (`USE_HW_GATHER`, now cargo feature `hw-gather`, off by default):** qemu-user 8.2.2 computes
+  `vpgatherdd` wrongly in some cases. The ORIGINAL C `UpdateW_AVX2` compiled by clang loses the third channel's
+  contribution under `-cpu max` (input (0, 0, 500) gives 0 instead of 83), so the C's gather is replaced by plain loads
+  in the oracle build (`crates/webp-x86-check/c/x86_gather_emu.h`; the replacement is the architectural semantics of the
+  instruction), and the port keeps element-wise lookups. Built with `--features hw-gather` (`webp-x86-check
+  --hw-gather`) the port's AVX2 sharpyuv kernels disagree with that C: `x86_sharpyuv_kernels` and `simd_neon_sharpyuv`
+  fail under qemu. Whether the instruction is correct on real hardware, and whether it is faster there, is **not
+  verified**; the default stays element-wise.
 - **Real-image corpus.** Google's `libwebp-test-data` (153 files, pinned in `scripts/fetch-test-data.sh`) is now
   used, in addition to the synthetic corpus, by `crates/webp-difftest/tests/real_corpus_*.rs` and
   `crates/webp-tools/tests/real_corpus_tools.rs`. It covers decode, incremental decode, demux, anim decode,
@@ -286,6 +318,24 @@ instructions; with `CI` set or `WEBP_TEST_DATA_SKIP=1` they print a `SKIPPED ...
   incremental-decoder case before it runs (to find the case behind a crash).
 - Damaged-input tests compare matching builds: scalar by default, NEON against the C's NEON with
   `--features webp-difftest/simd`.
+
+x86-64 SIMD against the original C's SSE2 / SSE4.1 / AVX2 (needs the `x86_64-unknown-linux-musl` Rust target; the pinned
+Zig and qemu-user are fetched by `scripts/fetch-mips-tools.sh` into `third_party/mips-tools` when missing; no sudo, no
+Docker):
+
+```
+rustup target add x86_64-unknown-linux-musl
+cargo run --release -p webp-x86-check                         # dsp suite, CPU models max, Haswell, Nehalem, qemu64
+cargo run --release -p webp-x86-check -- --cpu max --suite all   # also dec_*, enc_*, demux_*, mux_*, utils_*, threads_*
+cargo run --release -p webp-x86-check -- --cpu max --only dec_vp8_decode --only sharpyuv_   # chosen programs
+cargo run --release -p webp-x86-check -- --fma --cpu Haswell --only dsp_lossless_enc --only sharpyuv_gamma_csp \
+    --only utils_quant_levels --only enc_vp8core_              # fused multiply-add branches (C -mfma, port +fma)
+cargo run --release -p webp-x86-check -- --hw-gather --cpu max --only x86_sharpyuv   # port's hardware gather (fails under qemu 8.2.2)
+```
+
+It prints one line per test program and, per CPU model, `N differential cases matched (M mismatches ...)`; logs are
+under `<target dir>/x86-check/logs`. The default suite takes about 4 minutes per CPU model on the dev host
+(`sharpyuv_convert` alone about 2 minutes); the codec programs take 1 to 7 minutes each under qemu.
 
 WebAssembly (needs `rustup target add wasm32-unknown-unknown wasm32-wasip1`, `node` on PATH, optionally `wasmtime`):
 

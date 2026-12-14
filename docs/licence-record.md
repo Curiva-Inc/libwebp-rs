@@ -60,10 +60,10 @@ These are fetched by `scripts/fetch-upstream-test-deps.sh` / `scripts/build-upst
 - Pinned original: libtiff v4.7.2, commit d01a94be176f5f6a87f7ee1c0b32e65416aa2b4d.
 - Not legal advice: the human owner / counsel should confirm the attribution wording before the repository is announced.
 
-## Zig and qemu-user (MIPS verification tools, never linked or redistributed)
+## Zig and qemu-user (MIPS and x86-64 verification tools, never linked or redistributed)
 
-- `scripts/fetch-mips-tools.sh` downloads, sha256-checked, Zig 0.17.1 (MIT licence; its bundled clang is used only as a MIPS cross C compiler) and the Ubuntu package qemu-user-static 8.2.2+ds-0ubuntu1.20 (QEMU is GPL-2.0 with parts under other licences; only the `qemu-mipsel-static` binary is run) into the git-ignored `third_party/mips-tools/`.
-- They are used to build and run the MIPS test programs of `crates/webp-mips-check` and the MIPS differential tests. Nothing from either is part of this repository, linked into any crate, or published; the GPL applies to the qemu binary only, which is executed as a separate program.
+- `scripts/fetch-mips-tools.sh` downloads, sha256-checked, Zig 0.17.1 (MIT licence; its bundled clang is used only as a MIPS and x86-64 cross C compiler) and the Ubuntu package qemu-user-static 8.2.2+ds-0ubuntu1.20 (QEMU is GPL-2.0 with parts under other licences; only the `qemu-mipsel-static` and `qemu-x86_64-static` binaries are run) into the git-ignored `third_party/mips-tools/`.
+- They are used to build and run the MIPS test programs of `crates/webp-mips-check` and the MIPS differential tests, and (the same downloads, nothing new) to build the original C for x86-64 and run the x86-64 differential tests of `crates/webp-x86-check` (`x86-zigcc` is a small wrapper written for this repository; `crates/webp-x86-check/c/x86_gather_emu.h` is original code that replaces one intrinsic by plain loads). Nothing from either is part of this repository, linked into any crate, or published; the GPL applies to the qemu binary only, which is executed as a separate program.
 
 ## libwebp-test-data (test input only)
 
