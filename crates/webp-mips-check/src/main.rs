@@ -10,6 +10,8 @@ use webp::enc::picture::*;
 use webp::enc::picture_csp::webp_picture_import_rgba;
 use webp::types::Preset;
 
+type Tweak = Box<dyn Fn(&mut WebPConfig)>;
+
 struct Rng(u64);
 impl Rng {
     fn next(&mut self) -> u32 {
@@ -72,11 +74,18 @@ fn pack(img: &DecodedImage, bpp: usize) -> Vec<u8> {
 }
 
 fn main() {
+    // Name the panic location on targets where the default panic hook is unusable (tier 3, no backtrace).
+    std::panic::set_hook(Box::new(|info| {
+        use std::io::Write;
+        let l = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
+        let _ = std::io::stderr().write_all(format!("PANIC at {l}\n").as_bytes());
+        std::process::abort();
+    }));
     let sizes = [(16, 16), (33, 17), (64, 48), (97, 61), (160, 120)];
     for (i, &(w, h)) in sizes.iter().enumerate() {
         for alpha in [false, true] {
             let img = make_image(w, h, 0x9e37_79b9_7f4a_7c15 ^ (i as u64 * 7919) ^ alpha as u64, alpha);
-            let cases: Vec<(&str, Box<dyn Fn(&mut WebPConfig)>)> = vec![
+            let cases: Vec<(&str, Tweak)> = vec![
                 ("lossy-q10", Box::new(|c| c.quality = 10.0)),
                 ("lossy-q75", Box::new(|_| {})),
                 ("lossy-q95-m6", Box::new(|c| { c.quality = 95.0; c.method = 6; })),

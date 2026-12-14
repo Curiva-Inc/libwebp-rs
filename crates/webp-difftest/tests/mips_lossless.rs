@@ -352,6 +352,7 @@ fn run_collect_red(c: &Case, mips: bool) -> Vec<u8> {
 // Encoder (MIPS32): slow logs, extra cost, entropy, vector adds
 
 /// The `log()` of the oracle build (`mips/rt.c`), transcribed operation by operation.
+#[allow(clippy::approx_constant, clippy::excessive_precision)] // literal constants of the C transcribed
 fn rt_log(x: f64) -> f64 {
     let bits = x.to_bits();
     let mut e = ((bits >> 52) & 0x7ff) as i32 - 1023;

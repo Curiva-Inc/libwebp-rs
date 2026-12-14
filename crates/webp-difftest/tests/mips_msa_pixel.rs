@@ -422,7 +422,7 @@ fn mbyte(rng: &mut Rng) -> i32 {
 }
 /// A pixel count: mostly 0..=41 (every remainder class of the 16/12/8/4/1 block structure), now and then 100..=300.
 fn pixel_count(rng: &mut Rng, i: usize) -> usize {
-    if i % 25 == 0 {
+    if i.is_multiple_of(25) {
         100 + rng.below(200) as usize
     } else {
         rng.below(42) as usize

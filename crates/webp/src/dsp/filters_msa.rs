@@ -97,7 +97,7 @@ fn predict_line_gradient(data: &[u8], pinput: usize, ppred: usize, poutput: &mut
     }
     for w in 0..size {
         let pred = data[ppred + w - 1] as i32 + data[ppred + w - stride] as i32 - data[ppred + w - stride - 1] as i32;
-        poutput[out + w] = data[pinput + w].wrapping_sub(if pred < 0 { 0 } else if pred > 255 { 255 } else { pred } as u8);
+        poutput[out + w] = data[pinput + w].wrapping_sub(pred.clamp(0, 255) as u8);
     }
 }
 

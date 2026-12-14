@@ -108,6 +108,5 @@ pub mod upsampling_mips_dsp_r2;
 pub mod upsampling_msa;
 pub mod yuv_mips32;
 pub mod yuv_mips_dsp_r2;
-pub mod mips_dsp;
 pub mod msa;
 pub mod msa_macro;

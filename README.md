@@ -13,6 +13,7 @@ claim below is "N cases matched", never "identical".
 |---|---|---|
 | Utilities, DSP (scalar paths) | done | per-function tests against the C internals |
 | DSP, aarch64 NEON (yuv, alpha processing, upsampling, lossless dec+enc, filters, rescaler, cost, VP8 decoder dsp, VP8 encoder dsp, sharpyuv) | done; runtime-dispatched via `dsp::cpu`, `WEBP_RS_NO_SIMD=1` forces scalar | NEON vs scalar port on random/edge inputs, and the C built with its NEON (`webp-difftest` feature `simd`) |
+| DSP, MIPS32 / MIPS DSP R2 / MIPS MSA (all 23 `*_mips32.c`, `*_mips_dsp_r2.c`, `*_msa.c` files of the pinned tree) | done as plain safe stable Rust (no asm, no intrinsics): each module computes what the asm/intrinsics compute; on `target_arch = "mips"` they are dispatched like the C does at build time (MIPS32 always, DSP R2 / MSA via cargo features `mips-dsp-r2` / `mips-msa`, since stable Rust cannot see those ASEs); the modules compile and are tested on every host | the ORIGINAL C MIPS code, cross-compiled with Zig and run under `qemu-user` (`webp-difftest` feature `mips-oracle`, `scripts/fetch-mips-tools.sh`), plus vs the scalar port on in-contract inputs, plus an end-to-end encode/decode corpus run on `mipsel` under qemu (`scripts/mips-e2e.sh`) |
 | Threading (`WebPWorker`, `use_threads`, `thread_level`) | done; the `io->put` hook runs on the calling thread | pixels / bytes vs the C built with pthreads, and vs single-threaded output |
 | Decoder: lossy, lossy+alpha, lossless | done | pixels, status, size for all colourspaces and many option sets |
 | Incremental decoder (`idec`) | done | per-chunk status, `last_y`, bytes, under many feed patterns, truncation, mutation |
@@ -29,7 +30,7 @@ claim below is "N cases matched", never "identical".
 
 ## Known gaps (honest list)
 
-- **Not ported:** WIC (Windows-only) image I/O; MIPS DSP/MSA code paths (no stable Rust intrinsics for them).
+- **Not ported:** WIC (Windows-only) image I/O.
 - **Not verified:** the `vwebp` window layer and the SDL helpers (`vwebp_sdl`, `webp_to_sdl`; no display, no SDL on the dev host); the `-info` overlay text goes into the window title because the GLUT bitmap font is not bundled.
 - **C undefined behaviour:** where the C is undefined (out-of-range gamma sample, reads before a buffer) the port panics or returns an error instead.
 - **JPEG input is not bit-exact with libjpeg:** the `jpeg-decoder` crate differs from libjpeg's IDCT and
@@ -49,6 +50,21 @@ claim below is "N cases matched", never "identical".
   SIMD build (no x86 C compiler on the host) and **not** run on real x86 hardware or 32-bit x86 (compile-checked
   only for x86-64). One known emulator-related deviation: the sharpyuv AVX2 table gather uses element-wise loads
   (`USE_HW_GATHER = false` in `sharpyuv/avx2.rs`) because `_mm256_i32gather_epi32` disagreed with scalar under qemu.
+- **MIPS backends** (`crates/webp/src/dsp/*_{mips32,mips_dsp_r2,msa}.rs`, `msa.rs`/`msa_macro.rs` = software model of the
+  MSA vector ISA): verified against the original C only **under qemu-user** (CPU models 24Kc, 74Kf = DSP R2, P5600 =
+  MSA; little-endian `mipsel`, 32-bit): never on real MIPS hardware and never big-endian `mips`. The oracle C is built
+  freestanding with clang (Zig) with a small stand-in `log()` (not glibc's); the MSA oracle binary needs one ELF header
+  flag patched (`EF_MIPS_NAN2008`) to run on qemu's P5600. The `cfg(target_arch = "mips")` dispatch is compiled and run
+  only through `scripts/mips-e2e.sh` (nightly `-Zbuild-std`, `mipsel-unknown-linux-musl`, soft-float, qemu 74Kf): it
+  checks 1,040 encode/decode result hashes of a synthetic corpus against the host, for the MIPS32, DSP R2, MSA and
+  DSP R2+MSA feature sets; the DSP R2 / MSA code is plain Rust there, so this does not exercise the ASE instructions
+  (that is what the C-under-qemu tests do). Only the functions the MIPS `*Init*` functions install were ported; gcc-only (`#ifndef CLANG_BUILD`) macro variants of
+  `msa_macro.h` and big-endian-only code (`PackARGB`) are not; `ExportRowShrink` is `#if 0` upstream. Where the MIPS C
+  differs from the scalar C (wrapping 16-bit lanes, an operand-less `>>8`, a clang-miscompiled `ImportRowShrink_MIPS32`
+  with more than 1 channel, ...) the port follows the MIPS C; the differences are pinned by tests in
+  `crates/webp-difftest/tests/mips_*.rs`. `fast_slog2_slow` for v >= 65536 can differ by the last bit of `log()`
+  between `f64::ln` and the libm the C uses. Vector loads that run past a slice end zero-fill (the C over-reads
+  unused lanes).
 - The test corpus is synthetic (Google's test-data tarball was unavailable), and several large corpora are
   sampled by stride rather than exhaustive.
 - Picture views (`WebPPictureView`) alias their source (planes are `Plane`s: shared storage plus an offset), like

@@ -480,1021 +480,1842 @@ fn run_macro(
 // GENERATED-BEGIN (gen_tests.py)
 #[test]
 fn m_ilvev_b2_ub() {
-    run_macro("m_ILVEV_B2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_b2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_B2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_b2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_b2_sb() {
-    run_macro("m_ILVEV_B2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_b2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_B2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_b2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_b2_uh() {
-    run_macro("m_ILVEV_B2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_b2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_B2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_b2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_b2_sh() {
-    run_macro("m_ILVEV_B2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_b2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_B2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_b2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_b2_sd() {
-    run_macro("m_ILVEV_B2_SD", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_b2_sd(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_B2_SD", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_b2_sd(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvod_b2_ub() {
-    run_macro("m_ILVOD_B2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvod_b2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVOD_B2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvod_b2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvod_b2_sb() {
-    run_macro("m_ILVOD_B2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvod_b2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVOD_B2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvod_b2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvod_b2_uh() {
-    run_macro("m_ILVOD_B2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvod_b2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVOD_B2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvod_b2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvod_b2_sh() {
-    run_macro("m_ILVOD_B2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvod_b2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVOD_B2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvod_b2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvod_b2_sd() {
-    run_macro("m_ILVOD_B2_SD", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvod_b2_sd(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVOD_B2_SD", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvod_b2_sd(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_h2_ub() {
-    run_macro("m_ILVEV_H2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_h2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_H2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_h2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_h2_uh() {
-    run_macro("m_ILVEV_H2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_h2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_H2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_h2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_h2_sh() {
-    run_macro("m_ILVEV_H2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_h2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_H2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_h2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_h2_sw() {
-    run_macro("m_ILVEV_H2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_h2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_H2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_h2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvod_h2_ub() {
-    run_macro("m_ILVOD_H2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvod_h2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVOD_H2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvod_h2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvod_h2_uh() {
-    run_macro("m_ILVOD_H2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvod_h2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVOD_H2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvod_h2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvod_h2_sh() {
-    run_macro("m_ILVOD_H2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvod_h2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVOD_H2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvod_h2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvod_h2_sw() {
-    run_macro("m_ILVOD_H2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvod_h2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVOD_H2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvod_h2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_w2_ub() {
-    run_macro("m_ILVEV_W2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_w2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_W2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_w2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_w2_sb() {
-    run_macro("m_ILVEV_W2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_w2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_W2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_w2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_w2_uh() {
-    run_macro("m_ILVEV_W2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_w2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_W2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_w2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_w2_sd() {
-    run_macro("m_ILVEV_W2_SD", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_w2_sd(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_W2_SD", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_w2_sd(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvevod_w2_ub() {
-    run_macro("m_ILVEVOD_W2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvevod_w2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEVOD_W2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvevod_w2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvevod_w2_uh() {
-    run_macro("m_ILVEVOD_W2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvevod_w2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEVOD_W2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvevod_w2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvevod_w2_sh() {
-    run_macro("m_ILVEVOD_W2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvevod_w2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEVOD_W2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvevod_w2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvevod_w2_sw() {
-    run_macro("m_ILVEVOD_W2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvevod_w2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEVOD_W2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvevod_w2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvevod_h2_ub() {
-    run_macro("m_ILVEVOD_H2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvevod_h2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEVOD_H2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvevod_h2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvevod_h2_uh() {
-    run_macro("m_ILVEVOD_H2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvevod_h2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEVOD_H2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvevod_h2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvevod_h2_sh() {
-    run_macro("m_ILVEVOD_H2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvevod_h2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEVOD_H2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvevod_h2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvevod_h2_sw() {
-    run_macro("m_ILVEVOD_H2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvevod_h2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEVOD_H2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvevod_h2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_d2_ub() {
-    run_macro("m_ILVEV_D2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_d2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_D2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_d2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_d2_sb() {
-    run_macro("m_ILVEV_D2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_d2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_D2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_d2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_d2_sw() {
-    run_macro("m_ILVEV_D2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_d2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_D2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_d2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvev_d2_sd() {
-    run_macro("m_ILVEV_D2_SD", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvev_d2_sd(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVEV_D2_SD", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvev_d2_sd(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvl_b2_ub() {
-    run_macro("m_ILVL_B2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvl_b2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVL_B2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvl_b2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvl_b2_sb() {
-    run_macro("m_ILVL_B2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvl_b2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVL_B2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvl_b2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvl_b2_uh() {
-    run_macro("m_ILVL_B2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvl_b2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVL_B2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvl_b2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvl_b2_sh() {
-    run_macro("m_ILVL_B2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvl_b2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVL_B2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvl_b2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvl_b2_sw() {
-    run_macro("m_ILVL_B2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvl_b2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVL_B2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvl_b2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvr_b2_ub() {
-    run_macro("m_ILVR_B2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvr_b2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVR_B2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_b2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvr_b2_sb() {
-    run_macro("m_ILVR_B2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvr_b2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVR_B2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_b2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvr_b2_uh() {
-    run_macro("m_ILVR_B2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvr_b2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVR_B2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_b2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvr_b2_sh() {
-    run_macro("m_ILVR_B2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvr_b2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVR_B2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_b2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvr_b2_sw() {
-    run_macro("m_ILVR_B2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvr_b2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVR_B2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_b2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvr_h2_ub() {
-    run_macro("m_ILVR_H2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvr_h2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVR_H2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_h2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvr_h2_sh() {
-    run_macro("m_ILVR_H2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvr_h2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVR_H2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_h2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvr_h2_sw() {
-    run_macro("m_ILVR_H2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvr_h2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVR_H2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_h2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvr_d2_ub() {
-    run_macro("m_ILVR_D2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvr_d2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVR_D2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_d2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvr_d2_sb() {
-    run_macro("m_ILVR_D2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvr_d2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVR_D2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_d2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvr_d2_sh() {
-    run_macro("m_ILVR_D2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::ilvr_d2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_ILVR_D2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_d2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckev_b2_sb() {
-    run_macro("m_PCKEV_B2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckev_b2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKEV_B2_SB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_b2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckev_b2_ub() {
-    run_macro("m_PCKEV_B2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckev_b2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKEV_B2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_b2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckev_b2_sh() {
-    run_macro("m_PCKEV_B2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckev_b2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKEV_B2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_b2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckev_b2_sw() {
-    run_macro("m_PCKEV_B2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckev_b2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKEV_B2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_b2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckev_h2_uh() {
-    run_macro("m_PCKEV_H2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckev_h2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKEV_H2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_h2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckev_h2_sh() {
-    run_macro("m_PCKEV_H2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckev_h2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKEV_H2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_h2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckev_h2_sw() {
-    run_macro("m_PCKEV_H2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckev_h2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKEV_H2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_h2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckev_h2_uw() {
-    run_macro("m_PCKEV_H2_UW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckev_h2_uw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKEV_H2_UW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_h2_uw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckev_w2_uh() {
-    run_macro("m_PCKEV_W2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckev_w2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKEV_W2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_w2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckev_w2_sh() {
-    run_macro("m_PCKEV_W2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckev_w2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKEV_W2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_w2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckev_w2_sw() {
-    run_macro("m_PCKEV_W2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckev_w2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKEV_W2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_w2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckev_w2_uw() {
-    run_macro("m_PCKEV_W2_UW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckev_w2_uw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKEV_W2_UW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_w2_uw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckod_h2_uh() {
-    run_macro("m_PCKOD_H2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckod_h2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKOD_H2_UH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckod_h2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckod_h2_sh() {
-    run_macro("m_PCKOD_H2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckod_h2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKOD_H2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckod_h2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckod_h2_sw() {
-    run_macro("m_PCKOD_H2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckod_h2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKOD_H2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckod_h2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_pckod_h2_uw() {
-    run_macro("m_PCKOD_H2_UW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::pckod_h2_uw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_PCKOD_H2_UW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::pckod_h2_uw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_ilvr_b4_ub() {
-    run_macro("m_ILVR_B4_UB", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::ilvr_b4_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
+    run_macro("m_ILVR_B4_UB", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_b4_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
 }
 
 #[test]
 fn m_ilvr_b4_sb() {
-    run_macro("m_ILVR_B4_SB", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::ilvr_b4_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
+    run_macro("m_ILVR_B4_SB", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_b4_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
 }
 
 #[test]
 fn m_ilvr_b4_uh() {
-    run_macro("m_ILVR_B4_UH", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::ilvr_b4_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
+    run_macro("m_ILVR_B4_UH", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_b4_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
 }
 
 #[test]
 fn m_ilvr_b4_sh() {
-    run_macro("m_ILVR_B4_SH", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::ilvr_b4_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
+    run_macro("m_ILVR_B4_SH", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_b4_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
 }
 
 #[test]
 fn m_ilvr_b4_sw() {
-    run_macro("m_ILVR_B4_SW", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::ilvr_b4_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
+    run_macro("m_ILVR_B4_SW", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_b4_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
 }
 
 #[test]
 fn m_ilvr_h4_ub() {
-    run_macro("m_ILVR_H4_UB", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::ilvr_h4_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
+    run_macro("m_ILVR_H4_UB", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_h4_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
 }
 
 #[test]
 fn m_ilvr_h4_sh() {
-    run_macro("m_ILVR_H4_SH", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::ilvr_h4_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
+    run_macro("m_ILVR_H4_SH", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_h4_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
 }
 
 #[test]
 fn m_ilvr_h4_sw() {
-    run_macro("m_ILVR_H4_SW", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::ilvr_h4_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
+    run_macro("m_ILVR_H4_SW", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_h4_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
 }
 
 #[test]
 fn m_ilvr_d4_sb() {
-    run_macro("m_ILVR_D4_SB", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::ilvr_d4_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
+    run_macro("m_ILVR_D4_SB", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_d4_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
 }
 
 #[test]
 fn m_ilvr_d4_ub() {
-    run_macro("m_ILVR_D4_UB", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::ilvr_d4_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
+    run_macro("m_ILVR_D4_UB", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvr_d4_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
 }
 
 #[test]
 fn m_pckev_b4_sb() {
-    run_macro("m_PCKEV_B4_SB", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::pckev_b4_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
+    run_macro("m_PCKEV_B4_SB", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_b4_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
 }
 
 #[test]
 fn m_pckev_b4_ub() {
-    run_macro("m_PCKEV_B4_UB", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::pckev_b4_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
+    run_macro("m_PCKEV_B4_UB", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_b4_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
 }
 
 #[test]
 fn m_pckev_b4_sh() {
-    run_macro("m_PCKEV_B4_SH", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::pckev_b4_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
+    run_macro("m_PCKEV_B4_SH", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_b4_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
 }
 
 #[test]
 fn m_pckev_b4_sw() {
-    run_macro("m_PCKEV_B4_SW", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::pckev_b4_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
+    run_macro("m_PCKEV_B4_SW", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::pckev_b4_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7])).outs() });
 }
 
 #[test]
 fn m_ilvrl_b2_ub() {
-    run_macro("m_ILVRL_B2_UB", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::ilvrl_b2_ub(v(o[0]), v(o[1])).outs() });
+    run_macro("m_ILVRL_B2_UB", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvrl_b2_ub(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_ilvrl_b2_sb() {
-    run_macro("m_ILVRL_B2_SB", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::ilvrl_b2_sb(v(o[0]), v(o[1])).outs() });
+    run_macro("m_ILVRL_B2_SB", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvrl_b2_sb(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_ilvrl_b2_uh() {
-    run_macro("m_ILVRL_B2_UH", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::ilvrl_b2_uh(v(o[0]), v(o[1])).outs() });
+    run_macro("m_ILVRL_B2_UH", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvrl_b2_uh(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_ilvrl_b2_sh() {
-    run_macro("m_ILVRL_B2_SH", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::ilvrl_b2_sh(v(o[0]), v(o[1])).outs() });
+    run_macro("m_ILVRL_B2_SH", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvrl_b2_sh(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_ilvrl_b2_sw() {
-    run_macro("m_ILVRL_B2_SW", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::ilvrl_b2_sw(v(o[0]), v(o[1])).outs() });
+    run_macro("m_ILVRL_B2_SW", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvrl_b2_sw(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_ilvrl_h2_ub() {
-    run_macro("m_ILVRL_H2_UB", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::ilvrl_h2_ub(v(o[0]), v(o[1])).outs() });
+    run_macro("m_ILVRL_H2_UB", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvrl_h2_ub(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_ilvrl_h2_sb() {
-    run_macro("m_ILVRL_H2_SB", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::ilvrl_h2_sb(v(o[0]), v(o[1])).outs() });
+    run_macro("m_ILVRL_H2_SB", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvrl_h2_sb(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_ilvrl_h2_sh() {
-    run_macro("m_ILVRL_H2_SH", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::ilvrl_h2_sh(v(o[0]), v(o[1])).outs() });
+    run_macro("m_ILVRL_H2_SH", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvrl_h2_sh(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_ilvrl_h2_sw() {
-    run_macro("m_ILVRL_H2_SW", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::ilvrl_h2_sw(v(o[0]), v(o[1])).outs() });
+    run_macro("m_ILVRL_H2_SW", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvrl_h2_sw(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_ilvrl_h2_uw() {
-    run_macro("m_ILVRL_H2_UW", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::ilvrl_h2_uw(v(o[0]), v(o[1])).outs() });
+    run_macro("m_ILVRL_H2_UW", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvrl_h2_uw(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_ilvrl_w2_ub() {
-    run_macro("m_ILVRL_W2_UB", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::ilvrl_w2_ub(v(o[0]), v(o[1])).outs() });
+    run_macro("m_ILVRL_W2_UB", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvrl_w2_ub(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_ilvrl_w2_sh() {
-    run_macro("m_ILVRL_W2_SH", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::ilvrl_w2_sh(v(o[0]), v(o[1])).outs() });
+    run_macro("m_ILVRL_W2_SH", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvrl_w2_sh(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_ilvrl_w2_sw() {
-    run_macro("m_ILVRL_W2_SW", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::ilvrl_w2_sw(v(o[0]), v(o[1])).outs() });
+    run_macro("m_ILVRL_W2_SW", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvrl_w2_sw(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_ilvrl_w2_uw() {
-    run_macro("m_ILVRL_W2_UW", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::ilvrl_w2_uw(v(o[0]), v(o[1])).outs() });
+    run_macro("m_ILVRL_W2_UW", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::ilvrl_w2_uw(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_vshf_b2_ub() {
-    run_macro("m_VSHF_B2_UB", 2048, 6, &[(4, 1), (5, 1)], no_params(), |p, o| { let _ = p; mm::vshf_b2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5])).outs() });
+    run_macro("m_VSHF_B2_UB", 2048, 6, &[(4, 1), (5, 1)], no_params(), |p, o| { let _ = (p, o); mm::vshf_b2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5])).outs() });
 }
 
 #[test]
 fn m_vshf_b2_sb() {
-    run_macro("m_VSHF_B2_SB", 2048, 6, &[(4, 1), (5, 1)], no_params(), |p, o| { let _ = p; mm::vshf_b2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5])).outs() });
+    run_macro("m_VSHF_B2_SB", 2048, 6, &[(4, 1), (5, 1)], no_params(), |p, o| { let _ = (p, o); mm::vshf_b2_sb(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5])).outs() });
 }
 
 #[test]
 fn m_vshf_b2_uh() {
-    run_macro("m_VSHF_B2_UH", 2048, 6, &[(4, 1), (5, 1)], no_params(), |p, o| { let _ = p; mm::vshf_b2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5])).outs() });
+    run_macro("m_VSHF_B2_UH", 2048, 6, &[(4, 1), (5, 1)], no_params(), |p, o| { let _ = (p, o); mm::vshf_b2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5])).outs() });
 }
 
 #[test]
 fn m_vshf_b2_sh() {
-    run_macro("m_VSHF_B2_SH", 2048, 6, &[(4, 1), (5, 1)], no_params(), |p, o| { let _ = p; mm::vshf_b2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5])).outs() });
+    run_macro("m_VSHF_B2_SH", 2048, 6, &[(4, 1), (5, 1)], no_params(), |p, o| { let _ = (p, o); mm::vshf_b2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5])).outs() });
 }
 
 #[test]
 fn m_vshf_h2_uh() {
-    run_macro("m_VSHF_H2_UH", 2048, 6, &[(4, 2), (5, 2)], no_params(), |p, o| { let _ = p; mm::vshf_h2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5])).outs() });
+    run_macro("m_VSHF_H2_UH", 2048, 6, &[(4, 2), (5, 2)], no_params(), |p, o| { let _ = (p, o); mm::vshf_h2_uh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5])).outs() });
 }
 
 #[test]
 fn m_vshf_h2_sh() {
-    run_macro("m_VSHF_H2_SH", 2048, 6, &[(4, 2), (5, 2)], no_params(), |p, o| { let _ = p; mm::vshf_h2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5])).outs() });
+    run_macro("m_VSHF_H2_SH", 2048, 6, &[(4, 2), (5, 2)], no_params(), |p, o| { let _ = (p, o); mm::vshf_h2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5])).outs() });
 }
 
 #[test]
 fn m_vshf_ub() {
-    run_macro("m_VSHF_UB", 2048, 3, &[(2, 1)], no_params(), |p, o| { let _ = p; mm::vshf_ub(v(o[0]), v(o[1]), v(o[2])).outs() });
+    run_macro("m_VSHF_UB", 2048, 3, &[(2, 1)], no_params(), |p, o| { let _ = (p, o); mm::vshf_ub(v(o[0]), v(o[1]), v(o[2])).outs() });
 }
 
 #[test]
 fn m_vshf_sb() {
-    run_macro("m_VSHF_SB", 2048, 3, &[(2, 1)], no_params(), |p, o| { let _ = p; mm::vshf_sb(v(o[0]), v(o[1]), v(o[2])).outs() });
+    run_macro("m_VSHF_SB", 2048, 3, &[(2, 1)], no_params(), |p, o| { let _ = (p, o); mm::vshf_sb(v(o[0]), v(o[1]), v(o[2])).outs() });
 }
 
 #[test]
 fn m_vshf_uh() {
-    run_macro("m_VSHF_UH", 2048, 3, &[(2, 1)], no_params(), |p, o| { let _ = p; mm::vshf_uh(v(o[0]), v(o[1]), v(o[2])).outs() });
+    run_macro("m_VSHF_UH", 2048, 3, &[(2, 1)], no_params(), |p, o| { let _ = (p, o); mm::vshf_uh(v(o[0]), v(o[1]), v(o[2])).outs() });
 }
 
 #[test]
 fn m_vshf_sh() {
-    run_macro("m_VSHF_SH", 2048, 3, &[(2, 1)], no_params(), |p, o| { let _ = p; mm::vshf_sh(v(o[0]), v(o[1]), v(o[2])).outs() });
+    run_macro("m_VSHF_SH", 2048, 3, &[(2, 1)], no_params(), |p, o| { let _ = (p, o); mm::vshf_sh(v(o[0]), v(o[1]), v(o[2])).outs() });
 }
 
 #[test]
 fn m_sldi_ub() {
-    run_macro("m_SLDI_UB", total_for((0..16).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..16), |p, o| { let _ = p; mm::sldi_ub(v(o[0]), v(o[1]), p[0]).outs() });
+    run_macro("m_SLDI_UB", total_for((0..16).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..16), |p, o| { let _ = (p, o); mm::sldi_ub(v(o[0]), v(o[1]), p[0]).outs() });
 }
 
 #[test]
 fn m_sldi_sb() {
-    run_macro("m_SLDI_SB", total_for((0..16).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..16), |p, o| { let _ = p; mm::sldi_sb(v(o[0]), v(o[1]), p[0]).outs() });
+    run_macro("m_SLDI_SB", total_for((0..16).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..16), |p, o| { let _ = (p, o); mm::sldi_sb(v(o[0]), v(o[1]), p[0]).outs() });
 }
 
 #[test]
 fn m_sldi_sh() {
-    run_macro("m_SLDI_SH", total_for((0..16).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..16), |p, o| { let _ = p; mm::sldi_sh(v(o[0]), v(o[1]), p[0]).outs() });
+    run_macro("m_SLDI_SH", total_for((0..16).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..16), |p, o| { let _ = (p, o); mm::sldi_sh(v(o[0]), v(o[1]), p[0]).outs() });
 }
 
 #[test]
 fn m_addvi_h() {
-    run_macro("m_ADDVI_H", total_for((0..32).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..32), |p, o| { let _ = p; mm::addvi_h(v(o[0]), p[0]).outs() });
+    run_macro("m_ADDVI_H", total_for((0..32).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..32), |p, o| { let _ = (p, o); mm::addvi_h(v(o[0]), p[0]).outs() });
 }
 
 #[test]
 fn m_addvi_w() {
-    run_macro("m_ADDVI_W", total_for((0..32).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..32), |p, o| { let _ = p; mm::addvi_w(v(o[0]), p[0]).outs() });
+    run_macro("m_ADDVI_W", total_for((0..32).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..32), |p, o| { let _ = (p, o); mm::addvi_w(v(o[0]), p[0]).outs() });
 }
 
 #[test]
 fn m_srai_b() {
-    run_macro("m_SRAI_B", total_for((0..8).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..8), |p, o| { let _ = p; mm::srai_b(v(o[0]), p[0]).outs() });
+    run_macro("m_SRAI_B", total_for((0..8).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..8), |p, o| { let _ = (p, o); mm::srai_b(v(o[0]), p[0]).outs() });
 }
 
 #[test]
 fn m_srai_h() {
-    run_macro("m_SRAI_H", total_for((0..16).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..16), |p, o| { let _ = p; mm::srai_h(v(o[0]), p[0]).outs() });
+    run_macro("m_SRAI_H", total_for((0..16).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..16), |p, o| { let _ = (p, o); mm::srai_h(v(o[0]), p[0]).outs() });
 }
 
 #[test]
 fn m_srai_w() {
-    run_macro("m_SRAI_W", total_for((0..32).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..32), |p, o| { let _ = p; mm::srai_w(v(o[0]), p[0]).outs() });
+    run_macro("m_SRAI_W", total_for((0..32).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..32), |p, o| { let _ = (p, o); mm::srai_w(v(o[0]), p[0]).outs() });
 }
 
 #[test]
 fn m_srli_b() {
-    run_macro("m_SRLI_B", total_for((0..8).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..8), |p, o| { let _ = p; mm::srli_b(v(o[0]), p[0]).outs() });
+    run_macro("m_SRLI_B", total_for((0..8).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..8), |p, o| { let _ = (p, o); mm::srli_b(v(o[0]), p[0]).outs() });
 }
 
 #[test]
 fn m_slli_h() {
-    run_macro("m_SLLI_H", total_for((0..16).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..16), |p, o| { let _ = p; mm::slli_h(v(o[0]), p[0]).outs() });
+    run_macro("m_SLLI_H", total_for((0..16).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..16), |p, o| { let _ = (p, o); mm::slli_h(v(o[0]), p[0]).outs() });
 }
 
 #[test]
 fn m_slli_b() {
-    run_macro("m_SLLI_B", total_for((0..8).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..8), |p, o| { let _ = p; mm::slli_b(v(o[0]), p[0]).outs() });
+    run_macro("m_SLLI_B", total_for((0..8).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..8), |p, o| { let _ = (p, o); mm::slli_b(v(o[0]), p[0]).outs() });
 }
 
 #[test]
 fn m_andi_b() {
-    run_macro("m_ANDI_B", total_for((0..256).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..256), |p, o| { let _ = p; mm::andi_b(v(o[0]), p[0]).outs() });
+    run_macro("m_ANDI_B", total_for((0..256).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..256), |p, o| { let _ = (p, o); mm::andi_b(v(o[0]), p[0]).outs() });
 }
 
 #[test]
 fn m_ori_b() {
-    run_macro("m_ORI_B", total_for((0..256).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..256), |p, o| { let _ = p; mm::ori_b(v(o[0]), p[0]).outs() });
+    run_macro("m_ORI_B", total_for((0..256).collect::<Vec<i32>>().len()), 1, &[], imm_params(0..256), |p, o| { let _ = (p, o); mm::ori_b(v(o[0]), p[0]).outs() });
 }
 
 #[test]
 fn m_srai_w2_sw() {
-    run_macro("m_SRAI_W2_SW", total_for((0..32).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..32), |p, o| { let _ = p; mm::srai_w2_sw(v(o[0]), v(o[1]), p[0]).outs() });
+    run_macro("m_SRAI_W2_SW", total_for((0..32).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..32), |p, o| { let _ = (p, o); mm::srai_w2_sw(v(o[0]), v(o[1]), p[0]).outs() });
 }
 
 #[test]
 fn m_srai_w2_uw() {
-    run_macro("m_SRAI_W2_UW", total_for((0..32).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..32), |p, o| { let _ = p; mm::srai_w2_uw(v(o[0]), v(o[1]), p[0]).outs() });
+    run_macro("m_SRAI_W2_UW", total_for((0..32).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..32), |p, o| { let _ = (p, o); mm::srai_w2_uw(v(o[0]), v(o[1]), p[0]).outs() });
 }
 
 #[test]
 fn m_srai_h2_sh() {
-    run_macro("m_SRAI_H2_SH", total_for((0..16).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..16), |p, o| { let _ = p; mm::srai_h2_sh(v(o[0]), v(o[1]), p[0]).outs() });
+    run_macro("m_SRAI_H2_SH", total_for((0..16).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..16), |p, o| { let _ = (p, o); mm::srai_h2_sh(v(o[0]), v(o[1]), p[0]).outs() });
 }
 
 #[test]
 fn m_srai_h2_uh() {
-    run_macro("m_SRAI_H2_UH", total_for((0..16).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..16), |p, o| { let _ = p; mm::srai_h2_uh(v(o[0]), v(o[1]), p[0]).outs() });
+    run_macro("m_SRAI_H2_UH", total_for((0..16).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..16), |p, o| { let _ = (p, o); mm::srai_h2_uh(v(o[0]), v(o[1]), p[0]).outs() });
 }
 
 #[test]
 fn m_srari_w2_sw() {
-    run_macro("m_SRARI_W2_SW", total_for((0..32).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..32), |p, o| { let _ = p; mm::srari_w2_sw(v(o[0]), v(o[1]), p[0]).outs() });
+    run_macro("m_SRARI_W2_SW", total_for((0..32).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..32), |p, o| { let _ = (p, o); mm::srari_w2_sw(v(o[0]), v(o[1]), p[0]).outs() });
 }
 
 #[test]
 fn m_srai_w4_sw() {
-    run_macro("m_SRAI_W4_SW", total_for((0..32).collect::<Vec<i32>>().len()), 4, &[], imm_params(0..32), |p, o| { let _ = p; mm::srai_w4_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), p[0]).outs() });
+    run_macro("m_SRAI_W4_SW", total_for((0..32).collect::<Vec<i32>>().len()), 4, &[], imm_params(0..32), |p, o| { let _ = (p, o); mm::srai_w4_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), p[0]).outs() });
 }
 
 #[test]
 fn m_srai_w4_uw() {
-    run_macro("m_SRAI_W4_UW", total_for((0..32).collect::<Vec<i32>>().len()), 4, &[], imm_params(0..32), |p, o| { let _ = p; mm::srai_w4_uw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), p[0]).outs() });
+    run_macro("m_SRAI_W4_UW", total_for((0..32).collect::<Vec<i32>>().len()), 4, &[], imm_params(0..32), |p, o| { let _ = (p, o); mm::srai_w4_uw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), p[0]).outs() });
 }
 
 #[test]
 fn m_srari_w4_sh() {
-    run_macro("m_SRARI_W4_SH", total_for((0..32).collect::<Vec<i32>>().len()), 4, &[], imm_params(0..32), |p, o| { let _ = p; mm::srari_w4_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), p[0]).outs() });
+    run_macro("m_SRARI_W4_SH", total_for((0..32).collect::<Vec<i32>>().len()), 4, &[], imm_params(0..32), |p, o| { let _ = (p, o); mm::srari_w4_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3]), p[0]).outs() });
 }
 
 #[test]
 fn m_srari_w4_uw() {
-    run_macro("m_SRARI_W4_UW", total_for((0..32).collect::<Vec<i32>>().len()), 4, &[], imm_params(0..32), |p, o| { let _ = p; mm::srari_w4_uw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), p[0]).outs() });
+    run_macro("m_SRARI_W4_UW", total_for((0..32).collect::<Vec<i32>>().len()), 4, &[], imm_params(0..32), |p, o| { let _ = (p, o); mm::srari_w4_uw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), p[0]).outs() });
 }
 
 #[test]
 fn m_srari_w4_sw() {
-    run_macro("m_SRARI_W4_SW", total_for((0..32).collect::<Vec<i32>>().len()), 4, &[], imm_params(0..32), |p, o| { let _ = p; mm::srari_w4_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), p[0]).outs() });
+    run_macro("m_SRARI_W4_SW", total_for((0..32).collect::<Vec<i32>>().len()), 4, &[], imm_params(0..32), |p, o| { let _ = (p, o); mm::srari_w4_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), p[0]).outs() });
 }
 
 #[test]
 fn m_srar_d2_sw() {
-    run_macro("m_SRAR_D2_SW", 2048, 3, &[], no_params(), |p, o| { let _ = p; mm::srar_d2_sw(v(o[0]), v(o[1]), v(o[2])).outs() });
+    run_macro("m_SRAR_D2_SW", 2048, 3, &[], no_params(), |p, o| { let _ = (p, o); mm::srar_d2_sw(v(o[0]), v(o[1]), v(o[2])).outs() });
 }
 
 #[test]
 fn m_srar_d2_sd() {
-    run_macro("m_SRAR_D2_SD", 2048, 3, &[], no_params(), |p, o| { let _ = p; mm::srar_d2_sd(v(o[0]), v(o[1]), v(o[2])).outs() });
+    run_macro("m_SRAR_D2_SD", 2048, 3, &[], no_params(), |p, o| { let _ = (p, o); mm::srar_d2_sd(v(o[0]), v(o[1]), v(o[2])).outs() });
 }
 
 #[test]
 fn m_srar_d2_ud() {
-    run_macro("m_SRAR_D2_UD", 2048, 3, &[], no_params(), |p, o| { let _ = p; mm::srar_d2_ud(v(o[0]), v(o[1]), v(o[2])).outs() });
+    run_macro("m_SRAR_D2_UD", 2048, 3, &[], no_params(), |p, o| { let _ = (p, o); mm::srar_d2_ud(v(o[0]), v(o[1]), v(o[2])).outs() });
 }
 
 #[test]
 fn m_srar_d4_sd() {
-    run_macro("m_SRAR_D4_SD", 2048, 5, &[], no_params(), |p, o| { let _ = p; mm::srar_d4_sd(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4])).outs() });
+    run_macro("m_SRAR_D4_SD", 2048, 5, &[], no_params(), |p, o| { let _ = (p, o); mm::srar_d4_sd(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4])).outs() });
 }
 
 #[test]
 fn m_srar_d4_ud() {
-    run_macro("m_SRAR_D4_UD", 2048, 5, &[], no_params(), |p, o| { let _ = p; mm::srar_d4_ud(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4])).outs() });
+    run_macro("m_SRAR_D4_UD", 2048, 5, &[], no_params(), |p, o| { let _ = (p, o); mm::srar_d4_ud(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4])).outs() });
 }
 
 #[test]
 fn m_addvi_h2_sh() {
-    run_macro("m_ADDVI_H2_SH", total_for((0..32).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..32), |p, o| { let _ = p; mm::addvi_h2_sh(v(o[0]), p[0], v(o[1]), (p[0] ^ 21) & 31).outs() });
+    run_macro("m_ADDVI_H2_SH", total_for((0..32).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..32), |p, o| { let _ = (p, o); mm::addvi_h2_sh(v(o[0]), p[0], v(o[1]), (p[0] ^ 21) & 31).outs() });
 }
 
 #[test]
 fn m_addvi_h2_uh() {
-    run_macro("m_ADDVI_H2_UH", total_for((0..32).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..32), |p, o| { let _ = p; mm::addvi_h2_uh(v(o[0]), p[0], v(o[1]), (p[0] ^ 21) & 31).outs() });
+    run_macro("m_ADDVI_H2_UH", total_for((0..32).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..32), |p, o| { let _ = (p, o); mm::addvi_h2_uh(v(o[0]), p[0], v(o[1]), (p[0] ^ 21) & 31).outs() });
 }
 
 #[test]
 fn m_addvi_w2_sw() {
-    run_macro("m_ADDVI_W2_SW", total_for((0..32).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..32), |p, o| { let _ = p; mm::addvi_w2_sw(v(o[0]), p[0], v(o[1]), (p[0] ^ 21) & 31).outs() });
+    run_macro("m_ADDVI_W2_SW", total_for((0..32).collect::<Vec<i32>>().len()), 2, &[], imm_params(0..32), |p, o| { let _ = (p, o); mm::addvi_w2_sw(v(o[0]), p[0], v(o[1]), (p[0] ^ 21) & 31).outs() });
 }
 
 #[test]
 fn m_dotp_sb2_sh() {
-    run_macro("m_DOTP_SB2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::dotp_sb2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_DOTP_SB2_SH", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::dotp_sb2_sh(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_dotp_sh2_sw() {
-    run_macro("m_DOTP_SH2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::dotp_sh2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_DOTP_SH2_SW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::dotp_sh2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_dotp_uw2_ud() {
-    run_macro("m_DOTP_UW2_UD", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::dotp_uw2_ud(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_DOTP_UW2_UD", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::dotp_uw2_ud(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_dpadd_sh2_sw() {
-    run_macro("m_DPADD_SH2_SW", 2048, 6, &[], no_params(), |p, o| { let _ = p; mm::dpadd_sh2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5])).outs() });
+    run_macro("m_DPADD_SH2_SW", 2048, 6, &[], no_params(), |p, o| { let _ = (p, o); mm::dpadd_sh2_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5])).outs() });
 }
 
 #[test]
 fn m_aver_ub2_ub() {
-    run_macro("m_AVER_UB2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::aver_ub2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_AVER_UB2_UB", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::aver_ub2_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_clip_sh_0_255() {
-    run_macro("m_CLIP_SH_0_255", 2048, 1, &[], no_params(), |p, o| { let _ = p; mm::clip_sh_0_255(v(o[0])).outs() });
+    run_macro("m_CLIP_SH_0_255", 2048, 1, &[], no_params(), |p, o| { let _ = (p, o); mm::clip_sh_0_255(v(o[0])).outs() });
 }
 
 #[test]
 fn m_clip_uh_0_255() {
-    run_macro("m_CLIP_UH_0_255", 2048, 1, &[], no_params(), |p, o| { let _ = p; mm::clip_uh_0_255(v(o[0])).outs() });
+    run_macro("m_CLIP_UH_0_255", 2048, 1, &[], no_params(), |p, o| { let _ = (p, o); mm::clip_uh_0_255(v(o[0])).outs() });
 }
 
 #[test]
 fn m_clip_sw_0_255() {
-    run_macro("m_CLIP_SW_0_255", 2048, 1, &[], no_params(), |p, o| { let _ = p; mm::clip_sw_0_255(v(o[0])).outs() });
+    run_macro("m_CLIP_SW_0_255", 2048, 1, &[], no_params(), |p, o| { let _ = (p, o); mm::clip_sw_0_255(v(o[0])).outs() });
 }
 
 #[test]
 fn m_clip_sh2_0_255() {
-    run_macro("m_CLIP_SH2_0_255", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::clip_sh2_0_255(v(o[0]), v(o[1])).outs() });
+    run_macro("m_CLIP_SH2_0_255", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::clip_sh2_0_255(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_clip_uh2_0_255() {
-    run_macro("m_CLIP_UH2_0_255", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::clip_uh2_0_255(v(o[0]), v(o[1])).outs() });
+    run_macro("m_CLIP_UH2_0_255", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::clip_uh2_0_255(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_clip_sh4_0_255() {
-    run_macro("m_CLIP_SH4_0_255", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::clip_sh4_0_255(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_CLIP_SH4_0_255", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::clip_sh4_0_255(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_clip_sw4_0_255() {
-    run_macro("m_CLIP_SW4_0_255", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::clip_sw4_0_255(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_CLIP_SW4_0_255", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::clip_sw4_0_255(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_hadd_sw_s32() {
-    run_macro("m_HADD_SW_S32", 2048, 1, &[], no_params(), |p, o| { let _ = p; scalar32(mm::hadd_sw_s32(V4i32::from_bytes(o[0])) as u32).outs() });
+    run_macro("m_HADD_SW_S32", 2048, 1, &[], no_params(), |p, o| { let _ = (p, o); scalar32(mm::hadd_sw_s32(V4i32::from_bytes(o[0])) as u32).outs() });
 }
 
 #[test]
 fn m_hadd_sh_s32() {
-    run_macro("m_HADD_SH_S32", 2048, 1, &[], no_params(), |p, o| { let _ = p; scalar32(mm::hadd_sh_s32(V8i16::from_bytes(o[0])) as u32).outs() });
+    run_macro("m_HADD_SH_S32", 2048, 1, &[], no_params(), |p, o| { let _ = (p, o); scalar32(mm::hadd_sh_s32(V8i16::from_bytes(o[0])) as u32).outs() });
 }
 
 #[test]
 fn m_hadd_uh_u32() {
-    run_macro("m_HADD_UH_U32", 2048, 1, &[], no_params(), |p, o| { let _ = p; scalar32(mm::hadd_uh_u32(V8u16::from_bytes(o[0])) as u32).outs() });
+    run_macro("m_HADD_UH_U32", 2048, 1, &[], no_params(), |p, o| { let _ = (p, o); scalar32(mm::hadd_uh_u32(V8u16::from_bytes(o[0])) as u32).outs() });
 }
 
 #[test]
 fn m_hadd_sh2_sw() {
-    run_macro("m_HADD_SH2_SW", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::hadd_sh2_sw(v(o[0]), v(o[1])).outs() });
+    run_macro("m_HADD_SH2_SW", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::hadd_sh2_sw(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_hadd_sh4_sw() {
-    run_macro("m_HADD_SH4_SW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::hadd_sh4_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_HADD_SH4_SW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::hadd_sh4_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_hsub_ub2_uh() {
-    run_macro("m_HSUB_UB2_UH", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::hsub_ub2_uh(v(o[0]), v(o[1])).outs() });
+    run_macro("m_HSUB_UB2_UH", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::hsub_ub2_uh(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_hsub_ub2_sh() {
-    run_macro("m_HSUB_UB2_SH", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::hsub_ub2_sh(v(o[0]), v(o[1])).outs() });
+    run_macro("m_HSUB_UB2_SH", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::hsub_ub2_sh(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_hsub_ub2_sw() {
-    run_macro("m_HSUB_UB2_SW", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::hsub_ub2_sw(v(o[0]), v(o[1])).outs() });
+    run_macro("m_HSUB_UB2_SW", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::hsub_ub2_sw(v(o[0]), v(o[1])).outs() });
 }
 
 #[test]
 fn m_insert_w2_ub() {
-    run_macro("m_INSERT_W2_UB", 2048, 1, &[], gp_params(4), |p, o| { let _ = p; mm::insert_w2_ub(p[0] as u32, p[1] as u32, v(o[0])).outs() });
+    run_macro("m_INSERT_W2_UB", 2048, 1, &[], gp_params(4), |p, o| { let _ = (p, o); mm::insert_w2_ub(p[0] as u32, p[1] as u32, v(o[0])).outs() });
 }
 
 #[test]
 fn m_insert_w2_sb() {
-    run_macro("m_INSERT_W2_SB", 2048, 1, &[], gp_params(4), |p, o| { let _ = p; mm::insert_w2_sb(p[0] as u32, p[1] as u32, v(o[0])).outs() });
+    run_macro("m_INSERT_W2_SB", 2048, 1, &[], gp_params(4), |p, o| { let _ = (p, o); mm::insert_w2_sb(p[0] as u32, p[1] as u32, v(o[0])).outs() });
 }
 
 #[test]
 fn m_insert_w4_ub() {
-    run_macro("m_INSERT_W4_UB", 2048, 1, &[], gp_params(4), |p, o| { let _ = p; mm::insert_w4_ub(p[0] as u32, p[1] as u32, p[2] as u32, p[3] as u32, v(o[0])).outs() });
+    run_macro("m_INSERT_W4_UB", 2048, 1, &[], gp_params(4), |p, o| { let _ = (p, o); mm::insert_w4_ub(p[0] as u32, p[1] as u32, p[2] as u32, p[3] as u32, v(o[0])).outs() });
 }
 
 #[test]
 fn m_insert_w4_sb() {
-    run_macro("m_INSERT_W4_SB", 2048, 1, &[], gp_params(4), |p, o| { let _ = p; mm::insert_w4_sb(p[0] as u32, p[1] as u32, p[2] as u32, p[3] as u32, v(o[0])).outs() });
+    run_macro("m_INSERT_W4_SB", 2048, 1, &[], gp_params(4), |p, o| { let _ = (p, o); mm::insert_w4_sb(p[0] as u32, p[1] as u32, p[2] as u32, p[3] as u32, v(o[0])).outs() });
 }
 
 #[test]
 fn m_insert_w4_sw() {
-    run_macro("m_INSERT_W4_SW", 2048, 1, &[], gp_params(4), |p, o| { let _ = p; mm::insert_w4_sw(p[0] as u32, p[1] as u32, p[2] as u32, p[3] as u32, v(o[0])).outs() });
+    run_macro("m_INSERT_W4_SW", 2048, 1, &[], gp_params(4), |p, o| { let _ = (p, o); mm::insert_w4_sw(p[0] as u32, p[1] as u32, p[2] as u32, p[3] as u32, v(o[0])).outs() });
 }
 
 #[test]
 fn m_insert_d2_ub() {
-    run_macro("m_INSERT_D2_UB", 2048, 1, &[], gp_params(4), |p, o| { let _ = p; mm::insert_d2_ub(((p[1] as u32 as u64) << 32) | p[0] as u32 as u64, ((p[3] as u32 as u64) << 32) | p[2] as u32 as u64, v(o[0])).outs() });
+    run_macro("m_INSERT_D2_UB", 2048, 1, &[], gp_params(4), |p, o| { let _ = (p, o); mm::insert_d2_ub(((p[1] as u32 as u64) << 32) | p[0] as u32 as u64, ((p[3] as u32 as u64) << 32) | p[2] as u32 as u64, v(o[0])).outs() });
 }
 
 #[test]
 fn m_insert_d2_sb() {
-    run_macro("m_INSERT_D2_SB", 2048, 1, &[], gp_params(4), |p, o| { let _ = p; mm::insert_d2_sb(((p[1] as u32 as u64) << 32) | p[0] as u32 as u64, ((p[3] as u32 as u64) << 32) | p[2] as u32 as u64, v(o[0])).outs() });
+    run_macro("m_INSERT_D2_SB", 2048, 1, &[], gp_params(4), |p, o| { let _ = (p, o); mm::insert_d2_sb(((p[1] as u32 as u64) << 32) | p[0] as u32 as u64, ((p[3] as u32 as u64) << 32) | p[2] as u32 as u64, v(o[0])).outs() });
 }
 
 #[test]
 fn m_fill_w2_sw() {
-    run_macro("m_FILL_W2_SW", 2048, 0, &[], gp_params(4), |p, o| { let _ = p; mm::fill_w2_sw(p[0], p[1]).outs() });
+    run_macro("m_FILL_W2_SW", 2048, 0, &[], gp_params(4), |p, o| { let _ = (p, o); mm::fill_w2_sw(p[0], p[1]).outs() });
 }
 
 #[test]
 fn m_unpck_r_sh_sw() {
-    run_macro("m_UNPCK_R_SH_SW", 2048, 1, &[], no_params(), |p, o| { let _ = p; mm::unpck_r_sh_sw(v(o[0])).outs() });
+    run_macro("m_UNPCK_R_SH_SW", 2048, 1, &[], no_params(), |p, o| { let _ = (p, o); mm::unpck_r_sh_sw(v(o[0])).outs() });
 }
 
 #[test]
 fn m_unpck_sh_sw() {
-    run_macro("m_UNPCK_SH_SW", 2048, 1, &[], no_params(), |p, o| { let _ = p; mm::unpck_sh_sw(v(o[0])).outs() });
+    run_macro("m_UNPCK_SH_SW", 2048, 1, &[], no_params(), |p, o| { let _ = (p, o); mm::unpck_sh_sw(v(o[0])).outs() });
 }
 
 #[test]
 fn m_transpose4x4_sw_sw() {
-    run_macro("m_TRANSPOSE4x4_SW_SW", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::transpose4x4_sw_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
+    run_macro("m_TRANSPOSE4x4_SW_SW", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::transpose4x4_sw_sw(v(o[0]), v(o[1]), v(o[2]), v(o[3])).outs() });
 }
 
 #[test]
 fn m_transpose16x4_ub_ub() {
-    run_macro("m_TRANSPOSE16x4_UB_UB", 2048, 16, &[], no_params(), |p, o| { let _ = p; mm::transpose16x4_ub_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7]), v(o[8]), v(o[9]), v(o[10]), v(o[11]), v(o[12]), v(o[13]), v(o[14]), v(o[15])).outs() });
+    run_macro("m_TRANSPOSE16x4_UB_UB", 2048, 16, &[], no_params(), |p, o| { let _ = (p, o); mm::transpose16x4_ub_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7]), v(o[8]), v(o[9]), v(o[10]), v(o[11]), v(o[12]), v(o[13]), v(o[14]), v(o[15])).outs() });
 }
 
 #[test]
 fn m_transpose16x8_ub_ub() {
-    run_macro("m_TRANSPOSE16x8_UB_UB", 2048, 16, &[], no_params(), |p, o| { let _ = p; mm::transpose16x8_ub_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7]), v(o[8]), v(o[9]), v(o[10]), v(o[11]), v(o[12]), v(o[13]), v(o[14]), v(o[15])).outs() });
+    run_macro("m_TRANSPOSE16x8_UB_UB", 2048, 16, &[], no_params(), |p, o| { let _ = (p, o); mm::transpose16x8_ub_ub(v(o[0]), v(o[1]), v(o[2]), v(o[3]), v(o[4]), v(o[5]), v(o[6]), v(o[7]), v(o[8]), v(o[9]), v(o[10]), v(o[11]), v(o[12]), v(o[13]), v(o[14]), v(o[15])).outs() });
 }
 
 #[test]
 fn m_add2_sw() {
-    run_macro("m_ADD2_sw", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::add2(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3])).outs() });
+    run_macro("m_ADD2_sw", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::add2(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3])).outs() });
 }
 
 #[test]
 fn m_add4_sw() {
-    run_macro("m_ADD4_sw", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::add4(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3]), V4i32::from_bytes(o[4]), V4i32::from_bytes(o[5]), V4i32::from_bytes(o[6]), V4i32::from_bytes(o[7])).outs() });
+    run_macro("m_ADD4_sw", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::add4(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3]), V4i32::from_bytes(o[4]), V4i32::from_bytes(o[5]), V4i32::from_bytes(o[6]), V4i32::from_bytes(o[7])).outs() });
 }
 
 #[test]
 fn m_sub2_sw() {
-    run_macro("m_SUB2_sw", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::sub2(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3])).outs() });
+    run_macro("m_SUB2_sw", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::sub2(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3])).outs() });
 }
 
 #[test]
 fn m_sub3_sw() {
-    run_macro("m_SUB3_sw", 2048, 6, &[], no_params(), |p, o| { let _ = p; mm::sub3(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3]), V4i32::from_bytes(o[4]), V4i32::from_bytes(o[5])).outs() });
+    run_macro("m_SUB3_sw", 2048, 6, &[], no_params(), |p, o| { let _ = (p, o); mm::sub3(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3]), V4i32::from_bytes(o[4]), V4i32::from_bytes(o[5])).outs() });
 }
 
 #[test]
 fn m_sub4_sw() {
-    run_macro("m_SUB4_sw", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::sub4(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3]), V4i32::from_bytes(o[4]), V4i32::from_bytes(o[5]), V4i32::from_bytes(o[6]), V4i32::from_bytes(o[7])).outs() });
+    run_macro("m_SUB4_sw", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::sub4(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3]), V4i32::from_bytes(o[4]), V4i32::from_bytes(o[5]), V4i32::from_bytes(o[6]), V4i32::from_bytes(o[7])).outs() });
 }
 
 #[test]
 fn m_addsub2_sw() {
-    run_macro("m_ADDSUB2_sw", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::addsub2(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1])).outs() });
+    run_macro("m_ADDSUB2_sw", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::addsub2(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1])).outs() });
 }
 
 #[test]
 fn m_mul2_sw() {
-    run_macro("m_MUL2_sw", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::mul2(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3])).outs() });
+    run_macro("m_MUL2_sw", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::mul2(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3])).outs() });
 }
 
 #[test]
 fn m_mul4_sw() {
-    run_macro("m_MUL4_sw", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::mul4(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3]), V4i32::from_bytes(o[4]), V4i32::from_bytes(o[5]), V4i32::from_bytes(o[6]), V4i32::from_bytes(o[7])).outs() });
+    run_macro("m_MUL4_sw", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::mul4(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3]), V4i32::from_bytes(o[4]), V4i32::from_bytes(o[5]), V4i32::from_bytes(o[6]), V4i32::from_bytes(o[7])).outs() });
 }
 
 #[test]
 fn m_butterfly_4_sw() {
-    run_macro("m_BUTTERFLY_4_sw", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::butterfly_4(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3])).outs() });
+    run_macro("m_BUTTERFLY_4_sw", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::butterfly_4(V4i32::from_bytes(o[0]), V4i32::from_bytes(o[1]), V4i32::from_bytes(o[2]), V4i32::from_bytes(o[3])).outs() });
 }
 
 #[test]
 fn m_add2_sh() {
-    run_macro("m_ADD2_sh", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::add2(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3])).outs() });
+    run_macro("m_ADD2_sh", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::add2(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3])).outs() });
 }
 
 #[test]
 fn m_add4_sh() {
-    run_macro("m_ADD4_sh", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::add4(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3]), V8i16::from_bytes(o[4]), V8i16::from_bytes(o[5]), V8i16::from_bytes(o[6]), V8i16::from_bytes(o[7])).outs() });
+    run_macro("m_ADD4_sh", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::add4(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3]), V8i16::from_bytes(o[4]), V8i16::from_bytes(o[5]), V8i16::from_bytes(o[6]), V8i16::from_bytes(o[7])).outs() });
 }
 
 #[test]
 fn m_sub2_sh() {
-    run_macro("m_SUB2_sh", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::sub2(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3])).outs() });
+    run_macro("m_SUB2_sh", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::sub2(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3])).outs() });
 }
 
 #[test]
 fn m_sub3_sh() {
-    run_macro("m_SUB3_sh", 2048, 6, &[], no_params(), |p, o| { let _ = p; mm::sub3(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3]), V8i16::from_bytes(o[4]), V8i16::from_bytes(o[5])).outs() });
+    run_macro("m_SUB3_sh", 2048, 6, &[], no_params(), |p, o| { let _ = (p, o); mm::sub3(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3]), V8i16::from_bytes(o[4]), V8i16::from_bytes(o[5])).outs() });
 }
 
 #[test]
 fn m_sub4_sh() {
-    run_macro("m_SUB4_sh", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::sub4(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3]), V8i16::from_bytes(o[4]), V8i16::from_bytes(o[5]), V8i16::from_bytes(o[6]), V8i16::from_bytes(o[7])).outs() });
+    run_macro("m_SUB4_sh", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::sub4(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3]), V8i16::from_bytes(o[4]), V8i16::from_bytes(o[5]), V8i16::from_bytes(o[6]), V8i16::from_bytes(o[7])).outs() });
 }
 
 #[test]
 fn m_addsub2_sh() {
-    run_macro("m_ADDSUB2_sh", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::addsub2(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1])).outs() });
+    run_macro("m_ADDSUB2_sh", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::addsub2(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1])).outs() });
 }
 
 #[test]
 fn m_mul2_sh() {
-    run_macro("m_MUL2_sh", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::mul2(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3])).outs() });
+    run_macro("m_MUL2_sh", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::mul2(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3])).outs() });
 }
 
 #[test]
 fn m_mul4_sh() {
-    run_macro("m_MUL4_sh", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::mul4(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3]), V8i16::from_bytes(o[4]), V8i16::from_bytes(o[5]), V8i16::from_bytes(o[6]), V8i16::from_bytes(o[7])).outs() });
+    run_macro("m_MUL4_sh", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::mul4(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3]), V8i16::from_bytes(o[4]), V8i16::from_bytes(o[5]), V8i16::from_bytes(o[6]), V8i16::from_bytes(o[7])).outs() });
 }
 
 #[test]
 fn m_butterfly_4_sh() {
-    run_macro("m_BUTTERFLY_4_sh", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::butterfly_4(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3])).outs() });
+    run_macro("m_BUTTERFLY_4_sh", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::butterfly_4(V8i16::from_bytes(o[0]), V8i16::from_bytes(o[1]), V8i16::from_bytes(o[2]), V8i16::from_bytes(o[3])).outs() });
 }
 
 #[test]
 fn m_add2_ub() {
-    run_macro("m_ADD2_ub", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::add2(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3])).outs() });
+    run_macro("m_ADD2_ub", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::add2(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3])).outs() });
 }
 
 #[test]
 fn m_add4_ub() {
-    run_macro("m_ADD4_ub", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::add4(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3]), V16u8::from_bytes(o[4]), V16u8::from_bytes(o[5]), V16u8::from_bytes(o[6]), V16u8::from_bytes(o[7])).outs() });
+    run_macro("m_ADD4_ub", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::add4(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3]), V16u8::from_bytes(o[4]), V16u8::from_bytes(o[5]), V16u8::from_bytes(o[6]), V16u8::from_bytes(o[7])).outs() });
 }
 
 #[test]
 fn m_sub2_ub() {
-    run_macro("m_SUB2_ub", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::sub2(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3])).outs() });
+    run_macro("m_SUB2_ub", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::sub2(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3])).outs() });
 }
 
 #[test]
 fn m_sub3_ub() {
-    run_macro("m_SUB3_ub", 2048, 6, &[], no_params(), |p, o| { let _ = p; mm::sub3(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3]), V16u8::from_bytes(o[4]), V16u8::from_bytes(o[5])).outs() });
+    run_macro("m_SUB3_ub", 2048, 6, &[], no_params(), |p, o| { let _ = (p, o); mm::sub3(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3]), V16u8::from_bytes(o[4]), V16u8::from_bytes(o[5])).outs() });
 }
 
 #[test]
 fn m_sub4_ub() {
-    run_macro("m_SUB4_ub", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::sub4(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3]), V16u8::from_bytes(o[4]), V16u8::from_bytes(o[5]), V16u8::from_bytes(o[6]), V16u8::from_bytes(o[7])).outs() });
+    run_macro("m_SUB4_ub", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::sub4(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3]), V16u8::from_bytes(o[4]), V16u8::from_bytes(o[5]), V16u8::from_bytes(o[6]), V16u8::from_bytes(o[7])).outs() });
 }
 
 #[test]
 fn m_addsub2_ub() {
-    run_macro("m_ADDSUB2_ub", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::addsub2(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1])).outs() });
+    run_macro("m_ADDSUB2_ub", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::addsub2(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1])).outs() });
 }
 
 #[test]
 fn m_mul2_ub() {
-    run_macro("m_MUL2_ub", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::mul2(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3])).outs() });
+    run_macro("m_MUL2_ub", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::mul2(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3])).outs() });
 }
 
 #[test]
 fn m_mul4_ub() {
-    run_macro("m_MUL4_ub", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::mul4(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3]), V16u8::from_bytes(o[4]), V16u8::from_bytes(o[5]), V16u8::from_bytes(o[6]), V16u8::from_bytes(o[7])).outs() });
+    run_macro("m_MUL4_ub", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::mul4(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3]), V16u8::from_bytes(o[4]), V16u8::from_bytes(o[5]), V16u8::from_bytes(o[6]), V16u8::from_bytes(o[7])).outs() });
 }
 
 #[test]
 fn m_butterfly_4_ub() {
-    run_macro("m_BUTTERFLY_4_ub", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::butterfly_4(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3])).outs() });
+    run_macro("m_BUTTERFLY_4_ub", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::butterfly_4(V16u8::from_bytes(o[0]), V16u8::from_bytes(o[1]), V16u8::from_bytes(o[2]), V16u8::from_bytes(o[3])).outs() });
 }
 
 #[test]
 fn m_add2_sd() {
-    run_macro("m_ADD2_sd", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::add2(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3])).outs() });
+    run_macro("m_ADD2_sd", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::add2(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3])).outs() });
 }
 
 #[test]
 fn m_add4_sd() {
-    run_macro("m_ADD4_sd", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::add4(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3]), V2i64::from_bytes(o[4]), V2i64::from_bytes(o[5]), V2i64::from_bytes(o[6]), V2i64::from_bytes(o[7])).outs() });
+    run_macro("m_ADD4_sd", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::add4(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3]), V2i64::from_bytes(o[4]), V2i64::from_bytes(o[5]), V2i64::from_bytes(o[6]), V2i64::from_bytes(o[7])).outs() });
 }
 
 #[test]
 fn m_sub2_sd() {
-    run_macro("m_SUB2_sd", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::sub2(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3])).outs() });
+    run_macro("m_SUB2_sd", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::sub2(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3])).outs() });
 }
 
 #[test]
 fn m_sub3_sd() {
-    run_macro("m_SUB3_sd", 2048, 6, &[], no_params(), |p, o| { let _ = p; mm::sub3(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3]), V2i64::from_bytes(o[4]), V2i64::from_bytes(o[5])).outs() });
+    run_macro("m_SUB3_sd", 2048, 6, &[], no_params(), |p, o| { let _ = (p, o); mm::sub3(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3]), V2i64::from_bytes(o[4]), V2i64::from_bytes(o[5])).outs() });
 }
 
 #[test]
 fn m_sub4_sd() {
-    run_macro("m_SUB4_sd", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::sub4(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3]), V2i64::from_bytes(o[4]), V2i64::from_bytes(o[5]), V2i64::from_bytes(o[6]), V2i64::from_bytes(o[7])).outs() });
+    run_macro("m_SUB4_sd", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::sub4(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3]), V2i64::from_bytes(o[4]), V2i64::from_bytes(o[5]), V2i64::from_bytes(o[6]), V2i64::from_bytes(o[7])).outs() });
 }
 
 #[test]
 fn m_addsub2_sd() {
-    run_macro("m_ADDSUB2_sd", 2048, 2, &[], no_params(), |p, o| { let _ = p; mm::addsub2(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1])).outs() });
+    run_macro("m_ADDSUB2_sd", 2048, 2, &[], no_params(), |p, o| { let _ = (p, o); mm::addsub2(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1])).outs() });
 }
 
 #[test]
 fn m_mul2_sd() {
-    run_macro("m_MUL2_sd", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::mul2(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3])).outs() });
+    run_macro("m_MUL2_sd", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::mul2(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3])).outs() });
 }
 
 #[test]
 fn m_mul4_sd() {
-    run_macro("m_MUL4_sd", 2048, 8, &[], no_params(), |p, o| { let _ = p; mm::mul4(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3]), V2i64::from_bytes(o[4]), V2i64::from_bytes(o[5]), V2i64::from_bytes(o[6]), V2i64::from_bytes(o[7])).outs() });
+    run_macro("m_MUL4_sd", 2048, 8, &[], no_params(), |p, o| { let _ = (p, o); mm::mul4(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3]), V2i64::from_bytes(o[4]), V2i64::from_bytes(o[5]), V2i64::from_bytes(o[6]), V2i64::from_bytes(o[7])).outs() });
 }
 
 #[test]
 fn m_butterfly_4_sd() {
-    run_macro("m_BUTTERFLY_4_sd", 2048, 4, &[], no_params(), |p, o| { let _ = p; mm::butterfly_4(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3])).outs() });
+    run_macro("m_BUTTERFLY_4_sd", 2048, 4, &[], no_params(), |p, o| { let _ = (p, o); mm::butterfly_4(V2i64::from_bytes(o[0]), V2i64::from_bytes(o[1]), V2i64::from_bytes(o[2]), V2i64::from_bytes(o[3])).outs() });
 }
 // GENERATED-END
+
+// ---------------------------------------------------------------------------------------------------------------
+// Memory macros (LD_*, ST_*, LW, SW4, ST4x4_UB, ADDBLK_ST4x4_UB, ...): case buffer = 256-byte memory region, input
+// vector slots at 256.., output slots at 384.. (see g_msa_core.c).
+const MEM_IN: usize = 256;
+const MEM_OUT: usize = 384;
+const MEM_BUF: usize = 512;
+
+/// Element types of the C pointer the macro is applied to (native-endian memory image).
+trait Elem: Copy + webp::dsp::msa::MsaMem {
+    fn from_ne(b: &[u8]) -> Self;
+    fn put_ne(self, out: &mut Vec<u8>);
+}
+macro_rules! elem_impl {
+    ($($t:ty),*) => {$(impl Elem for $t {
+        fn from_ne(b: &[u8]) -> Self { <$t>::from_ne_bytes(b.try_into().unwrap()) }
+        fn put_ne(self, out: &mut Vec<u8>) { out.extend_from_slice(&self.to_ne_bytes()) }
+    })*};
+}
+elem_impl!(u8, i8, u16, i16, u32, i32);
+fn elems<T: Elem>(reg: &[u8]) -> Vec<T> {
+    reg.chunks_exact(core::mem::size_of::<T>()).map(T::from_ne).collect()
+}
+fn put_elems<T: Elem>(reg: &mut Vec<u8>, m: &[T]) {
+    let mut out = Vec::with_capacity(reg.len());
+    for &e in m {
+        e.put_ne(&mut out);
+    }
+    *reg = out;
+}
+
+struct Scalar64(u64);
+fn scalar64(v: u64) -> Scalar64 {
+    Scalar64(v)
+}
+impl Outs for Scalar64 {
+    fn outs(self) -> Vec<[u8; 16]> {
+        let mut o = [0u8; 16];
+        o[..8].copy_from_slice(&self.0.to_le_bytes());
+        vec![o]
+    }
+}
+struct Words4([u32; 4]);
+fn words4(r: (u32, u32, u32, u32)) -> Words4 {
+    Words4([r.0, r.1, r.2, r.3])
+}
+impl Outs for Words4 {
+    fn outs(self) -> Vec<[u8; 16]> {
+        let mut o = [0u8; 16];
+        for (i, w) in self.0.iter().enumerate() {
+            o[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
+        }
+        vec![o]
+    }
+}
+
+/// Access pattern of a memory macro: `rows` accesses of `width` bytes at byte positions `base + k * stride`.
+struct MemShape {
+    es: usize,
+    rows: usize,
+    width: usize,
+    align: usize,
+    strides: &'static [i32],
+    byte_unit: bool,
+}
+enum MemExtra {
+    /// params[2] in `0..n` (a selector of a compile-time variant of the macro).
+    Sel(i32),
+    /// `n` random GP-register values in params[2..].
+    Gp(usize),
+}
+
+fn run_mem(
+    name: &str,
+    shape: &MemShape,
+    extra: MemExtra,
+    f: impl Fn(&[i32], &mut Vec<u8>, &[[u8; 16]]) -> Vec<[u8; 16]>,
+) {
+    let mut rng = Rng(seed_of(name));
+    let cases: Vec<Case> = (0..2048)
+        .map(|_| {
+            // pick a stride and a base such that every access stays inside the 256-byte region
+            let (base, stride) = loop {
+                let stride = shape.strides[rng.below(shape.strides.len() as u32) as usize] as i64;
+                let slots = (256 - shape.width) / shape.align + 1;
+                let base = (rng.below(slots as u32) as usize * shape.align) as i64;
+                if (0..shape.rows as i64).all(|k| {
+                    let pos = base + k * stride;
+                    pos >= 0 && pos + shape.width as i64 <= 256
+                }) {
+                    break (base, stride);
+                }
+            };
+            let mut p = vec![(base as usize / shape.es) as i32, if shape.byte_unit { stride as i32 } else { stride as i32 / shape.es as i32 }];
+            match extra {
+                MemExtra::Sel(n) => p.push(rng.below(n as u32) as i32),
+                MemExtra::Gp(n) => (0..n).for_each(|_| p.push(rand_gp(&mut rng))),
+            }
+            let mut buf = vec![0u8; MEM_BUF];
+            buf[..256].copy_from_slice(&rng.bytes(256));
+            for k in 0..8 {
+                let x = rand_vec(&mut rng);
+                buf[MEM_IN + k * SLOT..MEM_IN + (k + 1) * SLOT].copy_from_slice(&x);
+            }
+            Case::new(&format!("msa/{name}"), &p, buf)
+        })
+        .collect();
+    let n = compare_with_c(&cases, |c| {
+        let mut reg = c.buf[..256].to_vec();
+        let ins: Vec<[u8; 16]> = (0..8).map(|k| c.buf[MEM_IN + k * SLOT..MEM_IN + (k + 1) * SLOT].try_into().unwrap()).collect();
+        let outs = f(&c.params, &mut reg, &ins);
+        let mut out = c.buf.clone();
+        out[..256].copy_from_slice(&reg);
+        for (k, o) in outs.iter().enumerate() {
+            out[MEM_OUT + k * SLOT..MEM_OUT + (k + 1) * SLOT].copy_from_slice(o);
+        }
+        out
+    });
+    println!("{name}: {n} differential cases matched (0 mismatches)");
+}
+
+// MEM-BEGIN (gen_mem.py)
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_ub() {
+    run_mem("mem_LD_UB", &MemShape { es: 1, rows: 1, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u8>(reg);
+        vec![mm::ld_ub(&m, p[0] as usize).to_bytes()]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_ub2() {
+    run_mem("mem_LD_UB2", &MemShape { es: 1, rows: 2, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u8>(reg);
+        mm::ld_ub2(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_ub3() {
+    run_mem("mem_LD_UB3", &MemShape { es: 1, rows: 3, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u8>(reg);
+        mm::ld_ub3(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_ub4() {
+    run_mem("mem_LD_UB4", &MemShape { es: 1, rows: 4, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u8>(reg);
+        mm::ld_ub4(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_ub8() {
+    run_mem("mem_LD_UB8", &MemShape { es: 1, rows: 8, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u8>(reg);
+        mm::ld_ub8(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_sb() {
+    run_mem("mem_LD_SB", &MemShape { es: 1, rows: 1, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<i8>(reg);
+        vec![mm::ld_sb(&m, p[0] as usize).to_bytes()]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_sb2() {
+    run_mem("mem_LD_SB2", &MemShape { es: 1, rows: 2, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<i8>(reg);
+        mm::ld_sb2(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_sb3() {
+    run_mem("mem_LD_SB3", &MemShape { es: 1, rows: 3, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<i8>(reg);
+        mm::ld_sb3(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_sb4() {
+    run_mem("mem_LD_SB4", &MemShape { es: 1, rows: 4, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<i8>(reg);
+        mm::ld_sb4(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_sb8() {
+    run_mem("mem_LD_SB8", &MemShape { es: 1, rows: 8, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<i8>(reg);
+        mm::ld_sb8(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_uh() {
+    run_mem("mem_LD_UH", &MemShape { es: 2, rows: 1, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u16>(reg);
+        vec![mm::ld_uh(&m, p[0] as usize).to_bytes()]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_uh2() {
+    run_mem("mem_LD_UH2", &MemShape { es: 2, rows: 2, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u16>(reg);
+        mm::ld_uh2(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_sh() {
+    run_mem("mem_LD_SH", &MemShape { es: 2, rows: 1, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<i16>(reg);
+        vec![mm::ld_sh(&m, p[0] as usize).to_bytes()]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_sh2() {
+    run_mem("mem_LD_SH2", &MemShape { es: 2, rows: 2, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<i16>(reg);
+        mm::ld_sh2(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_uw() {
+    run_mem("mem_LD_UW", &MemShape { es: 4, rows: 1, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u32>(reg);
+        vec![mm::ld_uw(&m, p[0] as usize).to_bytes()]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_uw2() {
+    run_mem("mem_LD_UW2", &MemShape { es: 4, rows: 2, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u32>(reg);
+        mm::ld_uw2(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_uw3() {
+    run_mem("mem_LD_UW3", &MemShape { es: 4, rows: 3, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u32>(reg);
+        mm::ld_uw3(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_uw4() {
+    run_mem("mem_LD_UW4", &MemShape { es: 4, rows: 4, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u32>(reg);
+        mm::ld_uw4(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_sw() {
+    run_mem("mem_LD_SW", &MemShape { es: 4, rows: 1, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<i32>(reg);
+        vec![mm::ld_sw(&m, p[0] as usize).to_bytes()]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_sw2() {
+    run_mem("mem_LD_SW2", &MemShape { es: 4, rows: 2, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<i32>(reg);
+        mm::ld_sw2(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_sw3() {
+    run_mem("mem_LD_SW3", &MemShape { es: 4, rows: 3, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<i32>(reg);
+        mm::ld_sw3(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_sw4() {
+    run_mem("mem_LD_SW4", &MemShape { es: 4, rows: 4, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<i32>(reg);
+        mm::ld_sw4(&m, p[0] as usize, p[1] as isize).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_ub() {
+    run_mem("mem_ST_UB", &MemShape { es: 1, rows: 1, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        mm::st_ub(v(ins[0]), &mut m, p[0] as usize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_ub2() {
+    run_mem("mem_ST_UB2", &MemShape { es: 1, rows: 2, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        mm::st_ub2(v(ins[0]), v(ins[1]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_ub4() {
+    run_mem("mem_ST_UB4", &MemShape { es: 1, rows: 4, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        mm::st_ub4(v(ins[0]), v(ins[1]), v(ins[2]), v(ins[3]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_ub8() {
+    run_mem("mem_ST_UB8", &MemShape { es: 1, rows: 8, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        mm::st_ub8(v(ins[0]), v(ins[1]), v(ins[2]), v(ins[3]), v(ins[4]), v(ins[5]), v(ins[6]), v(ins[7]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_sb() {
+    run_mem("mem_ST_SB", &MemShape { es: 1, rows: 1, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<i8>(reg);
+        mm::st_sb(v(ins[0]), &mut m, p[0] as usize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_sb2() {
+    run_mem("mem_ST_SB2", &MemShape { es: 1, rows: 2, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<i8>(reg);
+        mm::st_sb2(v(ins[0]), v(ins[1]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_sb4() {
+    run_mem("mem_ST_SB4", &MemShape { es: 1, rows: 4, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<i8>(reg);
+        mm::st_sb4(v(ins[0]), v(ins[1]), v(ins[2]), v(ins[3]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_uh() {
+    run_mem("mem_ST_UH", &MemShape { es: 2, rows: 1, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<u16>(reg);
+        mm::st_uh(v(ins[0]), &mut m, p[0] as usize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_uh2() {
+    run_mem("mem_ST_UH2", &MemShape { es: 2, rows: 2, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<u16>(reg);
+        mm::st_uh2(v(ins[0]), v(ins[1]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_sh() {
+    run_mem("mem_ST_SH", &MemShape { es: 2, rows: 1, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<i16>(reg);
+        mm::st_sh(v(ins[0]), &mut m, p[0] as usize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_sh2() {
+    run_mem("mem_ST_SH2", &MemShape { es: 2, rows: 2, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<i16>(reg);
+        mm::st_sh2(v(ins[0]), v(ins[1]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_uw() {
+    run_mem("mem_ST_UW", &MemShape { es: 4, rows: 1, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<u32>(reg);
+        mm::st_uw(v(ins[0]), &mut m, p[0] as usize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_uw2() {
+    run_mem("mem_ST_UW2", &MemShape { es: 4, rows: 2, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<u32>(reg);
+        mm::st_uw2(v(ins[0]), v(ins[1]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_uw3() {
+    run_mem("mem_ST_UW3", &MemShape { es: 4, rows: 3, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<u32>(reg);
+        mm::st_uw3(v(ins[0]), v(ins[1]), v(ins[2]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_uw4() {
+    run_mem("mem_ST_UW4", &MemShape { es: 4, rows: 4, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<u32>(reg);
+        mm::st_uw4(v(ins[0]), v(ins[1]), v(ins[2]), v(ins[3]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_sw() {
+    run_mem("mem_ST_SW", &MemShape { es: 4, rows: 1, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<i32>(reg);
+        mm::st_sw(v(ins[0]), &mut m, p[0] as usize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_sw2() {
+    run_mem("mem_ST_SW2", &MemShape { es: 4, rows: 2, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<i32>(reg);
+        mm::st_sw2(v(ins[0]), v(ins[1]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_sw3() {
+    run_mem("mem_ST_SW3", &MemShape { es: 4, rows: 3, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<i32>(reg);
+        mm::st_sw3(v(ins[0]), v(ins[1]), v(ins[2]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st_sw4() {
+    run_mem("mem_ST_SW4", &MemShape { es: 4, rows: 4, width: 16, align: 16, strides: &[16,32,48,-16,-32], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<i32>(reg);
+        mm::st_sw4(v(ins[0]), v(ins[1]), v(ins[2]), v(ins[3]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_lw_u8() {
+    run_mem("mem_LW_u8", &MemShape { es: 1, rows: 1, width: 4, align: 1, strides: &[0], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u8>(reg);
+        scalar64(mm::lw(&m, p[0] as usize) as u64).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_lw_u32() {
+    run_mem("mem_LW_u32", &MemShape { es: 4, rows: 1, width: 4, align: 4, strides: &[0], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u32>(reg);
+        scalar64(mm::lw(&m, p[0] as usize) as u64).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_lh_u8() {
+    run_mem("mem_LH_u8", &MemShape { es: 1, rows: 1, width: 2, align: 1, strides: &[0], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u8>(reg);
+        scalar64(mm::lh(&m, p[0] as usize) as u64).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_lh_u16() {
+    run_mem("mem_LH_u16", &MemShape { es: 2, rows: 1, width: 2, align: 2, strides: &[0], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u16>(reg);
+        scalar64(mm::lh(&m, p[0] as usize) as u64).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_u8() {
+    run_mem("mem_LD_u8", &MemShape { es: 1, rows: 1, width: 8, align: 1, strides: &[0], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u8>(reg);
+        scalar64(mm::ld(&m, p[0] as usize) as u64).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_ld_u32() {
+    run_mem("mem_LD_u32", &MemShape { es: 4, rows: 1, width: 20, align: 4, strides: &[0], byte_unit: false }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u32>(reg);
+        scalar64(mm::ld(&m, p[0] as usize) as u64).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_sw_u8() {
+    run_mem("mem_SW_u8", &MemShape { es: 1, rows: 1, width: 4, align: 1, strides: &[0], byte_unit: false }, MemExtra::Gp(2), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        mm::sw(p[2] as u32, &mut m, p[0] as usize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_sw_u32() {
+    run_mem("mem_SW_u32", &MemShape { es: 4, rows: 1, width: 4, align: 4, strides: &[0], byte_unit: false }, MemExtra::Gp(2), |p, reg, ins| {
+        let mut m = elems::<u32>(reg);
+        mm::sw(p[2] as u32, &mut m, p[0] as usize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_sh_u8() {
+    run_mem("mem_SH_u8", &MemShape { es: 1, rows: 1, width: 2, align: 1, strides: &[0], byte_unit: false }, MemExtra::Gp(2), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        mm::sh(p[2] as u16, &mut m, p[0] as usize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_sh_u16() {
+    run_mem("mem_SH_u16", &MemShape { es: 2, rows: 1, width: 2, align: 2, strides: &[0], byte_unit: false }, MemExtra::Gp(2), |p, reg, ins| {
+        let mut m = elems::<u16>(reg);
+        mm::sh(p[2] as u16, &mut m, p[0] as usize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_sd_u8() {
+    run_mem("mem_SD_u8", &MemShape { es: 1, rows: 1, width: 8, align: 1, strides: &[0], byte_unit: false }, MemExtra::Gp(2), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        mm::sd(((p[3] as u32 as u64) << 32) | p[2] as u32 as u64, &mut m, p[0] as usize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_sd_u32() {
+    run_mem("mem_SD_u32", &MemShape { es: 4, rows: 1, width: 8, align: 4, strides: &[0], byte_unit: false }, MemExtra::Gp(2), |p, reg, ins| {
+        let mut m = elems::<u32>(reg);
+        mm::sd(((p[3] as u32 as u64) << 32) | p[2] as u32 as u64, &mut m, p[0] as usize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_lw4_u8() {
+    run_mem("mem_LW4_u8", &MemShape { es: 1, rows: 4, width: 4, align: 1, strides: &[4,8,16,32,-4,-8,-16,5,7,12,33,-9], byte_unit: true }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u8>(reg);
+        let r = mm::lw4(&m, p[0] as usize, p[1] as isize);
+        words4(r).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_lw4_u32() {
+    run_mem("mem_LW4_u32", &MemShape { es: 4, rows: 4, width: 4, align: 4, strides: &[4,8,16,32,-4,-8,-16,5,7,12,33,-9], byte_unit: true }, MemExtra::Gp(0), |p, reg, ins| {
+        let m = elems::<u32>(reg);
+        let r = mm::lw4(&m, p[0] as usize, p[1] as isize);
+        words4(r).outs()
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_sw4_u8() {
+    run_mem("mem_SW4_u8", &MemShape { es: 1, rows: 4, width: 4, align: 1, strides: &[4,8,16,32,-4,-8,-16,5,7,12,33,-9], byte_unit: true }, MemExtra::Gp(4), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        mm::sw4(p[2] as u32, p[3] as u32, p[4] as u32, p[5] as u32, &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_sw4_u32() {
+    run_mem("mem_SW4_u32", &MemShape { es: 4, rows: 4, width: 4, align: 4, strides: &[4,8,16,32,-4,-8,-16,5,7,12,33,-9], byte_unit: true }, MemExtra::Gp(4), |p, reg, ins| {
+        let mut m = elems::<u32>(reg);
+        mm::sw4(p[2] as u32, p[3] as u32, p[4] as u32, p[5] as u32, &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_sw3_u8() {
+    run_mem("mem_SW3_u8", &MemShape { es: 1, rows: 3, width: 4, align: 1, strides: &[4,8,16,32,-4,-8,-16,5,7,12,33,-9], byte_unit: true }, MemExtra::Gp(3), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        mm::sw3(p[2] as u32, p[3] as u32, p[4] as u32, &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_sw3_u32() {
+    run_mem("mem_SW3_u32", &MemShape { es: 4, rows: 3, width: 4, align: 4, strides: &[4,8,16,32,-4,-8,-16,5,7,12,33,-9], byte_unit: true }, MemExtra::Gp(3), |p, reg, ins| {
+        let mut m = elems::<u32>(reg);
+        mm::sw3(p[2] as u32, p[3] as u32, p[4] as u32, &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_sw2_u8() {
+    run_mem("mem_SW2_u8", &MemShape { es: 1, rows: 2, width: 4, align: 1, strides: &[4,8,16,32,-4,-8,-16,5,7,12,33,-9], byte_unit: true }, MemExtra::Gp(2), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        mm::sw2(p[2] as u32, p[3] as u32, &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_sw2_u32() {
+    run_mem("mem_SW2_u32", &MemShape { es: 4, rows: 2, width: 4, align: 4, strides: &[4,8,16,32,-4,-8,-16,5,7,12,33,-9], byte_unit: true }, MemExtra::Gp(2), |p, reg, ins| {
+        let mut m = elems::<u32>(reg);
+        mm::sw2(p[2] as u32, p[3] as u32, &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_sd4_u8() {
+    run_mem("mem_SD4_u8", &MemShape { es: 1, rows: 4, width: 8, align: 1, strides: &[4,8,16,32,-4,-8,-16,5,7,12,33,-9], byte_unit: true }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        let q = |i: usize| u64::from_le_bytes(ins[i / 2][(i % 2) * 8..(i % 2) * 8 + 8].try_into().unwrap());
+        mm::sd4(q(0), q(1), q(2), q(3), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_sd4_u32() {
+    run_mem("mem_SD4_u32", &MemShape { es: 4, rows: 4, width: 8, align: 4, strides: &[4,8,16,32,-4,-8,-16,5,7,12,33,-9], byte_unit: true }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<u32>(reg);
+        let q = |i: usize| u64::from_le_bytes(ins[i / 2][(i % 2) * 8..(i % 2) * 8 + 8].try_into().unwrap());
+        mm::sd4(q(0), q(1), q(2), q(3), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st2x4_ub() {
+    run_mem("mem_ST2x4_UB", &MemShape { es: 1, rows: 4, width: 2, align: 1, strides: &[2,4,8,16,-2,-8,3,7,33], byte_unit: true }, MemExtra::Sel(5), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        mm::st2x4_ub(v(ins[0]), p[2], &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st4x4_ub() {
+    run_mem("mem_ST4x4_UB", &MemShape { es: 1, rows: 4, width: 4, align: 1, strides: &[4,8,16,32,-4,-8,5,7,12,33], byte_unit: true }, MemExtra::Sel(5), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        match p[2] {
+            0 => mm::st4x4_ub(v(ins[0]), v(ins[1]), 0, 1, 2, 3, &mut m, p[0] as usize, p[1] as isize),
+            1 => mm::st4x4_ub(v(ins[0]), v(ins[1]), 3, 2, 1, 0, &mut m, p[0] as usize, p[1] as isize),
+            2 => mm::st4x4_ub(v(ins[0]), v(ins[1]), 0, 2, 0, 2, &mut m, p[0] as usize, p[1] as isize),
+            3 => mm::st4x4_ub(v(ins[0]), v(ins[1]), 0, 1, 0, 1, &mut m, p[0] as usize, p[1] as isize),
+            4 => mm::st4x4_ub(v(ins[0]), v(ins[1]), 1, 3, 0, 2, &mut m, p[0] as usize, p[1] as isize),
+            _ => unreachable!(),
+        }
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_st4x8_ub() {
+    run_mem("mem_ST4x8_UB", &MemShape { es: 1, rows: 8, width: 4, align: 1, strides: &[4,8,16,-4,-8,5,7,12], byte_unit: true }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        mm::st4x8_ub(v(ins[0]), v(ins[1]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_addblk_st4x4_ub() {
+    run_mem("mem_ADDBLK_ST4x4_UB", &MemShape { es: 1, rows: 4, width: 4, align: 1, strides: &[4,8,16,32,-4,-8,5,7,12,33], byte_unit: true }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        mm::addblk_st4x4_ub(v(ins[0]), v(ins[1]), v(ins[2]), v(ins[3]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+
+#[test]
+#[allow(unused_variables)]
+fn mem_pckev_st4x4_ub() {
+    run_mem("mem_PCKEV_ST4x4_UB", &MemShape { es: 1, rows: 4, width: 4, align: 1, strides: &[4,8,16,32,-4,-8,5,7,12,33], byte_unit: true }, MemExtra::Gp(0), |p, reg, ins| {
+        let mut m = elems::<u8>(reg);
+        mm::pckev_st4x4_ub(v(ins[0]), v(ins[1]), v(ins[2]), v(ins[3]), &mut m, p[0] as usize, p[1] as isize);
+        put_elems(reg, &m);
+        vec![]
+    });
+}
+// MEM-END

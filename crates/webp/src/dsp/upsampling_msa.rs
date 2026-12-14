@@ -253,13 +253,7 @@ fn pack_rgb565(r: V16u8, g: V16u8, b: V16u8) -> (V16u8, V16u8) {
 // C: src/dsp/upsampling_msa.c:264 (Clip8)
 #[inline]
 fn clip8(v: i32) -> i32 {
-    if v < 0 {
-        0
-    } else if v > 255 {
-        255
-    } else {
-        v
-    }
+    v.clamp(0, 255)
 }
 
 // C: src/dsp/upsampling_msa.c:266 (YuvToRgb): (r, g, b) of the shared formula of the five scalar converters.

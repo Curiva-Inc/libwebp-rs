@@ -2180,12 +2180,750 @@ static void register_macro_handlers(void) {
 }
 // GENERATED-END
 
-// Memory macros (LD_*, ST_*, LW, SW4, ST4x4_UB, ADDBLK_ST4x4_UB, ...): see the second half of this file.
-// MEMORY-HANDLERS
+// Memory macros (LD_*, ST_*, LW, SW4, ST4x4_UB, ADDBLK_ST4x4_UB, ...), handlers "msa/mem_<MACRO>[_<pointer type>]".
+// Case buffer: bytes 0..256 a memory region (copied to an aligned static array, the macro runs on that array and the
+// array is copied back), bytes 256..384 input vector slots 0..8, bytes 384..512 output slots 0..8 (scalar results: the
+// first 8 bytes of slot 0). params: [0] element offset of the C pointer in the region, [1] stride (elements of the
+// pointer type for the typed LD_*/ST_* macros, bytes for LW4/SW*/SD4/ST*x*), then selectors / GP-register values.
+static uint8_t g_region[256] __attribute__((aligned(16)));
+#define MEM_IN 256
+#define MEM_OUT 384
+#define MEMIN(i) ld(buf + MEM_IN, (i))
+#define MOUT(i, v) st(buf + MEM_OUT, (i), (v16u8)(v))
+#define MEM_BEGIN memcpy(g_region, buf, 256)
+#define MEM_END memcpy(buf, g_region, 256)
+
+// MEM-BEGIN (gen_mem.py)
+static void hmem_LD_UB HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint8_t* s = (const uint8_t*)g_region + p[0];
+  v16u8 o = LD_UB(s);
+  MOUT(0, o);
+  MEM_END;
+}
+
+static void hmem_LD_UB2 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint8_t* s = (const uint8_t*)g_region + p[0];
+  v16u8 o0, o1;
+  LD_UB2(s, p[1], o0, o1);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MEM_END;
+}
+
+static void hmem_LD_UB3 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint8_t* s = (const uint8_t*)g_region + p[0];
+  v16u8 o0, o1, o2;
+  LD_UB3(s, p[1], o0, o1, o2);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MOUT(2, o2);
+  MEM_END;
+}
+
+static void hmem_LD_UB4 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint8_t* s = (const uint8_t*)g_region + p[0];
+  v16u8 o0, o1, o2, o3;
+  LD_UB4(s, p[1], o0, o1, o2, o3);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MOUT(2, o2);
+  MOUT(3, o3);
+  MEM_END;
+}
+
+static void hmem_LD_UB8 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint8_t* s = (const uint8_t*)g_region + p[0];
+  v16u8 o0, o1, o2, o3, o4, o5, o6, o7;
+  LD_UB8(s, p[1], o0, o1, o2, o3, o4, o5, o6, o7);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MOUT(2, o2);
+  MOUT(3, o3);
+  MOUT(4, o4);
+  MOUT(5, o5);
+  MOUT(6, o6);
+  MOUT(7, o7);
+  MEM_END;
+}
+
+static void hmem_LD_SB HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const int8_t* s = (const int8_t*)g_region + p[0];
+  v16i8 o = LD_SB(s);
+  MOUT(0, o);
+  MEM_END;
+}
+
+static void hmem_LD_SB2 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const int8_t* s = (const int8_t*)g_region + p[0];
+  v16i8 o0, o1;
+  LD_SB2(s, p[1], o0, o1);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MEM_END;
+}
+
+static void hmem_LD_SB3 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const int8_t* s = (const int8_t*)g_region + p[0];
+  v16i8 o0, o1, o2;
+  LD_SB3(s, p[1], o0, o1, o2);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MOUT(2, o2);
+  MEM_END;
+}
+
+static void hmem_LD_SB4 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const int8_t* s = (const int8_t*)g_region + p[0];
+  v16i8 o0, o1, o2, o3;
+  LD_SB4(s, p[1], o0, o1, o2, o3);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MOUT(2, o2);
+  MOUT(3, o3);
+  MEM_END;
+}
+
+static void hmem_LD_SB8 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const int8_t* s = (const int8_t*)g_region + p[0];
+  v16i8 o0, o1, o2, o3, o4, o5, o6, o7;
+  LD_SB8(s, p[1], o0, o1, o2, o3, o4, o5, o6, o7);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MOUT(2, o2);
+  MOUT(3, o3);
+  MOUT(4, o4);
+  MOUT(5, o5);
+  MOUT(6, o6);
+  MOUT(7, o7);
+  MEM_END;
+}
+
+static void hmem_LD_UH HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint16_t* s = (const uint16_t*)g_region + p[0];
+  v8u16 o = LD_UH(s);
+  MOUT(0, o);
+  MEM_END;
+}
+
+static void hmem_LD_UH2 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint16_t* s = (const uint16_t*)g_region + p[0];
+  v8u16 o0, o1;
+  LD_UH2(s, p[1], o0, o1);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MEM_END;
+}
+
+static void hmem_LD_SH HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const int16_t* s = (const int16_t*)g_region + p[0];
+  v8i16 o = LD_SH(s);
+  MOUT(0, o);
+  MEM_END;
+}
+
+static void hmem_LD_SH2 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const int16_t* s = (const int16_t*)g_region + p[0];
+  v8i16 o0, o1;
+  LD_SH2(s, p[1], o0, o1);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MEM_END;
+}
+
+static void hmem_LD_UW HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint32_t* s = (const uint32_t*)g_region + p[0];
+  v4u32 o = LD_UW(s);
+  MOUT(0, o);
+  MEM_END;
+}
+
+static void hmem_LD_UW2 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint32_t* s = (const uint32_t*)g_region + p[0];
+  v4u32 o0, o1;
+  LD_UW2(s, p[1], o0, o1);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MEM_END;
+}
+
+static void hmem_LD_UW3 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint32_t* s = (const uint32_t*)g_region + p[0];
+  v4u32 o0, o1, o2;
+  LD_UW3(s, p[1], o0, o1, o2);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MOUT(2, o2);
+  MEM_END;
+}
+
+static void hmem_LD_UW4 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint32_t* s = (const uint32_t*)g_region + p[0];
+  v4u32 o0, o1, o2, o3;
+  LD_UW4(s, p[1], o0, o1, o2, o3);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MOUT(2, o2);
+  MOUT(3, o3);
+  MEM_END;
+}
+
+static void hmem_LD_SW HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const int32_t* s = (const int32_t*)g_region + p[0];
+  v4i32 o = LD_SW(s);
+  MOUT(0, o);
+  MEM_END;
+}
+
+static void hmem_LD_SW2 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const int32_t* s = (const int32_t*)g_region + p[0];
+  v4i32 o0, o1;
+  LD_SW2(s, p[1], o0, o1);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MEM_END;
+}
+
+static void hmem_LD_SW3 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const int32_t* s = (const int32_t*)g_region + p[0];
+  v4i32 o0, o1, o2;
+  LD_SW3(s, p[1], o0, o1, o2);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MOUT(2, o2);
+  MEM_END;
+}
+
+static void hmem_LD_SW4 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const int32_t* s = (const int32_t*)g_region + p[0];
+  v4i32 o0, o1, o2, o3;
+  LD_SW4(s, p[1], o0, o1, o2, o3);
+  MOUT(0, o0);
+  MOUT(1, o1);
+  MOUT(2, o2);
+  MOUT(3, o3);
+  MEM_END;
+}
+
+static void hmem_ST_UB HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = (uint8_t*)g_region + p[0];
+  ST_UB((v16u8)MEMIN(0), dst);
+  MEM_END;
+}
+
+static void hmem_ST_UB2 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = (uint8_t*)g_region + p[0];
+  ST_UB2((v16u8)MEMIN(0), (v16u8)MEMIN(1), dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_ST_UB4 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = (uint8_t*)g_region + p[0];
+  ST_UB4((v16u8)MEMIN(0), (v16u8)MEMIN(1), (v16u8)MEMIN(2), (v16u8)MEMIN(3), dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_ST_UB8 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = (uint8_t*)g_region + p[0];
+  ST_UB8((v16u8)MEMIN(0), (v16u8)MEMIN(1), (v16u8)MEMIN(2), (v16u8)MEMIN(3), (v16u8)MEMIN(4), (v16u8)MEMIN(5), (v16u8)MEMIN(6), (v16u8)MEMIN(7), dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_ST_SB HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  int8_t* dst = (int8_t*)g_region + p[0];
+  ST_SB((v16i8)MEMIN(0), dst);
+  MEM_END;
+}
+
+static void hmem_ST_SB2 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  int8_t* dst = (int8_t*)g_region + p[0];
+  ST_SB2((v16i8)MEMIN(0), (v16i8)MEMIN(1), dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_ST_SB4 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  int8_t* dst = (int8_t*)g_region + p[0];
+  ST_SB4((v16i8)MEMIN(0), (v16i8)MEMIN(1), (v16i8)MEMIN(2), (v16i8)MEMIN(3), dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_ST_UH HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint16_t* dst = (uint16_t*)g_region + p[0];
+  ST_UH((v8u16)MEMIN(0), dst);
+  MEM_END;
+}
+
+static void hmem_ST_UH2 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint16_t* dst = (uint16_t*)g_region + p[0];
+  ST_UH2((v8u16)MEMIN(0), (v8u16)MEMIN(1), dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_ST_SH HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  int16_t* dst = (int16_t*)g_region + p[0];
+  ST_SH((v8i16)MEMIN(0), dst);
+  MEM_END;
+}
+
+static void hmem_ST_SH2 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  int16_t* dst = (int16_t*)g_region + p[0];
+  ST_SH2((v8i16)MEMIN(0), (v8i16)MEMIN(1), dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_ST_UW HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint32_t* dst = (uint32_t*)g_region + p[0];
+  ST_UW((v4u32)MEMIN(0), dst);
+  MEM_END;
+}
+
+static void hmem_ST_UW2 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint32_t* dst = (uint32_t*)g_region + p[0];
+  ST_UW2((v4u32)MEMIN(0), (v4u32)MEMIN(1), dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_ST_UW3 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint32_t* dst = (uint32_t*)g_region + p[0];
+  ST_UW3((v4u32)MEMIN(0), (v4u32)MEMIN(1), (v4u32)MEMIN(2), dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_ST_UW4 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint32_t* dst = (uint32_t*)g_region + p[0];
+  ST_UW4((v4u32)MEMIN(0), (v4u32)MEMIN(1), (v4u32)MEMIN(2), (v4u32)MEMIN(3), dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_ST_SW HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  int32_t* dst = (int32_t*)g_region + p[0];
+  ST_SW((v4i32)MEMIN(0), dst);
+  MEM_END;
+}
+
+static void hmem_ST_SW2 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  int32_t* dst = (int32_t*)g_region + p[0];
+  ST_SW2((v4i32)MEMIN(0), (v4i32)MEMIN(1), dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_ST_SW3 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  int32_t* dst = (int32_t*)g_region + p[0];
+  ST_SW3((v4i32)MEMIN(0), (v4i32)MEMIN(1), (v4i32)MEMIN(2), dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_ST_SW4 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  int32_t* dst = (int32_t*)g_region + p[0];
+  ST_SW4((v4i32)MEMIN(0), (v4i32)MEMIN(1), (v4i32)MEMIN(2), (v4i32)MEMIN(3), dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_LW_u8 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint8_t* s = (const uint8_t*)g_region + p[0];
+  const uint32_t r = LW(s);
+  uint64_t o = r;
+  memcpy(buf + MEM_OUT, &o, 8);
+  MEM_END;
+}
+
+static void hmem_LW_u32 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint32_t* s = (const uint32_t*)g_region + p[0];
+  const uint32_t r = LW(s);
+  uint64_t o = r;
+  memcpy(buf + MEM_OUT, &o, 8);
+  MEM_END;
+}
+
+static void hmem_LH_u8 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint8_t* s = (const uint8_t*)g_region + p[0];
+  const uint16_t r = LH(s);
+  uint64_t o = r;
+  memcpy(buf + MEM_OUT, &o, 8);
+  MEM_END;
+}
+
+static void hmem_LH_u16 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint16_t* s = (const uint16_t*)g_region + p[0];
+  const uint16_t r = LH(s);
+  uint64_t o = r;
+  memcpy(buf + MEM_OUT, &o, 8);
+  MEM_END;
+}
+
+static void hmem_LD_u8 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint8_t* s = (const uint8_t*)g_region + p[0];
+  const uint64_t r = LD(s);
+  uint64_t o = r;
+  memcpy(buf + MEM_OUT, &o, 8);
+  MEM_END;
+}
+
+static void hmem_LD_u32 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint32_t* s = (const uint32_t*)g_region + p[0];
+  const uint64_t r = LD(s);
+  uint64_t o = r;
+  memcpy(buf + MEM_OUT, &o, 8);
+  MEM_END;
+}
+
+static void hmem_SW_u8 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = (uint8_t*)g_region + p[0];
+  SW((uint32_t)p[2], dst);
+  MEM_END;
+}
+
+static void hmem_SW_u32 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint32_t* dst = (uint32_t*)g_region + p[0];
+  SW((uint32_t)p[2], dst);
+  MEM_END;
+}
+
+static void hmem_SH_u8 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = (uint8_t*)g_region + p[0];
+  SH((uint16_t)p[2], dst);
+  MEM_END;
+}
+
+static void hmem_SH_u16 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint16_t* dst = (uint16_t*)g_region + p[0];
+  SH((uint16_t)p[2], dst);
+  MEM_END;
+}
+
+static void hmem_SD_u8 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = (uint8_t*)g_region + p[0];
+  SD((((uint64_t)(uint32_t)p[3] << 32) | (uint32_t)p[2]), dst);
+  MEM_END;
+}
+
+static void hmem_SD_u32 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint32_t* dst = (uint32_t*)g_region + p[0];
+  SD((((uint64_t)(uint32_t)p[3] << 32) | (uint32_t)p[2]), dst);
+  MEM_END;
+}
+
+static void hmem_LW4_u8 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint8_t* s = (const uint8_t*)g_region + p[0];
+  uint32_t o[4];
+  LW4(s, p[1], o[0], o[1], o[2], o[3]);
+  memcpy(buf + MEM_OUT, o, 16);
+  MEM_END;
+}
+
+static void hmem_LW4_u32 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  const uint32_t* s = (const uint32_t*)g_region + p[0];
+  uint32_t o[4];
+  LW4(s, p[1], o[0], o[1], o[2], o[3]);
+  memcpy(buf + MEM_OUT, o, 16);
+  MEM_END;
+}
+
+static void hmem_SW4_u8 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = (uint8_t*)g_region + p[0];
+  SW4((uint32_t)p[2], (uint32_t)p[3], (uint32_t)p[4], (uint32_t)p[5], dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_SW4_u32 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint32_t* dst = (uint32_t*)g_region + p[0];
+  SW4((uint32_t)p[2], (uint32_t)p[3], (uint32_t)p[4], (uint32_t)p[5], dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_SW3_u8 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = (uint8_t*)g_region + p[0];
+  SW3((uint32_t)p[2], (uint32_t)p[3], (uint32_t)p[4], dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_SW3_u32 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint32_t* dst = (uint32_t*)g_region + p[0];
+  SW3((uint32_t)p[2], (uint32_t)p[3], (uint32_t)p[4], dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_SW2_u8 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = (uint8_t*)g_region + p[0];
+  SW2((uint32_t)p[2], (uint32_t)p[3], dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_SW2_u32 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint32_t* dst = (uint32_t*)g_region + p[0];
+  SW2((uint32_t)p[2], (uint32_t)p[3], dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_SD4_u8 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = (uint8_t*)g_region + p[0];
+  uint64_t v[4];
+  memcpy(v, buf + MEM_IN, 32);
+  SD4(v[0], v[1], v[2], v[3], dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_SD4_u32 HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint32_t* dst = (uint32_t*)g_region + p[0];
+  uint64_t v[4];
+  memcpy(v, buf + MEM_IN, 32);
+  SD4(v[0], v[1], v[2], v[3], dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_ST2x4_UB HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = g_region + p[0];
+  switch (p[2]) {
+    case 0: ST2x4_UB(MEMIN(0), 0, dst, p[1]); break;
+    case 1: ST2x4_UB(MEMIN(0), 1, dst, p[1]); break;
+    case 2: ST2x4_UB(MEMIN(0), 2, dst, p[1]); break;
+    case 3: ST2x4_UB(MEMIN(0), 3, dst, p[1]); break;
+    case 4: ST2x4_UB(MEMIN(0), 4, dst, p[1]); break;
+  }
+  MEM_END;
+}
+
+static void hmem_ST4x4_UB HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = g_region + p[0];
+  switch (p[2]) {
+    case 0: ST4x4_UB(MEMIN(0), MEMIN(1), 0, 1, 2, 3, dst, p[1]); break;
+    case 1: ST4x4_UB(MEMIN(0), MEMIN(1), 3, 2, 1, 0, dst, p[1]); break;
+    case 2: ST4x4_UB(MEMIN(0), MEMIN(1), 0, 2, 0, 2, dst, p[1]); break;
+    case 3: ST4x4_UB(MEMIN(0), MEMIN(1), 0, 1, 0, 1, dst, p[1]); break;
+    case 4: ST4x4_UB(MEMIN(0), MEMIN(1), 1, 3, 0, 2, dst, p[1]); break;
+  }
+  MEM_END;
+}
+
+static void hmem_ST4x8_UB HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = g_region + p[0];
+  ST4x8_UB(MEMIN(0), MEMIN(1), dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_ADDBLK_ST4x4_UB HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = g_region + p[0];
+  ADDBLK_ST4x4_UB(MEMIN(0), MEMIN(1), MEMIN(2), MEMIN(3), dst, p[1]);
+  MEM_END;
+}
+
+static void hmem_PCKEV_ST4x4_UB HDR {
+  (void)np, (void)len;
+  MEM_BEGIN;
+  uint8_t* dst = g_region + p[0];
+  PCKEV_ST4x4_UB(MEMIN(0), MEMIN(1), MEMIN(2), MEMIN(3), dst, p[1]);
+  MEM_END;
+}
+
+static void register_mem_handlers(void) {
+  mips_register("msa/mem_LD_UB", hmem_LD_UB);
+  mips_register("msa/mem_LD_UB2", hmem_LD_UB2);
+  mips_register("msa/mem_LD_UB3", hmem_LD_UB3);
+  mips_register("msa/mem_LD_UB4", hmem_LD_UB4);
+  mips_register("msa/mem_LD_UB8", hmem_LD_UB8);
+  mips_register("msa/mem_LD_SB", hmem_LD_SB);
+  mips_register("msa/mem_LD_SB2", hmem_LD_SB2);
+  mips_register("msa/mem_LD_SB3", hmem_LD_SB3);
+  mips_register("msa/mem_LD_SB4", hmem_LD_SB4);
+  mips_register("msa/mem_LD_SB8", hmem_LD_SB8);
+  mips_register("msa/mem_LD_UH", hmem_LD_UH);
+  mips_register("msa/mem_LD_UH2", hmem_LD_UH2);
+  mips_register("msa/mem_LD_SH", hmem_LD_SH);
+  mips_register("msa/mem_LD_SH2", hmem_LD_SH2);
+  mips_register("msa/mem_LD_UW", hmem_LD_UW);
+  mips_register("msa/mem_LD_UW2", hmem_LD_UW2);
+  mips_register("msa/mem_LD_UW3", hmem_LD_UW3);
+  mips_register("msa/mem_LD_UW4", hmem_LD_UW4);
+  mips_register("msa/mem_LD_SW", hmem_LD_SW);
+  mips_register("msa/mem_LD_SW2", hmem_LD_SW2);
+  mips_register("msa/mem_LD_SW3", hmem_LD_SW3);
+  mips_register("msa/mem_LD_SW4", hmem_LD_SW4);
+  mips_register("msa/mem_ST_UB", hmem_ST_UB);
+  mips_register("msa/mem_ST_UB2", hmem_ST_UB2);
+  mips_register("msa/mem_ST_UB4", hmem_ST_UB4);
+  mips_register("msa/mem_ST_UB8", hmem_ST_UB8);
+  mips_register("msa/mem_ST_SB", hmem_ST_SB);
+  mips_register("msa/mem_ST_SB2", hmem_ST_SB2);
+  mips_register("msa/mem_ST_SB4", hmem_ST_SB4);
+  mips_register("msa/mem_ST_UH", hmem_ST_UH);
+  mips_register("msa/mem_ST_UH2", hmem_ST_UH2);
+  mips_register("msa/mem_ST_SH", hmem_ST_SH);
+  mips_register("msa/mem_ST_SH2", hmem_ST_SH2);
+  mips_register("msa/mem_ST_UW", hmem_ST_UW);
+  mips_register("msa/mem_ST_UW2", hmem_ST_UW2);
+  mips_register("msa/mem_ST_UW3", hmem_ST_UW3);
+  mips_register("msa/mem_ST_UW4", hmem_ST_UW4);
+  mips_register("msa/mem_ST_SW", hmem_ST_SW);
+  mips_register("msa/mem_ST_SW2", hmem_ST_SW2);
+  mips_register("msa/mem_ST_SW3", hmem_ST_SW3);
+  mips_register("msa/mem_ST_SW4", hmem_ST_SW4);
+  mips_register("msa/mem_LW_u8", hmem_LW_u8);
+  mips_register("msa/mem_LW_u32", hmem_LW_u32);
+  mips_register("msa/mem_LH_u8", hmem_LH_u8);
+  mips_register("msa/mem_LH_u16", hmem_LH_u16);
+  mips_register("msa/mem_LD_u8", hmem_LD_u8);
+  mips_register("msa/mem_LD_u32", hmem_LD_u32);
+  mips_register("msa/mem_SW_u8", hmem_SW_u8);
+  mips_register("msa/mem_SW_u32", hmem_SW_u32);
+  mips_register("msa/mem_SH_u8", hmem_SH_u8);
+  mips_register("msa/mem_SH_u16", hmem_SH_u16);
+  mips_register("msa/mem_SD_u8", hmem_SD_u8);
+  mips_register("msa/mem_SD_u32", hmem_SD_u32);
+  mips_register("msa/mem_LW4_u8", hmem_LW4_u8);
+  mips_register("msa/mem_LW4_u32", hmem_LW4_u32);
+  mips_register("msa/mem_SW4_u8", hmem_SW4_u8);
+  mips_register("msa/mem_SW4_u32", hmem_SW4_u32);
+  mips_register("msa/mem_SW3_u8", hmem_SW3_u8);
+  mips_register("msa/mem_SW3_u32", hmem_SW3_u32);
+  mips_register("msa/mem_SW2_u8", hmem_SW2_u8);
+  mips_register("msa/mem_SW2_u32", hmem_SW2_u32);
+  mips_register("msa/mem_SD4_u8", hmem_SD4_u8);
+  mips_register("msa/mem_SD4_u32", hmem_SD4_u32);
+  mips_register("msa/mem_ST2x4_UB", hmem_ST2x4_UB);
+  mips_register("msa/mem_ST4x4_UB", hmem_ST4x4_UB);
+  mips_register("msa/mem_ST4x8_UB", hmem_ST4x8_UB);
+  mips_register("msa/mem_ADDBLK_ST4x4_UB", hmem_ADDBLK_ST4x4_UB);
+  mips_register("msa/mem_PCKEV_ST4x4_UB", hmem_PCKEV_ST4x4_UB);
+}
+// MEM-END
 
 void mips_reg_msa_core(void) {
   OPS(REG_OP2, REG_OP3, REG_OP1I, REG_OP2I, REG_FILL, REG_LDI, REG_COPY, REG_INSERT)
   register_macro_handlers();
+  register_mem_handlers();
 }
 #else
 void mips_reg_msa_core(void) {}
