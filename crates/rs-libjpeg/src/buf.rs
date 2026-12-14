@@ -97,3 +97,26 @@ impl VirtBArray {
         Some(&self.blocks[start_row * w..(start_row + num_rows) * w])
     }
 }
+
+/// Mutable `JSAMPARRAY` over a [`SampArray`]'s bytes with an independent pointer list (what the IDCT / lossless
+/// output stage writes into; C: `output_buf[ci] + k`).
+pub struct RowViewMut<'a> {
+    pub data: &'a mut [u8],
+    pub stride: usize,
+    pub ptrs: &'a [usize],
+    pub origin: usize,
+}
+
+impl<'a> RowViewMut<'a> {
+    /// Logical row `i` (may be negative down to `-origin`).
+    #[inline]
+    pub fn row_mut(&mut self, i: isize) -> &mut [u8] {
+        let off = self.ptrs[(self.origin as isize + i) as usize];
+        &mut self.data[off..off + self.stride]
+    }
+    /// C: `array + k`.
+    #[inline]
+    pub fn offset(self, k: isize) -> RowViewMut<'a> {
+        RowViewMut { origin: (self.origin as isize + k) as usize, ..self }
+    }
+}
