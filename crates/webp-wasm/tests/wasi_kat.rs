@@ -88,8 +88,7 @@ fn thread_options_work_without_threads() {
         let a = webp::enc::webp::encode(&case.rgba, w, h, w * 4, 0, &params0).expect("encode");
         let b = webp::enc::webp::encode(&case.rgba, w, h, w * 4, 0, &params1).expect("encode, thread_level=1");
         assert_eq!(a, b, "{}: thread_level=1 changed the output", case.name);
-        let mut cfg = WebPDecoderConfig::default();
-        cfg.output = WebPDecBuffer { colorspace: MODE_RGBA, ..Default::default() };
+        let mut cfg = WebPDecoderConfig { output: WebPDecBuffer { colorspace: MODE_RGBA, ..Default::default() }, ..Default::default() };
         cfg.options.use_threads = 1;
         assert_eq!(webp_decode(&a, &mut cfg), VP8StatusCode::Ok);
         let plain = dec::decode_rgba(&a).unwrap();

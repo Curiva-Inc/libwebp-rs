@@ -1,7 +1,8 @@
 //! Port of libwebp's `imageio/` layer (image readers and writers) and the `examples/example_util` helpers used
 //! by the CLI tools. Module names mirror the C file names.
-#![cfg_attr(not(feature = "oracle"), forbid(unsafe_code))]
-#![cfg_attr(feature = "oracle", deny(unsafe_code))]
+// `unsafe` is only allowed in the oracle glue and in the Windows-only WIC modules (COM FFI).
+#![cfg_attr(not(any(feature = "oracle", windows)), forbid(unsafe_code))]
+#![cfg_attr(any(feature = "oracle", windows), deny(unsafe_code))]
 
 pub mod anim_util;
 pub mod example_util;
@@ -16,6 +17,14 @@ pub mod pngdec;
 pub mod pnmdec;
 pub mod tiffdec;
 pub mod webpdec;
+
+// Windows Imaging Component (Windows only; COM through hand-written FFI, no extra dependency).
+#[cfg(windows)]
+pub mod wic_win32;
+#[cfg(windows)]
+pub mod wicdec;
+#[cfg(windows)]
+pub mod wicenc;
 
 #[cfg(feature = "oracle")]
 #[allow(unsafe_code)]

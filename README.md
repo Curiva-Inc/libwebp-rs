@@ -26,10 +26,15 @@ claim below is "N cases matched", never "identical".
 | CLI tools with GIF input/output: `gif2webp anim_dump anim_diff` (own port of giflib's decoder) | done | the same, against the C tools built with giflib 5.2.2 (about 3,000 generated, broken and hostile GIFs) |
 | Viewer `vwebp` and `extras/` helpers (`crates/webp-viewer`) | logic done; window layer behind the off-by-default `gui` feature (software-rendered, never run: no display on the dev host) | original `vwebp.c` built unmodified against a recording GLUT stub; extras helpers vs the C |
 | Views (`WebPPictureView`) | done, real aliasing | semantics trace vs the C |
+| WebAssembly decoder (`crates/webp-wasm`, the functionality of upstream `webp_js/`: C-ABI `.wasm` for wasm32-unknown-unknown, no wasm-bindgen, plus the HTML demo) | done | decodes run in Node vs the C decoder, byte for byte (see "Running the tests"); demo page loaded in headless Chromium |
+| `webp` crate on wasm32-unknown-unknown / wasm32-wasip1 | builds, clippy clean; a known-answer test table recorded from the C runs under wasmtime | see below |
+| Upstream SWIG bindings (Python, Java/JNI) linked against `libwebp_rs` instead of libwebp | built and run; same output as against the C library | `bindings/README.md` |
+| Windows Imaging Component (WIC) readers/writer (`webp-imageio`, `cfg(windows)`) | ported, compile-checked, run once under Wine (see gaps) | `scripts/check-wic-bindings.py` checks GUIDs and COM vtable slots against `wincodec.h` |
+| `man/` and `doc/` | upstream man pages and specification documents, copied verbatim | `docs/licence-record.md` |
 
 ## Known gaps (honest list)
 
-- **Not ported:** WIC (Windows-only) image I/O; MIPS DSP/MSA code paths (no stable Rust intrinsics for them).
+- **Not ported:** MIPS DSP/MSA code paths (no stable Rust intrinsics for them).
 - **Not verified:** the `vwebp` window layer and the SDL helpers (`vwebp_sdl`, `webp_to_sdl`; no display, no SDL on the dev host); the `-info` overlay text goes into the window title because the GLUT bitmap font is not bundled.
 - **C undefined behaviour:** where the C is undefined (out-of-range gamma sample, reads before a buffer) the port panics or returns an error instead.
 - **JPEG input is not bit-exact with libjpeg:** the `jpeg-decoder` crate differs from libjpeg's IDCT and

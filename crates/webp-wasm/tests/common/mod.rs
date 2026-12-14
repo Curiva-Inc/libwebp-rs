@@ -39,10 +39,7 @@ fn image(kind: usize, w: usize, h: usize, seed: u32) -> Vec<u8> {
                 // flat blocks
                 1 => (((x / 8 + y / 8) * 53) as u8, ((x / 16) * 97) as u8, ((y / 4) * 31) as u8),
                 // few colours (palette-friendly)
-                2 => {
-                    let c = [(0, 0, 0), (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 255)][(x / 5 + y / 3) % 5];
-                    c
-                }
+                2 => [(0, 0, 0), (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 255)][(x / 5 + y / 3) % 5],
                 // noise
                 _ => (n, (next() >> 24) as u8, (next() >> 24) as u8),
             };
