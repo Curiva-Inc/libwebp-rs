@@ -3,3 +3,4 @@ corpus/
 oracle
 oracle/
 target/
+crates/webp-wasm/www/webp_wasm.wasm
