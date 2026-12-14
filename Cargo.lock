@@ -960,6 +960,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "webp-mips-check"
+version = "0.1.0"
+dependencies = [
+ "webp",
+]
+
+[[package]]
 name = "webp-oracle"
 version = "0.1.0"
 dependencies = [
