@@ -98,7 +98,7 @@ int lt_rgba(const uint8_t* data, size_t n, int orientation, int stoponerr, uint3
   tif = open_mem(&d, data, n);
   if (tif == NULL) return -1;
   if (!(TIFFGetField(tif, TIFFTAG_IMAGEWIDTH, &iw) && TIFFGetField(tif, TIFFTAG_IMAGELENGTH, &ih)) || iw == 0 ||
-      ih == 0 || (uint64_t)iw * ih > (1u << 28)) {
+      ih == 0 || (uint64_t)iw * ih > (1u << 24)) {
     TIFFClose(tif);
     return -2;
   }
@@ -267,6 +267,12 @@ char* lt_dump(const uint8_t* data, size_t n) {
   sb_printf(&sb, "nstrips=%u scanline=%lld stripsize=%lld\n", TIFFNumberOfStrips(tif), (long long)TIFFScanlineSize(tif),
             (long long)TIFFStripSize(tif));
   if (TIFFIsTiled(tif)) sb_printf(&sb, "ntiles=%u tilesize=%lld\n", TIFFNumberOfTiles(tif), (long long)TIFFTileSize(tif));
+  {
+    uint32_t k, ns = TIFFIsTiled(tif) ? TIFFNumberOfTiles(tif) : TIFFNumberOfStrips(tif);
+    for (k = 0; k < ns && k < 3; ++k)
+      sb_printf(&sb, "strile%u: off=%llu bc=%llu\n", k, (unsigned long long)TIFFGetStrileOffset(tif, k),
+                (unsigned long long)TIFFGetStrileByteCount(tif, k));
+  }
   sb_printf(&sb, "ndirs=%u\n", TIFFNumberOfDirectories(tif));
   TIFFClose(tif);
   return sb.p;

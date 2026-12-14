@@ -29,7 +29,7 @@ pub fn port_rgba(data: &[u8], orientation: u16, stop: bool) -> PortRgba {
             Some(V::U32(x)) => x,
             _ => 0,
         };
-        if iw == 0 || ih == 0 || (iw as u64) * (ih as u64) > (1u64 << 28) {
+        if iw == 0 || ih == 0 || (iw as u64) * (ih as u64) > (1u64 << 24) {
             res.status = -2;
         } else {
             res.width = iw;
@@ -45,21 +45,18 @@ pub fn port_rgba(data: &[u8], orientation: u16, stop: bool) -> PortRgba {
 /// `tif_dir.c`/`tif_dirread.c` messages embed `__FILE__:__LINE__` in a few places; the path prefix of the C
 /// build is dropped and line numbers are not compared.
 pub fn norm_log(lines: &[String]) -> Vec<String> {
-    lines
-        .iter()
+    // The shim emits one line per message, so a message with an embedded newline comes back as two lines.
+    let flat: Vec<String> = lines.iter().flat_map(|l| l.split('\n').map(|x| x.to_string()).collect::<Vec<_>>()).collect();
+    flat.iter()
         .map(|l| {
             let mut s = l.clone();
-            // "<path>/tif_dir.c:1993: " style prefixes
-            while let Some(i) = s.find(".c:") {
-                let start = s[..i].rfind(|c: char| c == '/' || c == ' ' || c == '|').map(|p| p + 1).unwrap_or(0);
-                let rest = &s[i + 3..];
-                let digits = rest.chars().take_while(|c| c.is_ascii_digit()).count();
-                if digits == 0 {
-                    break;
+            if let Some(i) = s.find(".c:") {
+                let digits = s[i + 3..].chars().take_while(|c| c.is_ascii_digit()).count();
+                if digits > 0 {
+                    let start = s[..i].rfind(|c: char| c == ' ' || c == '|').map(|p| p + 1).unwrap_or(0);
+                    let file = s[start..i].rsplit('/').next().unwrap_or("").to_string();
+                    s = format!("{}{}.c:N{}", &s[..start], file, &s[i + 3 + digits..]);
                 }
-                s = format!("{}{}.c:N{}", &s[..start], &s[start..i], &s[i + 3 + digits..]);
-                // avoid looping on the rewritten text
-                break;
             }
             s
         })
@@ -223,4 +220,112 @@ pub fn port_read_encoded(data: &[u8], tiled: bool, index: u32) -> (i64, Vec<u8>,
     let n = if r > 0 { r as usize } else { 0 };
     out.truncate(n);
     (r, out, take_captured())
+}
+
+fn fnv(b: &[u8]) -> u32 {
+    let mut h = 2166136261u32;
+    for &x in b {
+        h = (h ^ x as u32).wrapping_mul(16777619);
+    }
+    h
+}
+
+/// Mirrors `lt_dump` of the shim on `rs-libtiff` (same text).
+pub fn port_dump(data: &[u8]) -> (Option<String>, Vec<String>) {
+    use rs_libtiff::consts::*;
+    capture_begin();
+    let Some(mut t) = Tiff::open_mem(data) else { return (None, take_captured()) };
+    let mut s = String::new();
+    use std::fmt::Write;
+    let _ = writeln!(s, "bigendian={} bigtiff={} tiled={} swab={}", t.is_big_endian() as i32, t.is_bigtiff() as i32, t.is_tiled() as i32, t.is_byte_swapped() as i32);
+    macro_rules! g {
+        ($tag:expr) => {
+            t.get_field($tag)
+        };
+    }
+    macro_rules! gd {
+        ($tag:expr) => {
+            t.get_field_defaulted($tag)
+        };
+    }
+    let u32v = |v: Option<V>| match v {
+        Some(V::U32(x)) => Some(x as u64),
+        Some(V::U16(x)) => Some(x as u64),
+        _ => None,
+    };
+    if let Some(x) = u32v(g!(TIFFTAG_IMAGEWIDTH)) { let _ = writeln!(s, "width={x}"); }
+    if let Some(x) = u32v(g!(TIFFTAG_IMAGELENGTH)) { let _ = writeln!(s, "length={x}"); }
+    if let Some(x) = u32v(gd!(TIFFTAG_BITSPERSAMPLE)) { let _ = writeln!(s, "bps={x}"); }
+    if let Some(x) = u32v(gd!(TIFFTAG_SAMPLESPERPIXEL)) { let _ = writeln!(s, "spp={x}"); }
+    if let Some(x) = u32v(g!(TIFFTAG_PHOTOMETRIC)) { let _ = writeln!(s, "photometric={x}"); }
+    if let Some(x) = u32v(gd!(TIFFTAG_COMPRESSION)) { let _ = writeln!(s, "compression={x}"); }
+    if let Some(x) = u32v(gd!(TIFFTAG_PLANARCONFIG)) { let _ = writeln!(s, "planar={x}"); }
+    if let Some(x) = u32v(gd!(TIFFTAG_ORIENTATION)) { let _ = writeln!(s, "orientation={x}"); }
+    if let Some(x) = u32v(gd!(TIFFTAG_FILLORDER)) { let _ = writeln!(s, "fillorder={x}"); }
+    if let Some(x) = u32v(gd!(TIFFTAG_SAMPLEFORMAT)) { let _ = writeln!(s, "sampleformat={x}"); }
+    if let Some(x) = u32v(gd!(TIFFTAG_ROWSPERSTRIP)) { let _ = writeln!(s, "rowsperstrip={x}"); }
+    if let Some(x) = u32v(g!(TIFFTAG_TILEWIDTH)) { let _ = writeln!(s, "tilewidth={x}"); }
+    if let Some(x) = u32v(g!(TIFFTAG_TILELENGTH)) { let _ = writeln!(s, "tilelength={x}"); }
+    if let Some(V::Extra(cnt, info)) = g!(TIFFTAG_EXTRASAMPLES) {
+        let _ = write!(s, "extrasamples={cnt}:");
+        for i in 0..cnt as usize {
+            let _ = write!(s, " {}", info.get(i).copied().unwrap_or(0));
+        }
+        let _ = writeln!(s);
+    }
+    if let Some(V::Pair(a, b)) = gd!(TIFFTAG_YCBCRSUBSAMPLING) { let _ = writeln!(s, "ycbcrsub={a},{b}"); }
+    if let Some(x) = u32v(gd!(TIFFTAG_YCBCRPOSITIONING)) { let _ = writeln!(s, "ycbcrpos={x}"); }
+    if let Some(x) = u32v(g!(TIFFTAG_SUBFILETYPE)) { let _ = writeln!(s, "subfiletype={x}"); }
+    if let Some(x) = u32v(gd!(TIFFTAG_RESOLUTIONUNIT)) { let _ = writeln!(s, "resunit={x}"); }
+    if let Some(V::F32(f)) = gd!(TIFFTAG_XRESOLUTION) { let _ = writeln!(s, "xres={:08x}", f.to_bits()); }
+    if let Some(V::F32(f)) = gd!(TIFFTAG_YRESOLUTION) { let _ = writeln!(s, "yres={:08x}", f.to_bits()); }
+    if let Some(x) = u32v(gd!(TIFFTAG_MINSAMPLEVALUE)) { let _ = writeln!(s, "minsample={x}"); }
+    if let Some(x) = u32v(gd!(TIFFTAG_MAXSAMPLEVALUE)) { let _ = writeln!(s, "maxsample={x}"); }
+    if let Some(x) = u32v(g!(TIFFTAG_PREDICTOR)) { let _ = writeln!(s, "predictor={x}"); }
+    if let Some(x) = u32v(g!(TIFFTAG_GROUP3OPTIONS)) { let _ = writeln!(s, "group3options={x}"); }
+    if let Some(x) = u32v(g!(TIFFTAG_GROUP4OPTIONS)) { let _ = writeln!(s, "group4options={x}"); }
+    if let Some(V::U16Planes(p)) = g!(TIFFTAG_COLORMAP) {
+        let bps = match gd!(TIFFTAG_BITSPERSAMPLE) { Some(V::U16(b)) => b, _ => 0 };
+        if bps > 0 && bps <= 16 {
+            let cn = 1usize << bps;
+            let h = |a: &Vec<u16>| {
+                let mut bytes = Vec::new();
+                for i in 0..cn {
+                    bytes.extend_from_slice(&a.get(i).copied().unwrap_or(0).to_ne_bytes());
+                }
+                fnv(&bytes)
+            };
+            let _ = writeln!(s, "colormap: {:08x} {:08x} {:08x}", h(&p[0]), h(&p[1]), h(&p[2]));
+        }
+    }
+    if let Some(V::Bytes(c, d)) = g!(TIFFTAG_ICCPROFILE) { let _ = writeln!(s, "icc={} {:08x}", c, fnv(&d[..c as usize])); }
+    if let Some(V::Bytes(c, d)) = g!(TIFFTAG_XMLPACKET) { let _ = writeln!(s, "xmp={} {:08x}", c, fnv(&d[..c as usize])); }
+    if let Some(v) = g!(TIFFTAG_EXIFIFD) {
+        let x = match v { V::U64(x) => x, V::U32(x) => x as u64, _ => 0 };
+        let _ = writeln!(s, "exififd={x}");
+    }
+    if let Some(V::F32s(r)) = g!(TIFFTAG_REFERENCEBLACKWHITE) {
+        let mut b = Vec::new();
+        for f in r.iter().take(6) { b.extend_from_slice(&f.to_ne_bytes()); }
+        let _ = writeln!(s, "refbw={:08x}", fnv(&b));
+    }
+    let nstrips = t.number_of_strips();
+    let scan = t.scanline_size();
+    let ss = t.strip_size();
+    let _ = writeln!(s, "nstrips={} scanline={} stripsize={}", nstrips, scan, ss);
+    if t.is_tiled() {
+        let nt = t.number_of_tiles();
+        let ts = t.tile_size();
+        let _ = writeln!(s, "ntiles={} tilesize={}", nt, ts);
+    }
+    {
+        let ns = if t.is_tiled() { t.number_of_tiles() } else { t.number_of_strips() };
+        for k in 0..ns.min(3) {
+            let (o, b) = (t.get_strile_offset(k), t.get_strile_bytecount(k));
+            let _ = writeln!(s, "strile{k}: off={o} bc={b}");
+        }
+    }
+    let nd = t.number_of_directories();
+    let _ = writeln!(s, "ndirs={}", nd);
+    (Some(s), take_captured())
 }

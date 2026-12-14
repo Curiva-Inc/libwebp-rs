@@ -395,6 +395,11 @@ impl<'a> Tiff<'a> {
     pub fn is_byte_swapped(&self) -> bool {
         self.flags & F_SWAB != 0
     }
+    /// `TIFFIsBigEndian`: the file header says `MM`.
+    pub fn is_big_endian(&self) -> bool {
+        self.hdr_magic == 0x4D4D
+    }
+
     pub fn is_bigtiff(&self) -> bool {
         self.flags & F_BIGTIFF != 0
     }

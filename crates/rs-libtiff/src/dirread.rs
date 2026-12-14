@@ -896,6 +896,14 @@ impl<'a> Tiff<'a> {
             _ => 0,
         }
     }
+    /// `TIFFGetStrileOffset`.
+    pub fn get_strile_offset(&mut self, s: u32) -> u64 {
+        self.strile_offset(s)
+    }
+    /// `TIFFGetStrileByteCount`.
+    pub fn get_strile_bytecount(&mut self, s: u32) -> u64 {
+        self.strile_bytecount(s)
+    }
     pub(crate) fn strile_offset(&mut self, s: u32) -> u64 {
         self.strile(s, false)
     }
@@ -1219,7 +1227,10 @@ impl<'a> Tiff<'a> {
         let module = "TIFFReadDirectory";
         if let Some(i) = Self::find_entry(dir, TIFFTAG_SAMPLESPERPIXEL) {
             let mut dp = dir[i];
-            if !self.fetch_normal_tag(&mut dp, false) {
+            let ok = self.fetch_normal_tag(&mut dp, false);
+            // the C code works on the array element itself, so count changes persist
+            dir[i] = dp;
+            if !ok {
                 return false;
             }
             dir[i].ignore = true;
@@ -1268,7 +1279,9 @@ impl<'a> Tiff<'a> {
                         | TIFFTAG_TILEWIDTH | TIFFTAG_TILEDEPTH | TIFFTAG_PLANARCONFIG | TIFFTAG_ROWSPERSTRIP
                         | TIFFTAG_EXTRASAMPLES => {
                             let mut dp = dir[di];
-                            if !self.fetch_normal_tag(&mut dp, false) {
+                            let ok = self.fetch_normal_tag(&mut dp, false);
+                            dir[di] = dp;
+                            if !ok {
                                 return false;
                             }
                             dir[di].ignore = true;
@@ -1420,6 +1433,7 @@ impl<'a> Tiff<'a> {
                 _ => {
                     let mut dp2 = dp;
                     self.fetch_normal_tag(&mut dp2, true);
+                    dir[di] = dp2;
                 }
             }
         }
