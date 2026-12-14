@@ -109,6 +109,14 @@ simple_api 310,189; advanced_api 176,331 (46 mismatches, two distinct, both the 
 animencoder 23,459; sharpyuv 143,648; webp_info 52,816,361; anim_util 583,272; imageio 379,762. All other harnesses:
 0 mismatches, 0 port panics, 0 invariant failures, 0 c_undefined.
 
+Phase E (20:39-20:49 on 2026-12-14, 10 minutes, release build, scalar C against scalar port, seeds 5001-5004, same
+process split and `WEBP_TEST_DATA` as phase D) ran the port after the fix and after merging main. Iterations per
+harness: dec 377,819; simple_api 309,088; advanced_api 207,061; animation_api 301,168; animdecoder 288,895;
+mux_demux_api 4,945,014; huffman 8,483,134; enc 115,933; enc_dec 451,247; animencoder 21,867; sharpyuv 143,302;
+webp_info 53,100,592; anim_util 587,729; imageio 379,977. All harnesses: 0 mismatches, 0 port panics, 0 invariant
+failures, 0 c_undefined. This is a single 10-minute run with different seeds, so it shows that the bug was not found
+again, not that it is gone. The simd and fuzzcheck builds were not re-run with the test-data seeds.
+
 ## Findings
 
 One bug in the port was found (phase D, with the test-data seeds). Everything else below was a problem in the
