@@ -461,6 +461,11 @@ fn show(b: &[u8]) -> String {
     }
 }
 
+thread_local! {
+    /// Whether the C tool exited with status 0 in the last [`diff_case_with`] call on this thread.
+    static LAST_C_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Runs the tool both ways and returns a description of the first difference.
 pub fn diff_case(
     tool: &str,
@@ -489,6 +494,7 @@ pub fn diff_case_with(
     stdin: &[u8],
 ) -> Result<(), String> {
     let o = run_bin(oracle, args, inputs, stdin);
+    LAST_C_OK.with(|c| c.set(o.code == Some(0)));
     let r = run_bin(&rust_bin(tool), args, inputs, stdin);
     let ctx = format!("{tool} {args:?}");
     if o.code != r.code {
@@ -540,6 +546,8 @@ pub struct Batch {
     pub failures: Vec<String>,
     /// Compare against the C tools built with libpng.
     pub png: bool,
+    /// Matched cases in which the C tool itself exited with status 0 (the rest are matched failures).
+    pub c_succeeded: usize,
 }
 
 impl Batch {
@@ -549,6 +557,7 @@ impl Batch {
             matched: 0,
             failures: Vec::new(),
             png: false,
+            c_succeeded: 0,
         }
     }
     /// A batch whose C side is the libpng-enabled build.
@@ -565,15 +574,19 @@ impl Batch {
             diff_case(tool, args, inputs, stdin)
         };
         match r {
-            Ok(()) => self.matched += 1,
+            Ok(()) => {
+                self.matched += 1;
+                self.c_succeeded += LAST_C_OK.with(|c| c.get()) as usize;
+            }
             Err(e) => self.failures.push(e),
         }
     }
     pub fn finish(self) {
         eprintln!(
-            "{}: {} differential cases matched, {} differed",
+            "{}: {} differential cases matched ({} of them with C exit status 0), {} differed",
             self.name,
             self.matched,
+            self.c_succeeded,
             self.failures.len()
         );
         if !self.failures.is_empty() {

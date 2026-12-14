@@ -1,5 +1,5 @@
 // PNG paths of the CLI tools against the original C tools built with libpng 1.6.59 + zlib 1.3.1:
-//   * `dwebp -png`: the PNG bytes written (and stderr/stdout/exit code) for many decoded WebP images;
+//   * `dwebp` (PNG is its default output format): the PNG bytes written (and stderr/stdout/exit code) for many decoded WebP images;
 //   * `cwebp` reading PNG: the WebP bytes (and stderr/exit code) for generated PNGs (every colour type, bit depth and
 //     interlace setting libpng writes in an IHDR-only file, made by the C libpng writer) and the real PNG files of the
 //     libwebp test-data corpus.
@@ -32,7 +32,7 @@ fn test_data(ext: &str) -> Vec<(String, Vec<u8>)> {
 
 #[test]
 fn dwebp_png_output_matches_c() {
-    let mut b = Batch::new_png("dwebp -png");
+    let mut b = Batch::new_png("dwebp (PNG output)");
     let mut inputs = corpus(37);
     let synth = inputs.len();
     for (n, d) in test_data("webp") {
@@ -41,9 +41,9 @@ fn dwebp_png_output_matches_c() {
     assert!(inputs.len() > 100, "{} inputs", inputs.len());
     for (_, data) in &inputs {
         for opts in [
-            &["-png"][..],
-            &["-png", "-nofancy"],
-            &["-png", "-flip", "-nodither"],
+            &[][..],
+            &["-nofancy"],
+            &["-flip", "-nodither"],
         ] {
             let mut args: Vec<&str> = vec!["in.webp"];
             args.extend_from_slice(opts);
@@ -54,19 +54,19 @@ fn dwebp_png_output_matches_c() {
     // Options that reshape the output, on a spread of inputs; and the stdout destination.
     for (_, data) in inputs.iter().step_by(5) {
         for opts in [
-            &["-png", "-crop", "1", "1", "5", "5"][..],
-            &["-png", "-resize", "13", "9"],
-            &["-png", "-scale", "7", "0"],
-            &["-png", "-incremental", "-mt"],
+            &["-crop", "1", "1", "5", "5"][..],
+            &["-resize", "13", "9"],
+            &["-scale", "7", "0"],
+            &["-incremental", "-mt"],
         ] {
             let mut args: Vec<&str> = vec!["in.webp"];
             args.extend_from_slice(opts);
             args.extend_from_slice(&["-o", "out.png"]);
             b.case("dwebp", &args, &[("in.webp", data)], b"");
         }
-        b.case("dwebp", &["in.webp", "-png", "-o", "-"], &[("in.webp", data)], b"");
+        b.case("dwebp", &["in.webp", "-o", "-"], &[("in.webp", data)], b"");
     }
-    eprintln!("dwebp -png: {} synthetic C-encoded WebP inputs + {} test-data WebP files", synth, inputs.len() - synth);
+    eprintln!("dwebp PNG output: {} synthetic C-encoded WebP inputs + {} test-data WebP files", synth, inputs.len() - synth);
     b.finish();
 }
 
@@ -111,7 +111,7 @@ fn make_png(rgba: &[u8], w: usize, h: usize, ct: i32, bd: i32, interlace: bool, 
     };
     // samples[y][x*ch + c] already scaled to the bit depth
     let max = (1u32 << bd) - 1;
-    let scale = |v: u8| -> u16 {
+    let mut scale = |v: u8| -> u16 {
         if bd == 16 {
             ((v as u16) << 8) | (rng.byte() as u16 & 0x0f)
         } else {
