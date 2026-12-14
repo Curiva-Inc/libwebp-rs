@@ -14,3 +14,10 @@ debug = false
 
 [profile.test]
 opt-level = 2
+
+# Optimised like release, but with integer-overflow checks and debug assertions in the port: used for part of
+# the fuzzing campaign (`cargo build --profile fuzzcheck -p webp-fuzz`).
+[profile.fuzzcheck]
+inherits = "release"
+overflow-checks = true
+debug-assertions = true

@@ -65,8 +65,8 @@ pub fn too_big(d: &[u8]) -> bool {
         if w <= 0 || h <= 0 {
             return false;
         }
-        let cw = (w as u64 + 7) / 8 * 8;
-        let ch = (h as u64 + 7) / 8 * 8;
+        let cw = (w as u64).div_ceil(8) * 8;
+        let ch = (h as u64).div_ceil(8) * 8;
         return cw > FUZZ_PX_LIMIT || ch > FUZZ_PX_LIMIT || cw * ch > FUZZ_PX_LIMIT;
     }
     false
@@ -199,7 +199,7 @@ pub mod advanced_api {
         decode_test(data);
         let mut p = Params::from_data(data, 77);
         rescaler_dims_test(&mut p);
-        if p.next() % 4 == 0 {
+        if p.next().is_multiple_of(4) {
             rescaler_test(&mut p);
         }
     }
@@ -315,9 +315,9 @@ pub mod advanced_api {
         if sw > 0 && sh > 0 && iw >= 0 && ih >= 0 && (iw > 0 || ih > 0) {
             let (mut ew, mut eh) = (iw as u64, ih as u64);
             if ew == 0 {
-                ew = (sw as u64 * eh + sh as u64 - 1) / sh as u64;
+                ew = (sw as u64 * eh).div_ceil(sh as u64);
             } else if eh == 0 {
-                eh = (sh as u64 * ew + sw as u64 - 1) / sw as u64;
+                eh = (sh as u64 * ew).div_ceil(sw as u64);
             }
             let max = (i32::MAX / 2) as u64;
             if ew > 0 && eh > 0 && ew <= max && eh <= max {
@@ -664,8 +664,8 @@ pub mod imageio {
             if w <= 0 || h <= 0 {
                 return false;
             }
-            let cw = (w as u64 + 7) / 8 * 8;
-            let ch = (h as u64 + 7) / 8 * 8;
+            let cw = (w as u64).div_ceil(8) * 8;
+            let ch = (h as u64).div_ceil(8) * 8;
             return cw > FUZZ_PX_LIMIT || ch > FUZZ_PX_LIMIT || cw * ch > FUZZ_PX_LIMIT;
         }
         false
@@ -1105,8 +1105,8 @@ pub mod sharpyuv {
             if yuv_bd > 8 {
                 let max = (1u32 << yuv_bd) - 1;
                 for pl in &p {
-                    for c in pl.chunks_exact(2) {
-                        check("sharpyuv", "sample exceeds the output bit depth", u16::from_ne_bytes([c[0], c[1]]) as u32 <= max);
+                    for c in pl.chunks(2) {
+                        check("sharpyuv", "sample exceeds the output bit depth", c.len() == 2 && u16::from_ne_bytes([c[0], c[1]]) as u32 <= max);
                     }
                 }
             }

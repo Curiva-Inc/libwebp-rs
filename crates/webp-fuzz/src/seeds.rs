@@ -17,7 +17,7 @@ pub fn dictionary() -> Vec<Vec<u8>> {
         if b <= a {
             continue;
         }
-        let s = line[a + 1..b].as_bytes();
+        let s = &line.as_bytes()[a + 1..b];
         let mut tok = Vec::new();
         let mut i = 0;
         while i < s.len() {
@@ -231,7 +231,7 @@ pub fn huffman_seeds() -> Vec<Vec<u8>> {
     impl W {
         fn put(&mut self, v: u32, n: usize) {
             for i in 0..n {
-                if self.bit % 8 == 0 {
+                if self.bit.is_multiple_of(8) {
                     self.out.push(0);
                 }
                 let b = ((v >> i) & 1) as u8;

@@ -228,7 +228,7 @@ pub fn run(cfg: &Config) -> Result<Stats, String> {
                 st.reports.push(Report { kind, signature: sig, message, count: 1, input: small, saved_to: saved });
             }
         }
-        if i % 20_000 == 0 {
+        if i.is_multiple_of(20_000) {
             seeds_v.shrink_to_fit();
         }
     }

@@ -486,7 +486,7 @@ pub fn sharpyuv(w: i32, h: i32, rgb_bd: i32, yuv_bd: i32, r: &[u16], g: &[u16], 
     let y_stride = w * yuv_bytes;
     let uv_stride = ((w + 1) / 2) * yuv_bytes;
     let ysz = y_stride as usize * h as usize;
-    let uvsz = uv_stride as usize * ((h as usize + 1) / 2);
+    let uvsz = uv_stride as usize * (h as usize).div_ceil(2);
     let (mut y, mut u, mut v) = (vec![0u8; ysz], vec![0u8; uvsz], vec![0u8; uvsz]);
     let m = matrix_for(matrix_type, yuv_bd);
     let mut opt = SharpYuvOptions::default();
@@ -526,7 +526,7 @@ pub fn huffman(data: &[u8]) -> Obs {
     let mut dec = vp8l_new();
     let mut br = VP8LBitReader::init(data);
     let color_cache_bits = br.read_bits(4) as i32;
-    if color_cache_bits < 1 || color_cache_bits > webp::types::MAX_CACHE_BITS {
+    if !(1..=webp::types::MAX_CACHE_BITS).contains(&color_cache_bits) {
         o.p("early", -3);
         return o;
     }

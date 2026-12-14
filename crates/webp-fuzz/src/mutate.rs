@@ -19,7 +19,7 @@ impl Rng {
         (self.next() % n.max(1) as u64) as usize
     }
     pub fn chance(&mut self, one_in: u64) -> bool {
-        self.next() % one_in == 0
+        self.next().is_multiple_of(one_in)
     }
 }
 
@@ -145,7 +145,7 @@ impl Mutator {
         v.truncate(n);
     }
 
-    fn overwrite32(&mut self, v: &mut Vec<u8>) {
+    fn overwrite32(&mut self, v: &mut [u8]) {
         if v.len() < 4 {
             return;
         }

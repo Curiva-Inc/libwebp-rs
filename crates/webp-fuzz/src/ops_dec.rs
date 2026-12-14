@@ -280,7 +280,7 @@ pub fn simple(d: &[u8], value: u8) -> Obs {
     } else if value < 0xe8 {
         let stride = (if value < 0xbe { 4 } else { 3 }) * w;
         let mut buf_size = stride as usize * h as usize;
-        if value % 0x10 == 0 {
+        if value.is_multiple_of(0x10) {
             buf_size -= 1;
         }
         let mut buf = vec![0u8; buf_size];
@@ -304,7 +304,7 @@ pub fn simple(d: &[u8], value: u8) -> Obs {
         let uv_stride = (w + 1) / 2;
         let mut u_size = uv_stride as usize * (h as usize + 1) / 2;
         let mut v_size = u_size;
-        if value % 0x10 == 0 {
+        if value.is_multiple_of(0x10) {
             if d.len() & 1 != 0 {
                 luma_size -= 1;
             }

@@ -6,7 +6,7 @@
 //! word by word. A disagreement, a port panic (arithmetic overflow, index out of bounds, assertion) or a
 //! violated upstream invariant is raised as an [`obs::Finding`]. The deterministic mutation driver, the
 //! corpus loader and the minimiser live in [`driver`], [`mutate`] and [`seeds`].
-#![allow(clippy::too_many_arguments)]
+#![allow(clippy::too_many_arguments, clippy::should_implement_trait, clippy::type_complexity)]
 
 pub mod cref;
 pub mod driver;

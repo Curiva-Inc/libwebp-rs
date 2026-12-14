@@ -1,7 +1,7 @@
 //! `webp-fuzz`: differential fuzzing driver.
 //!
 //! ```text
-//! webp-fuzz --target <harness|all> [--iterations N] [--seed S] [--time-limit SECS]
+//! webp-fuzz --target <harness[,harness...]|all> [--iterations N] [--seed S] [--time-limit SECS]
 //!           [--out-dir DIR] [--no-differential] [--no-minimize] [--reproduce FILE [--minimize-reproducer]] [--list]
 //! ```
 use std::path::PathBuf;
@@ -17,7 +17,7 @@ extern "C" {
 
 fn usage() -> ! {
     eprintln!(
-        "usage: webp-fuzz --target <harness|all> [--iterations N] [--seed S] [--time-limit SECS] [--out-dir DIR]\n\
+        "usage: webp-fuzz --target <harness[,harness...]|all> [--iterations N] [--seed S] [--time-limit SECS] [--out-dir DIR]\n\
          \x20                [--no-differential] [--no-minimize] [--reproduce FILE [--minimize-reproducer]] [--list] [--verbose]"
     );
     std::process::exit(2)
@@ -101,7 +101,7 @@ fn main() {
         }
         return;
     }
-    let names: Vec<String> = if target == "all" { harness::all().iter().map(|h| h.name.to_string()).collect() } else { vec![target] };
+    let names: Vec<String> = if target == "all" { harness::all().iter().map(|h| h.name.to_string()).collect() } else { target.split(',').map(|s| s.to_string()).collect() };
     let per = cfg.time_limit.map(|t| t / names.len() as u32);
     let mut bad = false;
     for n in names {
