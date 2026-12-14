@@ -101,8 +101,7 @@ fn lex(s: &str) -> Result<Vec<Tok>> {
         } else if c.is_ascii_digit() {
             let start = i;
             let hex = c == '0' && matches!(b.get(i + 1), Some('x'));
-            let value: i128;
-            if hex {
+            let value: i128 = if hex {
                 i += 2;
                 let ds = i;
                 while i < b.len() && b[i].is_ascii_hexdigit() {
@@ -111,8 +110,8 @@ fn lex(s: &str) -> Result<Vec<Tok>> {
                 if i == ds {
                     return Err("bad hex literal".to_string());
                 }
-                value = i128::from_str_radix(&b[ds..i].iter().collect::<String>(), 16)
-                    .map_err(|e| e.to_string())?;
+                i128::from_str_radix(&b[ds..i].iter().collect::<String>(), 16)
+                    .map_err(|e| e.to_string())?
             } else {
                 while i < b.len() && b[i].is_ascii_digit() {
                     i += 1;
@@ -122,8 +121,8 @@ fn lex(s: &str) -> Result<Vec<Tok>> {
                 if text.len() > 1 && text.starts_with('0') && text.chars().any(|d| d != '0') {
                     return Err("leading zeros in decimal literal".to_string());
                 }
-                value = text.parse::<i128>().map_err(|e| e.to_string())?;
-            }
+                text.parse::<i128>().map_err(|e| e.to_string())?
+            };
             // C integer suffixes.
             while i < b.len() && matches!(b[i], 'u' | 'U' | 'l' | 'L') {
                 i += 1;
@@ -448,10 +447,8 @@ fn try_entry(body: &str, p: usize) -> Option<(usize, Result<Entry>)> {
     let comma = seg.rfind(',')?;
     let mut t = Cur::new(seg, comma + 1);
     t.ws();
-    if !t.lit("NULL") {
-        if !t.lit("(TIFFFieldArray *)&") || t.word().is_none() {
-            return None;
-        }
+    if !t.lit("NULL") && (!t.lit("(TIFFFieldArray *)&") || t.word().is_none()) {
+        return None;
     }
     t.ws();
     if t.pos != seg.len() {

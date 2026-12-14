@@ -17,7 +17,7 @@ pub fn parse_hex_args(s: &str) -> Vec<u128> {
     let mut out = Vec::new();
     let b = s.as_bytes();
     let mut i = 0;
-    while i + 2 < b.len() + 0 && i < b.len() {
+    while i < b.len() {
         if b[i] == b'0' && i + 1 < b.len() && b[i + 1] == b'x' {
             let mut j = i + 2;
             while j < b.len() && b[j].is_ascii_hexdigit() {
