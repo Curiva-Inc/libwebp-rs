@@ -1,0 +1,21 @@
+[package]
+name = "webp-wasm"
+description = "WebAssembly build of the libwebp Rust port's decoder: the functionality of upstream webp_js (WebPToSDL), as a plain C-ABI wasm32 module without wasm-bindgen or Emscripten."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+build = "build.rs"
+
+[lib]
+name = "webp_wasm"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+webp = { path = "../webp" }
+
+# The C oracle needs a C compiler for the target: native tests only (tests/wasi_kat.rs is the wasm-runnable subset).
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+webp-oracle = { path = "../webp-oracle" }
+webp-difftest = { path = "../webp-difftest" }

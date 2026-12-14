@@ -449,6 +449,15 @@ pub fn webp_save_image(
 ) -> bool {
     use WebPOutputFileFormat as F;
     let use_stdout = out_file_name == "-";
+    // C (HAVE_WINCODEC_H): PNG-family formats are written by WIC straight to the named file / stdout, so the
+    // output file is not opened here.
+    #[cfg(windows)]
+    if matches!(
+        format,
+        F::Png | F::Rgba | F::Bgra | F::Argb | F::PremulRgba | F::PremulBgra | F::PremulArgb
+    ) {
+        return crate::wicenc::webp_write_png_wic(out_file_name, use_stdout, buffer);
+    }
     let mut fout: Box<dyn Write> = if use_stdout {
         Box::new(std::io::stdout())
     } else {

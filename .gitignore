@@ -4,3 +4,4 @@ oracle
 oracle/
 target/
 third_party/
+crates/webp-wasm/www/webp_wasm.wasm
