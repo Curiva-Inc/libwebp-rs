@@ -1,42 +1,34 @@
-//! JPEG reader: Rust port (jpeg-decoder crate) vs the original `ReadJPEG` linked against libjpeg(-turbo, from
-//! mozjpeg-sys, C IDCT). Accept/reject, dimensions and metadata must match exactly; pixels are *measured*
-//! (jpeg-decoder's IDCT/upsampling is not libjpeg's), see the printed mismatch table.
+//! JPEG reader: Rust port (`webp_imageio::jpegdec` on top of `rs-libjpeg`) vs the original `ReadJPEG` linked
+//! against the C libjpeg-turbo 3.2.1 built by `crates/libjpeg-oracle` (SIMD off). Test streams come from the C
+//! libjpeg compressor. Accept/reject, dimensions, metadata and every decoded ARGB pixel are compared.
 mod imageio_common;
 use imageio_common::*;
-use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
+use libjpeg_oracle as oj;
 use webp_difftest::*;
 use webp_imageio::jpegdec::read_jpeg_dimensions;
 
 #[allow(clippy::too_many_arguments)]
 fn encode(
-    rgba: &[u8],
-    w: usize,
-    h: usize,
-    quality: u8,
-    sf: SamplingFactor,
+    w: u32,
+    h: u32,
+    quality: i32,
+    sampling: Option<Vec<(i32, i32)>>,
     gray: bool,
     progressive: bool,
-    restart: u16,
+    arith: bool,
+    restart: u32,
+    kind: oj::SynthKind,
+    seed: u64,
 ) -> Vec<u8> {
-    let mut out = Vec::new();
-    let mut enc = Encoder::new(&mut out, quality);
-    enc.set_sampling_factor(sf);
-    enc.set_progressive(progressive);
-    if restart > 0 {
-        enc.set_restart_interval(restart);
-    }
-    if gray {
-        let l: Vec<u8> = rgba
-            .chunks(4)
-            .map(|p| ((p[0] as u32 * 77 + p[1] as u32 * 150 + p[2] as u32 * 29) >> 8) as u8)
-            .collect();
-        enc.encode(&l, w as u16, h as u16, ColorType::Luma).unwrap();
-    } else {
-        let rgb: Vec<u8> = rgba.chunks(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
-        enc.encode(&rgb, w as u16, h as u16, ColorType::Rgb)
-            .unwrap();
-    }
-    out
+    let nc = if gray { 1 } else { 3 };
+    let px = oj::synth_image(w, h, nc, seed, kind);
+    let mut p = oj::CompressParams::new8(w, h, nc, if gray { oj::jcs::GRAYSCALE } else { oj::jcs::RGB }, px);
+    p.quality = Some(quality);
+    p.sampling = if gray { None } else { sampling };
+    p.progressive = progressive;
+    p.arith_code = arith;
+    p.restart_interval = restart;
+    oj::compress(&p).expect("C compressor")
 }
 
 fn insert_app(jpeg: &[u8], marker: u8, payload: &[u8]) -> Vec<u8> {
@@ -48,111 +40,73 @@ fn insert_app(jpeg: &[u8], marker: u8, payload: &[u8]) -> Vec<u8> {
     v
 }
 
-struct Stat {
-    name: String,
-    files: usize,
-    px: u64,
-    bad_px: u64,
-    bad_files: u64,
-    max_diff: i32,
-}
-
 #[test]
-fn imageio_jpeg_pixels_measured() {
-    let mut stats: Vec<Stat> = vec![];
-    let mut n_exact_meta = 0;
-    let sfs = [
-        ("4:4:4", SamplingFactor::R_4_4_4),
-        ("4:2:0", SamplingFactor::R_4_2_0),
-        ("4:2:2", SamplingFactor::R_4_2_2),
-        ("4:4:0", SamplingFactor::R_4_4_0),
-        ("4:1:1", SamplingFactor::R_4_1_1),
-        ("4:1:0", SamplingFactor::R_4_1_0),
+fn imageio_jpeg_pixels_exact() {
+    let sfs: [(&str, Option<Vec<(i32, i32)>>); 7] = [
+        ("4:4:4", Some(vec![(1, 1), (1, 1), (1, 1)])),
+        ("4:2:0", Some(vec![(2, 2), (1, 1), (1, 1)])),
+        ("4:2:2", Some(vec![(2, 1), (1, 1), (1, 1)])),
+        ("4:4:0", Some(vec![(1, 2), (1, 1), (1, 1)])),
+        ("4:1:1", Some(vec![(4, 1), (1, 1), (1, 1)])),
+        ("4:1:0", Some(vec![(4, 2), (1, 1), (1, 1)])),
+        ("odd 2x2/2x1", Some(vec![(2, 2), (2, 1), (1, 1)])),
     ];
-    for (sname, sf) in sfs {
-        for (gray, progressive, restart) in [
-            (false, false, 0u16),
-            (false, true, 0),
-            (false, false, 3),
-            (true, false, 0),
+    let kinds = [oj::SynthKind::Photo, oj::SynthKind::Gradient, oj::SynthKind::Noise, oj::SynthKind::Flat];
+    let (mut files, mut px_total, mut bad_files, mut bad_px) = (0u64, 0u64, 0u64, 0u64);
+    let mut first_bad = String::new();
+    for (sname, sf) in &sfs {
+        for (gray, progressive, arith, restart) in [
+            (false, false, false, 0u32),
+            (false, true, false, 0),
+            (false, false, false, 3),
+            (false, false, true, 0),
+            (false, true, true, 2),
+            (true, false, false, 0),
+            (true, true, false, 0),
         ] {
-            let mut st = Stat {
-                name: format!("{sname} gray={gray} prog={progressive} rst={restart}"),
-                files: 0,
-                px: 0,
-                bad_px: 0,
-                bad_files: 0,
-                max_diff: 0,
-            };
-            for (k, a) in [
-                (Kind::Photo, Alpha::Opaque),
-                (Kind::Gradient, Alpha::Opaque),
-                (Kind::Noise, Alpha::Opaque),
-                (Kind::Blocks, Alpha::Opaque),
-            ] {
-                for &(w, h) in &[
-                    (1usize, 1usize),
-                    (7, 5),
-                    (16, 16),
-                    (17, 19),
-                    (33, 31),
-                    (64, 48),
-                    (100, 75),
-                ] {
-                    for q in [30u8, 75, 95] {
-                        let img = image(k, a, w, h, (w * h) as u64 + q as u64);
-                        let jpg = encode(&img, w, h, q, sf, gray, progressive, restart);
+            if gray && *sname != "4:4:4" {
+                continue;
+            }
+            for (ki, &k) in kinds.iter().enumerate() {
+                for &(w, h) in &[(1u32, 1u32), (7, 5), (16, 16), (17, 19), (33, 31), (64, 48), (100, 75), (130, 3)] {
+                    for q in [30, 75, 95] {
+                        let name = format!("{sname} gray={gray} prog={progressive} arith={arith} rst={restart} {k:?} {w}x{h} q{q}");
+                        let jpg = encode(w, h, q, sf.clone(), gray, progressive, arith, restart, k, (w * h) as u64 + ki as u64);
                         let c = webp_imageio::oracle::read_image(&jpg, true, true, true);
                         let r = rust_read(&jpg, true, true, true);
                         match (c, r) {
                             (Some(c), Some(r)) => {
-                                assert_eq!((c.width, c.height), (r.width, r.height), "{}", st.name);
-                                assert_eq!((&c.exif, &c.iccp, &c.xmp), (&r.exif, &r.iccp, &r.xmp));
-                                st.files += 1;
-                                st.px += c.argb.len() as u64;
-                                let mut bad = 0;
-                                for (x, y) in c.argb.iter().zip(&r.argb) {
-                                    if x != y {
-                                        bad += 1;
-                                        for sh in [0, 8, 16] {
-                                            st.max_diff = st.max_diff.max(
-                                                (((x >> sh) & 255) as i32
-                                                    - ((y >> sh) & 255) as i32)
-                                                    .abs(),
-                                            );
-                                        }
-                                    }
+                                assert_eq!((c.width, c.height), (r.width, r.height), "{name}");
+                                assert_eq!((&c.exif, &c.iccp, &c.xmp), (&r.exif, &r.iccp, &r.xmp), "{name}");
+                                files += 1;
+                                px_total += c.argb.len() as u64;
+                                let bad = c.argb.iter().zip(&r.argb).filter(|(a, b)| a != b).count() as u64
+                                    + (c.argb.len() != r.argb.len()) as u64;
+                                if bad > 0 && first_bad.is_empty() {
+                                    first_bad = name.clone();
                                 }
-                                st.bad_px += bad;
-                                st.bad_files += (bad > 0) as u64;
+                                bad_px += bad;
+                                bad_files += (bad > 0) as u64;
                             }
-                            (c, r) => panic!("{} {w}x{h} q{q}: {}", st.name, describe_diff(&c, &r)),
+                            (c, r) => panic!("{name}: {}", describe_diff(&c, &r)),
                         }
-                        n_exact_meta += 1;
-                        assert_eq!(read_jpeg_dimensions(&jpg), Some((w as i32, h as i32)));
+                        assert_eq!(read_jpeg_dimensions(&jpg), Some((w as i32, h as i32)), "{name}");
                     }
                 }
             }
-            stats.push(st);
         }
     }
-    let (mut fp, mut fb, mut pp, mut pb) = (0, 0, 0u64, 0u64);
-    for s in &stats {
-        eprintln!("{:34} files {:3} | files with any mismatch {:3} | mismatching px {:6}/{:7} ({:.2}%) | max channel diff {}",
-            s.name, s.files, s.bad_files, s.bad_px, s.px, 100.0 * s.bad_px as f64 / s.px.max(1) as f64, s.max_diff);
-        fp += s.files;
-        fb += s.bad_files;
-        pp += s.px;
-        pb += s.bad_px;
-    }
-    eprintln!("imageio_jpeg_pixels_measured: {n_exact_meta} files decoded by both; dims+metadata matched on all; pixels: {fb}/{fp} files differ, {pb}/{pp} px differ ({:.2}%)", 100.0 * pb as f64 / pp as f64);
+    eprintln!(
+        "imageio_jpeg_pixels_exact: {files} C-compressed files compared; dims+metadata matched on all; {bad_files} files and {bad_px} of {px_total} ARGB pixels differ{}",
+        if first_bad.is_empty() { String::new() } else { format!(" (first: {first_bad})") }
+    );
+    assert_eq!(bad_px, 0);
 }
 
 #[test]
 #[allow(clippy::vec_init_then_push)]
 fn imageio_jpeg_metadata_and_errors() {
-    let img = image(Kind::Photo, Alpha::Opaque, 24, 20, 9);
-    let base = encode(&img, 24, 20, 80, SamplingFactor::R_4_4_4, false, false, 0);
+    let base = encode(24, 20, 80, Some(vec![(1, 1), (1, 1), (1, 1)]), false, false, false, 0, oj::SynthKind::Photo, 9);
     let mut rng = Rng(77);
     let exif: Vec<u8> = [&b"Exif\0\0"[..], &random_bytes(&mut rng, 40)[..]].concat();
     let xmp: Vec<u8> = [&b"http://ns.adobe.com/xap/1.0/\0"[..], b"<x:xmpmeta/>"].concat();
@@ -251,24 +205,34 @@ fn imageio_jpeg_metadata_and_errors() {
         }
         n += 1;
     }
-    // random corruption: accept/reject must agree (pixels aside); report the disagreement rate
-    let mut agree = 0;
-    let mut total = 0;
-    let mut c_ok_r_bad = 0;
-    let mut c_bad_r_ok = 0;
-    for i in 0..400 {
-        let mut d = insert_app(&base, 0xE1, &exif);
+    // random corruption: accept/reject, dimensions, metadata and every pixel must agree
+    let (mut total, mut both_ok, mut both_bad, mut mismatches) = (0, 0, 0, 0);
+    let mut sources = vec![insert_app(&base, 0xE1, &exif)];
+    sources.push(encode(40, 33, 70, Some(vec![(2, 2), (1, 1), (1, 1)]), false, true, false, 0, oj::SynthKind::Photo, 5));
+    sources.push(encode(40, 33, 70, Some(vec![(2, 1), (1, 1), (1, 1)]), false, false, true, 3, oj::SynthKind::Noise, 6));
+    for i in 0..3000 {
+        let mut d = sources[i % sources.len()].clone();
         for _ in 0..1 + rng.range(3) {
             let p = 2 + rng.range(d.len() as u32 - 2) as usize;
             d[p] = rng.byte();
         }
-        let c = webp_imageio::oracle::read_image(&d, true, true, false).is_some();
-        let r = rust_read(&d, true, true, false).is_some();
+        if i % 7 == 0 {
+            d.truncate(2 + rng.range(d.len() as u32 - 2) as usize);
+        }
+        let c = webp_imageio::oracle::read_image(&d, true, true, true);
+        let r = rust_read(&d, true, true, true);
         total += 1;
-        agree += (c == r) as i32;
-        c_ok_r_bad += (c && !r) as i32;
-        c_bad_r_ok += (!c && r) as i32;
-        let _ = i;
+        match (&c, &r) {
+            (Some(a), Some(b)) => {
+                both_ok += 1;
+                if (a.width, a.height, &a.argb, &a.exif, &a.iccp, &a.xmp) != (b.width, b.height, &b.argb, &b.exif, &b.iccp, &b.xmp) {
+                    mismatches += 1;
+                }
+            }
+            (None, None) => both_bad += 1,
+            _ => mismatches += 1,
+        }
     }
-    eprintln!("imageio_jpeg_metadata_and_errors: {n} structured cases matched; corrupted-stream accept/reject agreement {agree}/{total} (C accepts/Rust rejects {c_ok_r_bad}, C rejects/Rust accepts {c_bad_r_ok})");
+    eprintln!("imageio_jpeg_metadata_and_errors: {n} structured cases matched; {total} corrupted streams compared ({both_ok} accepted by both, {both_bad} rejected by both, {mismatches} mismatches)");
+    assert_eq!(mismatches, 0);
 }
