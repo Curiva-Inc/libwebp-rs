@@ -1,6 +1,6 @@
 //! Encodes and decodes a deterministic synthetic corpus with the port and prints one FNV-1a/64 hash per result.
 //!
-//! Run it on a MIPS target (qemu-user, built with `-Zbuild-std`, see scripts/mips-e2e.sh) once with the MIPS backends
+//! Run it on a MIPS target (qemu-user, built with `-Zbuild-std`, see `cargo xtask-env mips-e2e`) once with the MIPS backends
 //! active and once with `WEBP_RS_NO_SIMD=1` (scalar), and on the host: the lines must be identical where the MIPS C and
 //! the scalar C agree (the test of the backends against the C is in webp-difftest, this checks the dispatch end to end).
 use webp::dec::buffer::*;

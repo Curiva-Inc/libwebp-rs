@@ -1,0 +1,2 @@
+[alias]
+xtask-env = "run --release -p xtask-env --"

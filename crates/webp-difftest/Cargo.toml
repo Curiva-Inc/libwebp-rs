@@ -10,7 +10,7 @@ publish = false
 # Build the C oracle with its NEON/SSE code (port-SIMD vs C-SIMD comparison).
 simd = ["webp-oracle/simd"]
 # Run the original C MIPS code (MIPS32, DSP R2, MSA) under qemu-user and compare the port with it. First use downloads
-# Zig and qemu (scripts/fetch-mips-tools.sh, pinned SHA-256) into third_party/.
+# Zig and qemu (`cargo xtask fetch-mips-tools`, pinned SHA-256) into third_party/.
 mips-oracle = []
 
 [dependencies]
@@ -20,6 +20,8 @@ webp-oracle = { path = "../webp-oracle" }
 webp = { path = "../webp" }
 libjpeg-oracle = { path = "../libjpeg-oracle" }
 webp-imageio = { path = "../webp-imageio", features = ["oracle-codecs"] }
+# The MIPS oracle build/run helpers (the X11 harness of the same crate is not enabled here).
+xtask-env = { path = "../xtask-env", default-features = false }
 rs-zlib = { path = "../rs-zlib" }
 rs-libpng = { path = "../rs-libpng" }
 zlib-png-oracle = { path = "../zlib-png-oracle" }
