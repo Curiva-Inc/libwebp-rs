@@ -369,6 +369,13 @@ pub fn webp_picture_alloc_argb(picture: &mut WebPPicture) -> bool {
     let width = picture.width;
     let height = picture.height;
     let argb_size = width as u64 * height as u64;
+    // C allocates `argb_size + WEBP_ALIGN_CST` elements (it aligns the pointer inside the block); the port needs no
+    // padding but must reject exactly the same sizes, e.g. 65536 x 65536 (2^32 pixels: padded, 4 bytes each, it
+    // exceeds WEBP_MAX_ALLOCABLE_MEMORY).
+    const WEBP_ALIGN_CST: u64 = 31;
+    if !crate::utils::misc::check_size_arguments_overflow(argb_size + WEBP_ALIGN_CST, 4) {
+        return picture.set_error(EncodingError::OutOfMemory);
+    }
     match crate::utils::misc::safe_malloc::<u32>(argb_size) {
         Some(v) => {
             picture.argb = Plane::from_vec(v);

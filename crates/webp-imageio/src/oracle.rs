@@ -4,7 +4,11 @@
 use std::ffi::{c_char, c_int, c_void, CString};
 use webp_oracle as _; // links the C libwebp the shim calls into
 #[cfg(feature = "oracle-codecs")]
-use {libpng_sys as _, mozjpeg_sys as _}; // link the C libpng / libjpeg behind pngdec.c / jpegdec.c
+use zlib_png_oracle as _; // link the C libpng + zlib behind pngdec.c
+#[cfg(feature = "oracle-codecs")]
+fn _link_libjpeg() -> usize {
+    libjpeg_oracle::link_anchor() // link the C libjpeg-turbo behind jpegdec.c
+}
 
 #[allow(improper_ctypes)]
 extern "C" {

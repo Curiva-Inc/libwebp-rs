@@ -1,0 +1,14 @@
+[package]
+name = "rs-libtiff"
+description = "Pure-Rust port of the part of libtiff (v4.7.2) that libwebp's imageio/tiffdec.c uses: directory reading, strip/tile decoding and the RGBA image reader."
+version.workspace = true
+edition.workspace = true
+license = "libtiff"
+publish = false
+
+[features]
+# Deflate / AdobeDeflate decoding on rs-zlib (our own port of zlib): `register_rs_zlib()`.
+zlib = ["dep:rs-zlib"]
+
+[dependencies]
+rs-zlib = { path = "../rs-zlib", optional = true }

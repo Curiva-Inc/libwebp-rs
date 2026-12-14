@@ -1,16 +1,27 @@
 // Port of imageio/pngdec.c and pngdec.h (libwebp).
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
-//! PNG reader on top of the `png` crate (the C uses libpng). Mirrors the C transform pipeline: 16-bit samples
-//! are stripped to their high byte, palette/low-bit-depth/tRNS are expanded, gray becomes RGB, alpha is dropped
-//! when `keep_alpha` is false, and libpng's gamma step is reproduced when an `sRGB`/`gAMA` chunk is present
-//! (see `gamma_exponent`). ICC / EXIF / XMP are extracted from `iCCP`, `eXIf` and text chunks.
+//! PNG reader on top of `rs-libpng` (the pure-Rust port of libpng 1.6.59's read path), following the control flow
+//! of `pngdec.c` call for call: the same transforms are requested in the same order, rows are read one at a time
+//! per pass, and the text / eXIf / iCCP metadata of the head `png_info` and then of the `end_info` is extracted in
+//! the same order. libpng warnings go to stderr as `libpng warning: <msg>` and errors as `libpng error: <msg>`;
+//! `read_png_dimensions` is the silent variant (`error_function_silent` / `warning_function_silent`).
+// `fprintf(stderr, ...)` of the C: writes the line straight to file descriptor 2. (`eprintln!` would be swallowed by the
+// libtest output capture of a test process, while `rs-libpng`'s own warning/error text already bypasses it.)
+macro_rules! stderr_line {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = std::io::stderr().write_all(format!("{}\n", format_args!($($arg)*)).as_bytes());
+    }};
+}
+
 use crate::imageio_util::img_io_util_check_size_arguments_overflow;
 use crate::metadata::{metadata_copy, metadata_free, Metadata, MetadataPayload};
-use std::io::Cursor;
+use rs_libpng::{
+    png_sig_cmp, Info, PngRead, PNG_COLOR_TYPE_GRAY, PNG_COLOR_TYPE_GRAY_ALPHA, PNG_COLOR_TYPE_PALETTE,
+    PNG_INFO_TRNS, PNG_ITXT_COMPRESSION_NONE, PNG_ITXT_COMPRESSION_ZTXT,
+};
 use webp::enc::picture::WebPPicture;
 use webp::enc::picture_csp::{webp_picture_import_rgb, webp_picture_import_rgba};
-
-const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 
 // C: pngdec.c:HexStringToBytes
 fn hex_string_to_bytes(hexstring: &[u8], expected_length: usize) -> Option<Vec<u8>> {
@@ -56,7 +67,7 @@ fn process_raw_profile(profile: &[u8], payload: &mut MetadataPayload) -> bool {
     let mut src = 0usize;
     // ImageMagick formats 'raw profiles' as '\n<name>\n<length>(%8lu)\n<hex payload>\n'.
     if p[src] != b'\n' {
-        eprintln!(
+        stderr_line!(
             "Malformed raw profile, expected '\\n' got '\\x{:02X}'",
             p[src]
         );
@@ -93,7 +104,7 @@ fn process_raw_profile(profile: &[u8], payload: &mut MetadataPayload) -> bool {
         (if neg { -v } else { v }, q)
     };
     if p[end] != b'\n' {
-        eprintln!(
+        stderr_line!(
             "Malformed raw profile, expected '\\n' got '\\x{:02X}'",
             p[end]
         );
@@ -104,13 +115,13 @@ fn process_raw_profile(profile: &[u8], payload: &mut MetadataPayload) -> bool {
         || expected_length > i32::MAX as i64
         || (expected_length as usize) > profile.len() / 2
     {
-        eprintln!("Malformed raw profile, invalid length {expected_length}");
+        stderr_line!("Malformed raw profile, invalid length {expected_length}");
         return false;
     }
     let name_and_length_size = end;
     let payload_size = profile.len() - name_and_length_size;
     if (expected_length as usize) * 2 - 1 > payload_size {
-        eprintln!(
+        stderr_line!(
             "Truncated raw profile, expected at least {} hex chars, got {}",
             (expected_length as usize) * 2 - 1,
             payload_size
@@ -139,89 +150,61 @@ enum Process {
 }
 
 // C: pngdec.c:kPNGMetadataMap
-const PNG_METADATA_MAP: [(&str, Process, Target); 5] = [
-    ("Raw profile type exif", Process::RawProfile, Target::Exif),
-    ("Raw profile type xmp", Process::RawProfile, Target::Xmp),
-    ("Raw profile type APP1", Process::RawProfile, Target::Exif),
-    ("Raw profile type app1", Process::RawProfile, Target::Exif),
-    ("XML:com.adobe.xmp", Process::Copy, Target::Xmp),
+const PNG_METADATA_MAP: [(&[u8], Process, Target); 5] = [
+    (b"Raw profile type exif", Process::RawProfile, Target::Exif),
+    (b"Raw profile type xmp", Process::RawProfile, Target::Xmp),
+    (b"Raw profile type APP1", Process::RawProfile, Target::Exif),
+    (b"Raw profile type app1", Process::RawProfile, Target::Exif),
+    (b"XML:com.adobe.xmp", Process::Copy, Target::Xmp),
 ];
 
-// One block of chunk-derived metadata (C: one of head_info / end_info).
-#[derive(Default)]
-struct MetaBlock {
-    exif: Option<Vec<u8>>,
-    iccp: Option<Vec<u8>>,
-    // (keyword, text bytes) in chunk order
-    texts: Vec<(String, Vec<u8>)>,
-}
-
-fn latin1_bytes(s: &str) -> Vec<u8> {
-    s.chars()
-        .map(|c| {
-            if (c as u32) < 256 {
-                c as u32 as u8
-            } else {
-                b'?'
-            }
-        })
-        .collect()
-}
-
-fn collect_texts(info: &png::Info, skip: (usize, usize, usize)) -> Vec<(String, Vec<u8>)> {
-    let mut v = Vec::new();
-    for t in info.uncompressed_latin1_text.iter().skip(skip.0) {
-        v.push((t.keyword.clone(), latin1_bytes(&t.text)));
-    }
-    for t in info.compressed_latin1_text.iter().skip(skip.1) {
-        if let Ok(s) = t.get_text() {
-            v.push((t.keyword.clone(), latin1_bytes(&s)));
-        }
-    }
-    for t in info.utf8_text.iter().skip(skip.2) {
-        if let Ok(s) = t.get_text() {
-            v.push((t.keyword.clone(), s.into_bytes()));
-        }
-    }
-    v
-}
-
 // C: pngdec.c:ExtractMetadataFromPNG
-fn extract_metadata_from_png(blocks: [&MetaBlock; 2], metadata: &mut Metadata) -> bool {
-    for info in blocks {
-        // Preference is given to the 'eXIf' chunk as it's newer than the TextualData tags.
-        if let Some(exif) = &info.exif {
+fn extract_metadata_from_png(png: &PngRead<'_>, infos: [&Info; 2], metadata: &mut Metadata) -> bool {
+    for info in infos {
+        // Look for an 'eXIf' tag. Preference is given to this tag as it's newer than the TextualData tags.
+        if let Some(exif) = png.get_exif_1(info) {
             if metadata.exif.is_set() {
-                eprintln!("Ignoring additional eXIf");
+                stderr_line!("Ignoring additional eXIf");
             } else if !metadata_copy(exif, &mut metadata.exif) {
                 return false;
             }
         }
-        for (key, text) in &info.texts {
-            if let Some(&(name, process, target)) = PNG_METADATA_MAP.iter().find(|e| e.0 == key) {
+        // Look for EXIF / XMP metadata.
+        for text in png.get_text(info) {
+            for &(name, process, target) in PNG_METADATA_MAP.iter() {
+                if text.key.as_slice() != name {
+                    continue;
+                }
                 let payload = match target {
                     Target::Exif => &mut metadata.exif,
                     Target::Xmp => &mut metadata.xmp,
                 };
+                let text_length = match text.compression {
+                    PNG_ITXT_COMPRESSION_NONE | PNG_ITXT_COMPRESSION_ZTXT => text.itxt_length,
+                    _ => text.text_length,
+                };
+                let name_s = String::from_utf8_lossy(name);
                 if payload.is_set() {
-                    eprintln!("Ignoring additional '{name}'");
+                    stderr_line!("Ignoring additional '{name_s}'");
                 } else {
+                    let bytes = &text.text[..text_length.min(text.text.len())];
                     let ok = match process {
-                        Process::RawProfile => process_raw_profile(text, payload),
-                        Process::Copy => metadata_copy(text, payload),
+                        Process::RawProfile => process_raw_profile(bytes, payload),
+                        Process::Copy => metadata_copy(bytes, payload),
                     };
                     if !ok {
-                        eprintln!("Failed to process: '{name}'");
+                        stderr_line!("Failed to process: '{name_s}'");
                         return false;
                     }
                 }
+                break;
             }
         }
         // Look for an ICC profile.
-        if let Some(icc) = &info.iccp {
+        if let Some((_name, profile)) = png.get_iccp(info) {
             if metadata.iccp.is_set() {
-                eprintln!("Ignoring additional iCCP");
-            } else if !metadata_copy(icc, &mut metadata.iccp) {
+                stderr_line!("Ignoring additional iCCP");
+            } else if !metadata_copy(profile, &mut metadata.iccp) {
                 return false;
             }
         }
@@ -229,429 +212,89 @@ fn extract_metadata_from_png(blocks: [&MetaBlock; 2], metadata: &mut Metadata) -
     true
 }
 
-// libpng 1.6.50 png_handle_eXIf(): the chunk must start with a TIFF header ("II*\0" or "MM\0*").
-fn exif_header_valid(exif: &[u8]) -> bool {
-    exif.len() >= 4
-        && matches!(
-            &exif[..4],
-            [0x49, 0x49, 0x2A, 0x00] | [0x4D, 0x4D, 0x00, 0x2A]
-        )
-}
-
-// libpng png_icc_check_length/header/tag_table: only the checks that reject the profile (the warnings in
-// libpng do not drop it). `has_color` is `(color_type & PNG_COLOR_MASK_COLOR) != 0`.
-fn icc_profile_valid(profile: &[u8], has_color: bool) -> bool {
-    let be32 =
-        |o: usize| u32::from_be_bytes([profile[o], profile[o + 1], profile[o + 2], profile[o + 3]]);
-    let len = profile.len();
-    if len < 132 {
-        return false;
-    }
-    if be32(0) as usize != len {
-        return false;
-    }
-    if profile[8] > 3 && (len & 3) != 0 {
-        return false;
-    }
-    let tag_count = be32(128) as u64;
-    if tag_count > 357913930 || (len as u64) < 132 + 12 * tag_count {
-        return false;
-    }
-    if be32(64) >= 0xffff {
-        return false;
-    }
-    if be32(36) != 0x61637370 {
-        return false;
-    }
-    match be32(16) {
-        0x52474220 if !has_color => return false,
-        0x52474220 => {}
-        0x47524159 if has_color => return false,
-        0x47524159 => {}
-        _ => return false,
-    }
-    if matches!(be32(12), 0x61627374 | 0x6c696e6b) {
-        return false;
-    }
-    if !matches!(be32(20), 0x58595a20 | 0x4c616220) {
-        return false;
-    }
-    for i in 0..tag_count as usize {
-        let start = be32(132 + 12 * i + 4) as u64;
-        let length = be32(132 + 12 * i + 8) as u64;
-        if start > len as u64 || length > len as u64 - start {
-            return false;
-        }
-    }
-    true
-}
-
-// libpng png_gamma_significant(): outside [0.95, 1.05] (fixed point 1e5).
-fn gamma_significant(g: i64) -> bool {
-    !(100000 - 5000..=100000 + 5000).contains(&g)
-}
-
-/// The libpng 1.6 gamma `correction` (fixed point, 1e5 = 1.0) the read pipeline applies for
-/// `png_set_gamma(png, 2.2, 1/2.2)` given the chunks of the file, or `None` when libpng does no gamma work.
-/// With an `sRGB` chunk libpng's file gamma is 45455; otherwise the `gAMA` value; with neither, C never calls
-/// `png_set_gamma`.
-fn gamma_exponent(info: &png::Info) -> Option<i64> {
-    let file_gamma: i64 = if info.srgb.is_some() {
-        45455
-    } else {
-        info.gama_chunk.map(|g| g.into_scaled() as i64)?
-    };
-    if file_gamma <= 0 {
-        return None;
-    }
-    let screen: i64 = 220000; // png_fixed(2.2)
-                              // png_gamma_threshold(): file * screen / 1e5
-    let gtest = (file_gamma as f64 * screen as f64 / 100000.0).round() as i64;
-    if !gamma_significant(gtest) {
-        return None;
-    }
-    // png_reciprocal2()
-    let r = (1e15 / file_gamma as f64 / screen as f64 + 0.5).floor();
-    if r > 2147483647.0 || r < -2147483648.0 {
-        return None;
-    }
-    Some(r as i64)
-}
-
-// libpng png_gamma_8bit_correct()
-fn gamma_8bit(value: u32, exponent: i64) -> u8 {
-    if value > 0 && value < 255 {
-        (255.0 * (value as f64 / 255.0).powf(exponent as f64 * 0.00001) + 0.5).floor() as u8
-    } else {
-        value as u8
-    }
-}
-
-// libpng png_gamma_16bit_correct()
-fn gamma_16bit(value: u32, exponent: i64) -> u16 {
-    if value > 0 && value < 65535 {
-        (65535.0 * (value as f64 / 65535.0).powf(exponent as f64 * 0.00001) + 0.5).floor() as u16
-    } else {
-        value as u16
-    }
-}
-
-/// libpng's 8-bit gamma table (`png_build_8bit_table`): identity when the correction is insignificant.
-fn build_gamma_table8(correction: i64) -> Vec<u8> {
-    (0..256u32)
-        .map(|i| {
-            if gamma_significant(correction) {
-                gamma_8bit(i, correction)
-            } else {
-                i as u8
-            }
-        })
-        .collect()
-}
-
-/// libpng's 16-to-8 gamma table (`png_build_16to8_table` with `shift = 16 - PNG_MAX_GAMMA_8 = 5`): 2048 entries
-/// indexed by `(high_byte << 3) | (low_byte >> 5)`, holding the 8-bit result (high byte of the 16-bit value).
-fn build_gamma_table16to8(correction: i64) -> Vec<u8> {
-    const SHIFT: u32 = 5;
-    let num = 1u32 << (8 - SHIFT);
-    let max = (1u32 << (16 - SHIFT)) - 1;
-    // png_reciprocal(correction)
-    let rec = (1e10 / correction as f64 + 0.5).floor() as i64;
-    let mut table = vec![0u8; (num << 8) as usize];
-    let mut last = 0u32;
-    for i in 0..255u32 {
-        let out = i * 257;
-        let mut bound = gamma_16bit(out + 128, rec) as u32;
-        bound = (bound * max + 32768) / 65535 + 1;
-        while last < bound {
-            table[last as usize] = (out >> 8) as u8;
-            last += 1;
-        }
-    }
-    while last < (num << 8) {
-        table[last as usize] = 255;
-        last += 1;
-    }
-    table
-}
-
-fn crc32(data: &[u8]) -> u32 {
-    let mut c = 0xffff_ffffu32;
-    for &b in data {
-        c ^= b as u32;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                0xedb8_8320 ^ (c >> 1)
-            } else {
-                c >> 1
-            };
-        }
-    }
-    !c
-}
-
-// libpng validates every chunk header it walks (`png_check_chunk_name` / `png_check_chunk_length`), errors on
-// unknown critical chunks, does not verify the CRC of the final IEND chunk and keeps an `iCCP` profile whose
-// CRC is wrong (the `png` crate checks IEND and drops the iCCP). Returns the data to decode: `None` when
-// libpng would fail on a chunk header; otherwise the input with those two CRCs normalised.
-fn precheck_chunks(data: &[u8]) -> Option<std::borrow::Cow<'_, [u8]>> {
-    let mut p = 8usize;
-    let mut fixed: Option<Vec<u8>> = None;
-    while p + 8 <= data.len() {
-        let len = u32::from_be_bytes([data[p], data[p + 1], data[p + 2], data[p + 3]]) as usize;
-        let ty = &data[p + 4..p + 8];
-        // the third letter is the reserved bit: it must be upper case
-        if len > 0x7fff_ffff
-            || !ty.iter().all(|c| c.is_ascii_alphabetic())
-            || ty[2].is_ascii_lowercase()
-        {
-            return None;
-        }
-        // an unknown critical chunk (upper-case first letter) is an error in libpng
-        if ty[0].is_ascii_uppercase() && ![&b"IHDR"[..], b"PLTE", b"IDAT", b"IEND"].contains(&ty) {
-            return None;
-        }
-        let next = p.checked_add(12)?.checked_add(len)?;
-        if next <= data.len() && (ty == b"IEND" || ty == b"iCCP") {
-            let want = if ty == b"IEND" {
-                0xAE42_6082
-            } else {
-                crc32(&data[p + 4..next - 4])
-            };
-            if data[next - 4..next] != want.to_be_bytes() {
-                fixed.get_or_insert_with(|| data.to_vec())[next - 4..next]
-                    .copy_from_slice(&want.to_be_bytes());
-            }
-        }
-        if ty == b"IEND" {
-            break;
-        }
-        p = next;
-    }
-    Some(match fixed {
-        Some(v) => std::borrow::Cow::Owned(v),
-        None => std::borrow::Cow::Borrowed(data),
-    })
-}
-
-// True when the first gAMA chunk before the image data is zero (the `png` crate drops such a chunk).
-fn first_gama_is_zero(data: &[u8]) -> bool {
-    let mut p = 8usize;
-    while p + 8 <= data.len() {
-        let len = u32::from_be_bytes([data[p], data[p + 1], data[p + 2], data[p + 3]]) as usize;
-        let ty = &data[p + 4..p + 8];
-        if ty == b"IDAT" || ty == b"IEND" {
-            return false;
-        }
-        if ty == b"gAMA" {
-            return len == 4 && data.len() >= p + 12 && data[p + 8..p + 12] == [0, 0, 0, 0];
-        }
-        match p.checked_add(12 + len) {
-            Some(n) => p = n,
-            None => return false,
-        }
-    }
-    false
-}
-
-fn read_png_internal(
-    data: &[u8],
+/// `ReadPNGInternal()` after the `setjmp`: `Err(())` stands for the C `Error:` label (metadata freed by the
+/// caller). `Ok(true)` is `ok = 1`.
+fn read_png_body(
+    png: &mut PngRead<'_>,
     pic: Option<&mut WebPPicture>,
     keep_alpha: bool,
     metadata: Option<&mut Metadata>,
     dims_out: Option<&mut (i32, i32)>,
-) -> bool {
-    if data.len() < 8 || data[..8] != PNG_SIGNATURE {
-        return false;
-    }
-    let mut metadata = metadata;
-    let Some(data) = precheck_chunks(data) else {
-        return false;
-    };
-    let zero_gamma = first_gama_is_zero(&data);
-    let mut decoder =
-        png::Decoder::new_with_limits(Cursor::new(&data[..]), png::Limits { bytes: 1 << 32 });
-    // Keep 16-bit samples: gamma (when present) must run before they are stripped.
-    decoder.set_transformations(png::Transformations::EXPAND);
-    decoder.ignore_checksums(false); // libpng verifies CRCs and the zlib Adler-32
-    let Ok(mut reader) = decoder.read_info() else {
-        if let Some(m) = metadata.as_deref_mut() {
-            metadata_free(m);
-        }
-        return false;
-    };
-    let (width, height, bit_depth, color_type);
-    let has_color;
-    let head;
-    let counts;
-    let gamma;
-    {
-        let info = reader.info();
-        width = info.width;
-        height = info.height;
-        bit_depth = info.bit_depth as u8;
-        color_type = info.color_type;
-        has_color =
-            color_type != png::ColorType::Grayscale && color_type != png::ColorType::GrayscaleAlpha;
-        // C: png_get_gAMA() succeeds with a zero gamma, which libpng's png_set_gamma() then rejects.
-        if info.srgb.is_none() && zero_gamma {
-            if let Some(m) = metadata.as_deref_mut() {
-                metadata_free(m);
-            }
-            return false;
-        }
-        gamma = gamma_exponent(info);
-        counts = (
-            info.uncompressed_latin1_text.len(),
-            info.compressed_latin1_text.len(),
-            info.utf8_text.len(),
-        );
-        head = MetaBlock {
-            exif: info
-                .exif_metadata
-                .as_ref()
-                .map(|c| c.to_vec())
-                .filter(|e| exif_header_valid(e)),
-            iccp: info
-                .icc_profile
-                .as_ref()
-                .map(|c| c.to_vec())
-                .filter(|p| icc_profile_valid(p, has_color)),
-            texts: collect_texts(info, (0, 0, 0)),
-        };
-    }
+) -> Result<(), ()> {
+    let mut info = Info::new();
+    let mut end_info = Info::new();
+    png.read_info(&mut info).map_err(|_| ())?;
+    let (width, height, bit_depth, color_type, _interlaced, _, _) = png.get_ihdr(&info).map_err(|_| ())?;
     if let Some(d) = dims_out {
         *d = (width as i32, height as i32);
     }
-    let Some(pic) = pic else { return true };
+    let Some(pic) = pic else { return Ok(()) };
 
-    let fail = |metadata: Option<&mut Metadata>| {
-        if let Some(m) = metadata {
-            metadata_free(m);
+    png.set_strip_16().map_err(|_| ())?;
+    png.set_packing();
+    if color_type == PNG_COLOR_TYPE_PALETTE {
+        png.set_palette_to_rgb().map_err(|_| ())?;
+    }
+    if color_type == PNG_COLOR_TYPE_GRAY || color_type == PNG_COLOR_TYPE_GRAY_ALPHA {
+        if bit_depth < 8 {
+            png.set_expand_gray_1_2_4_to_8().map_err(|_| ())?;
         }
-        false
-    };
-
-    let _ = (bit_depth, color_type);
-    let Some(out_size) = reader.output_buffer_size() else {
-        return fail(metadata);
-    };
-    let mut buf = Vec::new();
-    if buf.try_reserve_exact(out_size).is_err() {
-        return fail(metadata);
+        png.set_gray_to_rgb().map_err(|_| ())?;
     }
-    buf.resize(out_size, 0);
-    let Ok(frame) = reader.next_frame(&mut buf) else {
-        return fail(metadata);
-    };
-    let end_info_ok = reader.finish().is_ok();
-    // libpng's png_read_end() raises errors only for critical problems; a broken trailer after the image
-    // data is reported but (in the `png` crate) surfaces as an Err here.
-    if !end_info_ok {
-        return fail(metadata);
+    if png.get_valid(&info, PNG_INFO_TRNS) != 0 {
+        png.set_trns_to_alpha().map_err(|_| ())?;
     }
 
-    // Output channels after EXPAND: (gray|rgb) x (alpha?), sample bytes 1 or 2.
-    let (src_channels, sixteen) = match (frame.color_type, frame.bit_depth) {
-        (png::ColorType::Grayscale, d) => (1, d == png::BitDepth::Sixteen),
-        (png::ColorType::GrayscaleAlpha, d) => (2, d == png::BitDepth::Sixteen),
-        (png::ColorType::Rgb, d) => (3, d == png::BitDepth::Sixteen),
-        (png::ColorType::Rgba, d) => (4, d == png::BitDepth::Sixteen),
-        (png::ColorType::Indexed, _) => return fail(metadata), // EXPAND removes it
-    };
-    let has_src_alpha = src_channels == 2 || src_channels == 4;
-    let num_channels = if has_src_alpha && keep_alpha { 4 } else { 3 };
-    let stride = num_channels as i64 * width as i64;
-    if stride != stride as i32 as i64
-        || !img_io_util_check_size_arguments_overflow(stride as u64, height as usize)
+    // Apply gamma correction if needed.
     {
-        return fail(metadata);
+        let mut image_gamma = 1.0 / 2.2;
+        let screen_gamma = 2.2;
+        let apply = if png.get_srgb(&info).is_some() {
+            true
+        } else if let Some(g) = png.get_gama(&info) {
+            image_gamma = g;
+            true
+        } else {
+            false
+        };
+        if apply {
+            png.set_gamma(screen_gamma, image_gamma).map_err(|_| ())?;
+        }
+    }
+
+    if !keep_alpha {
+        png.set_strip_alpha().map_err(|_| ())?;
+    }
+
+    let num_passes = png.set_interlace_handling();
+    png.read_update_info(&mut info).map_err(|_| ())?;
+
+    let num_channels = png.get_channels(&info);
+    if num_channels != 3 && num_channels != 4 {
+        return Err(());
+    }
+    let stride = i64::from(num_channels) * i64::from(width);
+    if stride != i64::from(stride as i32) || !img_io_util_check_size_arguments_overflow(stride as u64, height as usize)
+    {
+        return Err(());
     }
     let stride = stride as usize;
-    let sample = if sixteen { 2 } else { 1 };
-    let src_stride = frame.line_size;
-    let mut rgb = Vec::new();
+    let mut rgb: Vec<u8> = Vec::new();
     if rgb.try_reserve_exact(stride * height as usize).is_err() {
-        return fail(metadata);
+        return Err(());
     }
-    rgb.resize(stride * height as usize, 0u8);
-
-    let table8: Option<Vec<u8>> = gamma.map(build_gamma_table8);
-    let table16: Option<Vec<u8>> = gamma.map(build_gamma_table16to8);
-    let color_sample = |row: &[u8], idx: usize| -> u8 {
-        // idx = sample index in the row; strip to 8 bits applying gamma first when requested
-        if sixteen {
-            match &table16 {
-                Some(t) => t[((row[idx * 2] as usize) << 3) | (row[idx * 2 + 1] as usize >> 5)],
-                None => row[idx * 2],
-            }
-        } else {
-            match &table8 {
-                Some(t) => t[row[idx] as usize],
-                None => row[idx],
-            }
-        }
-    };
-    let alpha_sample = |row: &[u8], idx: usize| -> u8 {
-        if sixteen {
-            row[idx * 2]
-        } else {
-            row[idx]
-        }
-    };
-    let _ = sample;
-    for y in 0..height as usize {
-        let src = &buf[y * src_stride..(y + 1) * src_stride];
-        let dst = &mut rgb[y * stride..(y + 1) * stride];
-        for x in 0..width as usize {
-            let o = x * num_channels;
-            match src_channels {
-                1 | 2 => {
-                    let g = color_sample(src, x * src_channels);
-                    dst[o] = g;
-                    dst[o + 1] = g;
-                    dst[o + 2] = g;
-                    if num_channels == 4 {
-                        dst[o + 3] = alpha_sample(src, x * 2 + 1);
-                    }
-                }
-                _ => {
-                    dst[o] = color_sample(src, x * src_channels);
-                    dst[o + 1] = color_sample(src, x * src_channels + 1);
-                    dst[o + 2] = color_sample(src, x * src_channels + 2);
-                    if num_channels == 4 {
-                        dst[o + 3] = alpha_sample(src, x * 4 + 3);
-                    }
-                }
-            }
+    rgb.resize(stride * height as usize, 0);
+    for _ in 0..num_passes {
+        for y in 0..height as usize {
+            png.read_rows(&mut rgb[y * stride..], stride, 1).map_err(|_| ())?;
         }
     }
+    png.read_end(&mut end_info).map_err(|_| ())?;
 
-    if let Some(m) = metadata.as_deref_mut() {
-        let info = reader.info();
-        let end = MetaBlock {
-            exif: if head.exif.is_none() {
-                info.exif_metadata
-                    .as_ref()
-                    .map(|c| c.to_vec())
-                    .filter(|e| exif_header_valid(e))
-            } else {
-                None
-            },
-            iccp: if head.iccp.is_none() {
-                info.icc_profile
-                    .as_ref()
-                    .map(|c| c.to_vec())
-                    .filter(|p| icc_profile_valid(p, has_color))
-            } else {
-                None
-            },
-            texts: collect_texts(info, counts),
-        };
-        if !extract_metadata_from_png([&head, &end], m) {
-            eprintln!("Error extracting PNG metadata!");
-            metadata_free(m);
-            return false;
+    if let Some(m) = metadata {
+        if !extract_metadata_from_png(png, [&info, &end_info], m) {
+            stderr_line!("Error extracting PNG metadata!");
+            return Err(());
         }
     }
 
@@ -662,10 +305,57 @@ fn read_png_internal(
     } else {
         webp_picture_import_rgb(pic, &rgb, stride as i32)
     };
-    if !ok {
-        return fail(metadata);
+    if ok {
+        Ok(())
+    } else {
+        Err(())
     }
-    true
+}
+
+// C: pngdec.c:ReadPNGInternal
+fn read_png_internal(
+    data: &[u8],
+    pic: Option<&mut WebPPicture>,
+    keep_alpha: bool,
+    mut metadata: Option<&mut Metadata>,
+    dims_out: Option<&mut (i32, i32)>,
+) -> bool {
+    if data.len() < 8 || png_sig_cmp(data, 0, 8) != 0 {
+        return false;
+    }
+    let silent = pic.is_none();
+    let mut png = PngRead::new();
+    if silent {
+        // error_function_silent / warning_function_silent
+        png.set_error_fn(false, Some(Box::new(|_| {})));
+    } else {
+        // error_function, default warning function
+        png.set_error_fn(true, None);
+    }
+    // MallocFunc refuses sizes above INT_MAX (ImgIoUtilCheckSizeArgumentsOverflow(size, 1)).
+    png.set_alloc_limit(i32::MAX as usize);
+    // If it looks like the bitstream is going to need more memory than libpng's internal limit (default: 8M), try
+    // to (reasonably) raise it.
+    if !silent && data.len() > png.get_chunk_malloc_max() && data.len() < (1usize << 24) {
+        png.set_chunk_malloc_max(data.len());
+    }
+    let mut offset = 0usize;
+    // ReadFunc
+    png.set_read_fn(Box::new(move |buf: &mut [u8]| {
+        if data.len() - offset < buf.len() {
+            return Err("ReadFunc: invalid read length (overflow)!".to_string());
+        }
+        buf.copy_from_slice(&data[offset..offset + buf.len()]);
+        offset += buf.len();
+        Ok(())
+    }));
+    let ok = read_png_body(&mut png, pic, keep_alpha, metadata.as_deref_mut(), dims_out).is_ok();
+    if !ok {
+        if let Some(m) = metadata {
+            metadata_free(m);
+        }
+    }
+    ok
 }
 
 // C: pngdec.c:ReadPNG

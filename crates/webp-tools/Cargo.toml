@@ -57,4 +57,6 @@ webp-imageio = { path = "../webp-imageio" }
 [dev-dependencies]
 webp-difftest = { path = "../webp-difftest" }
 webp-oracle = { path = "../webp-oracle" }
-png = "0.18"
+zlib-png-oracle = { path = "../zlib-png-oracle" }
+libjpeg-oracle = { path = "../libjpeg-oracle" }
+libtiff-oracle = { path = "../libtiff-oracle", default-features = false, features = ["zip"] }

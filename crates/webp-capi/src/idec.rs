@@ -9,7 +9,7 @@ use webp::dec::buffer as rb;
 use webp::dec::idec as ri;
 
 pub struct IDecHandle {
-    idec: ri::WebPIDecoder,
+    pub(crate) idec: ri::WebPIDecoder,
     /// The caller's buffer struct that receives the output (WebPINewDecoder(buf) / WebPIDecode(config)), or NULL.
     out: *mut WebPDecBuffer,
     /// The C view of the output when `out` is NULL.
@@ -47,6 +47,40 @@ impl IDecHandle {
             &mut self.cbuf
         } else {
             self.out
+        }
+    }
+
+    /// C re-reads the caller's output struct while decoding: when the plane pointers of an external buffer were
+    /// replaced since the last call, continue decoding into the replacement (copied in now).
+    ///
+    /// # Safety
+    /// `self.out` (if non-NULL) must be a valid output struct whose (new) planes are valid for their declared sizes.
+    unsafe fn rebind(&mut self) {
+        if self.out.is_null() || !self.external {
+            return;
+        }
+        // SAFETY: `out` is the caller's valid struct (see above).
+        let c = unsafe { ptr::read(self.out) };
+        // Cheap check first: only when a plane pointer changed is the buffer copied in again.
+        // SAFETY: reading the union member that matches the colorspace.
+        let cur = unsafe {
+            if rb::webp_is_rgb_mode(c.colorspace) {
+                [c.u.rgba.rgba, ptr::null_mut(), ptr::null_mut(), ptr::null_mut()]
+            } else {
+                [c.u.yuva.y, c.u.yuva.u, c.u.yuva.v, c.u.yuva.a]
+            }
+        };
+        if cur == self.base {
+            return;
+        }
+        let (rout, bases) = buffer_in(&c, None);
+        let base = if rb::webp_is_rgb_mode(rout.colorspace) {
+            [bases.rgba, ptr::null_mut(), ptr::null_mut(), ptr::null_mut()]
+        } else {
+            bases.planes
+        };
+        if base != self.base && self.idec.replace_user_output(rout) {
+            self.base = base;
         }
     }
 
@@ -168,7 +202,7 @@ pub unsafe extern "C" fn WebPINewDecoder(output_buffer: *mut WebPDecBuffer) -> *
         }
         // SAFETY: `output_buffer` is a valid `WebPDecBuffer` (C contract).
         unsafe {
-            let (rbuf, bases) = buffer_in(&*output_buffer);
+            let (rbuf, bases) = buffer_in(&*output_buffer, None);
             let ext = (*output_buffer).is_external_memory != 0;
             let base = if rb::webp_is_rgb_mode(rbuf.colorspace) {
                 [
@@ -305,7 +339,7 @@ pub unsafe extern "C" fn WebPIDecode(
                 );
             }
             let c = ptr::read(config);
-            let (rout, bases) = buffer_in(&c.output);
+            let (rout, bases) = buffer_in(&c.output, None);
             let ext = c.output.is_external_memory != 0;
             let base = if rb::webp_is_rgb_mode(rout.colorspace) {
                 [
@@ -359,6 +393,7 @@ unsafe fn feed(idec: *mut IDecHandle, data: *const u8, data_size: usize, append:
         unsafe {
             let d = slice_in(data, data_size);
             let h = &mut *idec;
+            h.rebind();
             let st = if append {
                 h.idec.append(d)
             } else {

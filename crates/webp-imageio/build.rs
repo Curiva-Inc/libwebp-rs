@@ -41,7 +41,7 @@ fn main() {
     if std::env::var("CARGO_FEATURE_ORACLE_CODECS").is_ok() {
         b.define("WEBP_HAVE_PNG", None)
             .define("WEBP_HAVE_JPEG", None);
-        for var in ["DEP_PNG_INCLUDE", "DEP_JPEG_INCLUDE"] {
+        for var in ["DEP_ZLIB_PNG_ORACLE_INCLUDE", "DEP_JPEG_ORACLE_INCLUDE"] {
             let v = std::env::var(var).unwrap_or_else(|_| panic!("{var} not set"));
             for p in std::env::split_paths(&v) {
                 b.include(p);

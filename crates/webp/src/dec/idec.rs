@@ -1140,6 +1140,18 @@ impl WebPIDecoder {
         self.run()
     }
 
+    /// The caller changed the plane pointers of the output buffer it handed in (C re-reads the caller's struct
+    /// while decoding, so output continues into the replacement). Only meaningful while the decoder writes
+    /// straight into the caller's buffer; returns false otherwise.
+    pub fn replace_user_output(&mut self, ob: WebPDecBuffer) -> bool {
+        if self.out_in_user && self.user_output.is_some() {
+            self.user_output = Some(ob);
+            true
+        } else {
+            false
+        }
+    }
+
     /// C: `WebPISetIOHooks`. Returns false (hooks unchanged) once decoding has started past the WebP header.
     pub fn set_io_hooks(&mut self, hooks: Box<dyn VP8IoHooks>) -> bool {
         if self.state > DecState::WebpHeader {

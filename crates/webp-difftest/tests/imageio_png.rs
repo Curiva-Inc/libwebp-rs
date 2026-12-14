@@ -1,4 +1,6 @@
-//! PNG reader: Rust port (png crate) vs the original `ReadPNG` linked against libpng 1.6 built from source.
+//! PNG reader: Rust port (`rs-libpng`, the port of libpng 1.6.59's read path, behind `pngdec.rs`) vs the original
+//! `ReadPNG` linked against libpng 1.6.59 built from source. See also `imageio_png_matrix`, `imageio_png_cwriter`,
+//! `imageio_png_corrupt` and `imageio_png_files` for the stderr-comparing corpora.
 mod imageio_common;
 use imageio_common::*;
 use webp_difftest::Rng;
@@ -254,18 +256,10 @@ fn imageio_png_bad_inputs() {
     for cut in (0..good.len()).step_by(7) {
         n += compare_readers(&format!("truncated at {cut}"), &good[..cut]);
     }
-    // Known, documented difference (see pngdec.rs): a corrupted zlib stream inside iCCP. libpng keeps the
-    // bytes it decoded; the png crate drops the profile. Flips inside the iCCP chunk data are not compared.
-    let icc_pos = good.windows(4).position(|w| w == b"iCCP").unwrap();
-    let icc_len = u32::from_be_bytes(good[icc_pos - 4..icc_pos].try_into().unwrap()) as usize;
-    let icc_data = icc_pos + 4..icc_pos + 4 + icc_len;
     // single-byte corruptions (CRC errors, bad lengths...)
     for i in 0..3000 {
         let mut d = good.clone();
         let p = rng.range(d.len() as u32) as usize;
-        if icc_data.contains(&p) {
-            continue;
-        }
         d[p] ^= 1 << rng.range(8);
         n += compare_readers(&format!("bitflip#{i} at {p}"), &d);
     }

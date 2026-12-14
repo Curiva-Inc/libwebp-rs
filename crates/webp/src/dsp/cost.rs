@@ -252,6 +252,14 @@ pub fn get_residual_cost_c(ctx0: usize, res: &VP8Residual) -> i32 {
 
 #[inline]
 pub fn get_residual_cost(ctx0: usize, res: &VP8Residual) -> i32 {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::cost_mips_dsp_r2::get_residual_cost(ctx0, res);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::cost_mips32::get_residual_cost(ctx0, res);
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::cost_neon::get_residual_cost(ctx0, res);
@@ -280,6 +288,10 @@ pub fn set_residual_coeffs_c<'a>(coeffs: &'a [i16], res: &mut VP8Residual<'a>) {
 
 #[inline]
 pub fn set_residual_coeffs<'a>(coeffs: &'a [i16], res: &mut VP8Residual<'a>) {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::cost_mips32::set_residual_coeffs(coeffs, res);
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::cost_neon::set_residual_coeffs(coeffs, res);

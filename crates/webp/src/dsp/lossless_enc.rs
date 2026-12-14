@@ -912,6 +912,10 @@ fn mul_add_half(a: f64, b: f64) -> f64 {
 /// `VP8LFastSLog2Slow` (`FastSLog2Slow_C`). `v >= 256`.
 // C: src/dsp/lossless_enc.c:251
 pub fn vp8l_fast_slog2_slow(v: u32) -> u64 {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::lossless_enc_mips32::vp8l_fast_slog2_slow(v);
+    }
     debug_assert!(v >= LOG_LOOKUP_IDX_MAX);
     if v < APPROX_LOG_WITH_CORRECTION_MAX {
         let orig_v = u64::from(v);
@@ -933,6 +937,10 @@ pub fn vp8l_fast_slog2_slow(v: u32) -> u64 {
 /// `VP8LFastLog2Slow` (`FastLog2Slow_C`). `v >= 256`.
 // C: src/dsp/lossless_enc.c:283
 pub fn vp8l_fast_log2_slow(v: u32) -> u32 {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::lossless_enc_mips32::vp8l_fast_log2_slow(v);
+    }
     debug_assert!(v >= LOG_LOOKUP_IDX_MAX);
     if v < APPROX_LOG_WITH_CORRECTION_MAX {
         let orig_v = v;
@@ -1152,6 +1160,10 @@ pub fn vp8l_get_entropy_unrefined(
     bit_entropy: &mut BitEntropy,
     stats: &mut Streaks,
 ) {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::lossless_enc_mips32::vp8l_get_entropy_unrefined(x, length, bit_entropy, stats);
+    }
     let mut i_prev = 0i32;
     let mut x_prev = x[0];
 
@@ -1182,6 +1194,10 @@ pub fn vp8l_get_combined_entropy_unrefined(
     bit_entropy: &mut BitEntropy,
     stats: &mut Streaks,
 ) {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::lossless_enc_mips32::vp8l_get_combined_entropy_unrefined(x, y, length, bit_entropy, stats);
+    }
     let mut i_prev = 0i32;
     let mut xy_prev = x[0].wrapping_add(y[0]);
 
@@ -1235,6 +1251,15 @@ pub fn vp8l_subtract_green_from_blue_and_red(argb_data: &mut [u32], num_pixels: 
             return super::lossless_enc_sse2::vp8l_subtract_green_from_blue_and_red(argb_data, num_pixels);
         }
     }
+    // C `VP8LEncDspInit`: the MSA init runs after (and overrides) the DSP R2 one.
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::lossless_enc_msa::vp8l_subtract_green_from_blue_and_red(argb_data, num_pixels);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::lossless_enc_mips_dsp_r2::vp8l_subtract_green_from_blue_and_red(argb_data, num_pixels);
+    }
     vp8l_subtract_green_from_blue_and_red_c(argb_data, num_pixels)
 }
 
@@ -1277,6 +1302,15 @@ pub fn vp8l_transform_color(m: &Multipliers, data: &mut [u32], num_pixels: usize
             return super::lossless_enc_sse2::vp8l_transform_color(m, data, num_pixels);
         }
     }
+    // C `VP8LEncDspInit`: the MSA init runs after (and overrides) the DSP R2 one.
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::lossless_enc_msa::vp8l_transform_color(m, data, num_pixels);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::lossless_enc_mips_dsp_r2::vp8l_transform_color(m, data, num_pixels);
+    }
     vp8l_transform_color_c(m, data, num_pixels)
 }
 
@@ -1314,6 +1348,10 @@ pub fn vp8l_collect_color_red_transforms(argb: &[u32], stride: usize, tile_width
             return super::lossless_enc_sse2::vp8l_collect_color_red_transforms(argb, stride, tile_width, tile_height, green_to_red, histo);
         }
     }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::lossless_enc_mips_dsp_r2::vp8l_collect_color_red_transforms(argb, stride, tile_width, tile_height, green_to_red, histo);
+    }
     vp8l_collect_color_red_transforms_c(argb, stride, tile_width, tile_height, green_to_red, histo)
 }
 
@@ -1350,6 +1388,10 @@ pub fn vp8l_collect_color_blue_transforms(argb: &[u32], stride: usize, tile_widt
         if super::cpu::have_sse2() {
             return super::lossless_enc_sse2::vp8l_collect_color_blue_transforms(argb, stride, tile_width, tile_height, green_to_blue, red_to_blue, histo);
         }
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::lossless_enc_mips_dsp_r2::vp8l_collect_color_blue_transforms(argb, stride, tile_width, tile_height, green_to_blue, red_to_blue, histo);
     }
     vp8l_collect_color_blue_transforms_c(argb, stride, tile_width, tile_height, green_to_blue, red_to_blue, histo)
 }
@@ -1449,6 +1491,10 @@ pub fn vp8l_extra_cost(population: &[u32], length: usize) -> u32 {
             return super::lossless_enc_sse41::vp8l_extra_cost(population, length);
         }
     }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::lossless_enc_mips32::vp8l_extra_cost(population, length);
+    }
     vp8l_extra_cost_c(population, length)
 }
 
@@ -1480,6 +1526,10 @@ pub fn vp8l_add_vector(a: &[u32], b: &[u32], out: &mut [u32], size: usize) {
             return super::lossless_enc_sse2::vp8l_add_vector(a, b, out, size);
         }
     }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::lossless_enc_mips32::vp8l_add_vector(a, b, out, size);
+    }
     vp8l_add_vector_c(a, b, out, size)
 }
 
@@ -1501,6 +1551,10 @@ pub fn vp8l_add_vector_eq(a: &[u32], out: &mut [u32], size: usize) {
         if super::cpu::have_sse2() {
             return super::lossless_enc_sse2::vp8l_add_vector_eq(a, out, size);
         }
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::lossless_enc_mips32::vp8l_add_vector_eq(a, out, size);
     }
     vp8l_add_vector_eq_c(a, out, size)
 }
