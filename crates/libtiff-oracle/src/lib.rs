@@ -4,7 +4,10 @@
 //! `E|module|msg` / `W|module|msg` lines, the same format `rs-libtiff`'s capture sink produces.
 
 #[cfg(feature = "zip")]
-extern crate libz_sys;
+extern crate zlib_png_oracle; // the Z_PREFIX zlib behind tif_zip.c
+#[cfg(feature = "zip")]
+#[used]
+static ZLIB_LINK_ANCHOR: fn() -> String = zlib_png_oracle::zlib_version;
 #[cfg(feature = "jpeg")]
 extern crate libjpeg_oracle; // links the pinned C libjpeg-turbo behind tif_jpeg.c
 #[cfg(feature = "jpeg")]

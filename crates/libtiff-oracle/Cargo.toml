@@ -9,8 +9,10 @@ build = "build.rs"
 
 [features]
 default = ["zip", "jpeg"]
-# Adobe/zlib deflate in the C libtiff (zlib built from source by libz-sys); the port decodes it with rs-zlib.
-zip = ["dep:libz-sys"]
+# Adobe/zlib deflate in the C libtiff. The in-process C libtiff uses the pinned zlib of zlib-png-oracle (built with Z_PREFIX), so
+# that only one zlib is ever linked into a test binary; the build script also builds a plain libz.a of the same sources for
+# the separate C cwebp (never linked into a Rust artifact).
+zip = ["dep:zlib-png-oracle"]
 # JPEG-in-TIFF in the C libtiff, against the pinned libjpeg-turbo built by crates/libjpeg-oracle (SIMD off); the port
 # decodes it with rs-libjpeg (rs-libtiff feature `jpeg`).
 jpeg = ["dep:libjpeg-oracle"]
@@ -18,7 +20,7 @@ jpeg = ["dep:libjpeg-oracle"]
 [dependencies]
 rs-libtiff = { path = "../rs-libtiff", features = ["zlib", "jpeg"] }
 webp-oracle = { path = "../webp-oracle" }
-libz-sys = { version = "1", features = ["static"], optional = true }
+zlib-png-oracle = { path = "../zlib-png-oracle", optional = true }
 libjpeg-oracle = { path = "../libjpeg-oracle", optional = true }
 
 [build-dependencies]

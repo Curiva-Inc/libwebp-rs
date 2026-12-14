@@ -110,10 +110,11 @@ fn main() {
     }
     if zip {
         b.file(tiff_dir.join("tif_zip.c"));
-        if let Ok(v) = std::env::var("DEP_Z_INCLUDE") {
-            for p in std::env::split_paths(&v) {
-                b.include(p);
-            }
+        // zlib of zlib-png-oracle: symbols carry the z_ prefix (Z_PREFIX), so tif_zip.c is compiled with it too.
+        b.define("Z_PREFIX", None);
+        let v = std::env::var("DEP_ZLIB_PNG_ORACLE_INCLUDE").expect("DEP_ZLIB_PNG_ORACLE_INCLUDE not set (zlib-png-oracle)");
+        for p in std::env::split_paths(&v) {
+            b.include(p);
         }
     }
     if jpeg {
@@ -193,13 +194,17 @@ fn build_reference_prefix(manifest: &std::path::Path, out: &std::path::Path, tif
     }
     if zip {
         b.file(tiff_dir.join("tif_zip.c"));
-        if let Ok(v) = std::env::var("DEP_Z_INCLUDE") {
-            for p in std::env::split_paths(&v) {
-                b.include(p);
-            }
+        // A plain (unprefixed) libz.a of the same pinned zlib, for the separate C cwebp to link: it is never linked into a
+        // Rust artifact (the in-process libtiff uses the Z_PREFIX zlib of zlib-png-oracle, so one zlib per binary).
+        let zdir = manifest.join("../../third_party/zlib");
+        b.include(&zdir);
+        let mut z = cc::Build::new();
+        z.include(&zdir).warnings(false).opt_level(2).cargo_metadata(false).out_dir(&lib_dir);
+        for f in ["adler32", "compress", "crc32", "deflate", "infback", "inffast", "inflate", "inftrees", "trees", "uncompr", "zutil"] {
+            z.file(zdir.join(format!("{f}.c")));
         }
-        let root = PathBuf::from(std::env::var("DEP_Z_ROOT").expect("DEP_Z_ROOT not set (libz-sys)"));
-        println!("cargo:rustc-env=LIBTIFF_ORACLE_ZLIB={}", root.join("lib/libz.a").display());
+        z.compile("z");
+        println!("cargo:rustc-env=LIBTIFF_ORACLE_ZLIB={}", lib_dir.join("libz.a").display());
     } else {
         println!("cargo:rustc-env=LIBTIFF_ORACLE_ZLIB=");
     }
