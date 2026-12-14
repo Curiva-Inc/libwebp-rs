@@ -1,3 +1,6 @@
+// Port of libpng 1.6.59 pngwrite.c / pngwutil.c / pngwio.c / pngset.c:png_set_IHDR / png.c:png_check_IHDR
+// (Copyright (c) 1995-2025 The PNG Reference Library Authors; PNG Reference Library License version 2, see
+// LICENSE.libpng).
 //! Port of the libpng 1.6.59 *write* path used by libwebp's `imageio/image_enc.c:WebPWritePNG`:
 //! `png_create_write_struct`, `png_init_io`, `png_set_IHDR`, `png_write_info`, `png_write_rows`/`png_write_row`,
 //! `png_write_end` and `png_destroy_write_struct`, with libpng's default filter heuristic, deflate parameter

@@ -248,3 +248,136 @@ fn cwebp_png_stdin_and_corrupt_png_like_c() {
     }
     b.finish();
 }
+
+// ---- PNGs with palette, tRNS, gAMA, sRGB and eXIf chunks (C libpng writer driven through its tag list) ---------------
+
+fn tlv_u16(v: &mut Vec<u8>, x: u32) {
+    v.extend_from_slice(&(x as u16).to_be_bytes());
+}
+
+/// Tag list of `zp_png_gen`: PLTE ('P'), tRNS alpha ('T'), tRNS colour ('U'), gAMA ('g'), sRGB ('s'), eXIf ('e').
+#[derive(Default)]
+struct Chunks(Vec<u8>);
+impl Chunks {
+    fn plte(mut self, p: &[[u8; 3]]) -> Self {
+        self.0.push(b'P');
+        tlv_u16(&mut self.0, p.len() as u32);
+        for c in p {
+            self.0.extend_from_slice(c);
+        }
+        self
+    }
+    fn trns_alpha(mut self, a: &[u8]) -> Self {
+        self.0.push(b'T');
+        tlv_u16(&mut self.0, a.len() as u32);
+        self.0.extend_from_slice(a);
+        self
+    }
+    fn trns_color(mut self, index: u16, rgb: [u16; 3], gray: u16) -> Self {
+        self.0.push(b'U');
+        for v in [index, rgb[0], rgb[1], rgb[2], gray] {
+            tlv_u16(&mut self.0, v as u32);
+        }
+        self
+    }
+    fn gama(mut self, v: u32) -> Self {
+        self.0.push(b'g');
+        self.0.extend_from_slice(&v.to_be_bytes());
+        self
+    }
+    fn srgb(mut self, intent: u8) -> Self {
+        self.0.push(b's');
+        self.0.push(intent);
+        self
+    }
+    fn exif(mut self, d: &[u8]) -> Self {
+        self.0.push(b'e');
+        self.0.extend_from_slice(&(d.len() as u32).to_be_bytes());
+        self.0.extend_from_slice(d);
+        self
+    }
+}
+
+#[test]
+fn cwebp_reads_png_chunks_like_c() {
+    let mut b = Batch::new_png("cwebp (PNG chunks)");
+    let mut rng = Rng(0xFACADE);
+    let mut generated = 0usize;
+    let mut n = 0usize;
+    for &(w, h) in &[(1u32, 1u32), (7, 5), (20, 13), (33, 31)] {
+        for il in [0, 1] {
+            // palette images at every depth, with and without tRNS and gAMA
+            for &bd in &[1i32, 2, 4, 8] {
+                let ncol = 1usize << bd;
+                let pal: Vec<[u8; 3]> = (0..ncol).map(|_| [rng.byte(), rng.byte(), rng.byte()]).collect();
+                let rowbytes = (w as usize * bd as usize).div_ceil(8);
+                let mut rows = vec![0u8; rowbytes * h as usize];
+                for y in 0..h as usize {
+                    for x in 0..w as usize {
+                        let idx = rng.range(ncol as u32) as usize;
+                        let bit = x * bd as usize;
+                        rows[y * rowbytes + bit / 8] |= (idx as u8) << (8 - bd as usize - (bit % 8));
+                    }
+                }
+                for variant in 0..4 {
+                    let mut c = Chunks::default().plte(&pal);
+                    if variant & 1 != 0 {
+                        let k = 1 + rng.range(ncol as u32) as usize;
+                        let a: Vec<u8> = (0..k).map(|_| rng.byte()).collect();
+                        c = c.trns_alpha(&a);
+                    }
+                    if variant & 2 != 0 {
+                        c = c.gama([45455, 100000, 22727][rng.range(3) as usize]);
+                    }
+                    let (ok, png, log) = zlib_png_oracle::libpng::generate(w, h, bd, 3, il, &rows, rowbytes, &c.0);
+                    assert!(ok, "C libpng writer failed: {log}");
+                    generated += 1;
+                    n += 1;
+                    let opts: &[&str] = match n % 3 {
+                        0 => &["-q", "80"],
+                        1 => &["-lossless"],
+                        _ => &["-lossless", "-exact", "-q", "40"],
+                    };
+                    let mut args: Vec<&str> = opts.to_vec();
+                    args.extend_from_slice(&["in.png", "-o", "out.webp"]);
+                    b.case("cwebp", &args, &[("in.png", &png)], b"");
+                }
+            }
+            // gray and RGB with a tRNS colour key, gAMA, sRGB and eXIf
+            for &(ct, bd, ch) in &[(0i32, 8i32, 1usize), (0, 4, 1), (0, 16, 1), (2, 8, 3), (2, 16, 3)] {
+                let rowbytes = ((w as usize * ch * bd as usize).div_ceil(8)).max(1);
+                let mut rows = vec![0u8; rowbytes * h as usize];
+                for v in rows.iter_mut() {
+                    *v = if rng.range(4) == 0 { rng.byte() } else { 0x40 };
+                }
+                for variant in 0..4 {
+                    let mut c = Chunks::default();
+                    let key = (rng.range(1 << bd.min(16)) as u16, [rng.range(1 << bd.min(16)) as u16, 0x4040 & ((1u32 << bd.min(16)) - 1) as u16, 3]);
+                    if variant & 1 != 0 {
+                        c = c.trns_color(0, [key.0, key.1[0], key.1[1]], key.0);
+                    }
+                    if variant & 2 != 0 {
+                        c = c.gama([45455, 100000, 22727, 70000][rng.range(4) as usize]);
+                    } else if n % 2 == 0 {
+                        c = c.srgb(0);
+                    }
+                    c = c.exif(&[b'M', b'M', 0, 42, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0]);
+                    let (ok, png, log) = zlib_png_oracle::libpng::generate(w, h, bd, ct, il, &rows, rowbytes, &c.0);
+                    assert!(ok, "C libpng writer failed: {log}");
+                    generated += 1;
+                    n += 1;
+                    let opts: &[&str] = match n % 3 {
+                        0 => &["-q", "60", "-metadata", "all"],
+                        1 => &["-lossless", "-metadata", "exif"],
+                        _ => &["-lossless", "-exact"],
+                    };
+                    let mut args: Vec<&str> = opts.to_vec();
+                    args.extend_from_slice(&["in.png", "-o", "out.webp"]);
+                    b.case("cwebp", &args, &[("in.png", &png)], b"");
+                }
+            }
+        }
+    }
+    eprintln!("cwebp PNG chunks: {generated} generated PNGs (palette, tRNS alpha and colour key, gAMA, sRGB, eXIf)");
+    b.finish();
+}
