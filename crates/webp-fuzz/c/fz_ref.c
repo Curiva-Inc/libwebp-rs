@@ -1010,14 +1010,9 @@ void fz_c_huffman(const uint8_t* data, size_t size, FzObs* o) {
     int i, j;
     P(o, num_groups);
     for (seg = &tables.root; seg != NULL; seg = seg->next) {
-      const HuffmanCode* c;
-      uint64_t h = 0xcbf29ce484222325ull;
+      // Only the number of entries in use is compared per segment: entries the builder never writes are
+      // uninitialised memory in the original. The entries a decoder can reach are hashed per tree below.
       P(o, (int64_t)(seg->curr_table - seg->start));
-      for (c = seg->start; c < seg->curr_table; ++c) {
-        h = (h ^ c->bits) * 0x100000001b3ull;
-        h = (h ^ c->value) * 0x100000001b3ull;
-      }
-      P(o, (int64_t)h);
     }
     for (i = 0; i < num_groups; ++i) {
       const HTreeGroup* g = &groups[i];
@@ -1042,6 +1037,23 @@ void fz_c_huffman(const uint8_t* data, size_t size, FzObs* o) {
         h = (h ^ (uint64_t)off) * 0x100000001b3ull;
         h = (h ^ t->bits) * 0x100000001b3ull;
         h = (h ^ t->value) * 0x100000001b3ull;
+        {
+          // every entry reachable from the root table: the root entries and the second-level tables
+          int k;
+          for (k = 0; k < (1 << HUFFMAN_TABLE_BITS); ++k) {
+            const HuffmanCode* e = t + k;
+            h = (h ^ e->bits) * 0x100000001b3ull;
+            h = (h ^ e->value) * 0x100000001b3ull;
+            if (e->bits > HUFFMAN_TABLE_BITS) {
+              const HuffmanCode* sub = e + e->value;
+              int m;
+              for (m = 0; m < (1 << (e->bits - HUFFMAN_TABLE_BITS)); ++m) {
+                h = (h ^ sub[m].bits) * 0x100000001b3ull;
+                h = (h ^ sub[m].value) * 0x100000001b3ull;
+              }
+            }
+          }
+        }
       }
       P(o, (int64_t)h);
       if (g->packed_table != NULL) {
@@ -1058,4 +1070,32 @@ End:
   VP8LHtreeGroupsFree(groups);
   VP8LHuffmanTablesDeallocate(&tables);
   VP8LDelete(dec);
+}
+
+// Debug aid: the entries (bits << 16 | value) of the first Huffman table segment after ReadHuffmanCodesHelper.
+size_t fz_c_huffman_dump(const uint8_t* data, size_t size, uint32_t* out, size_t cap) {
+  HuffmanTables tables;
+  HTreeGroup* groups = NULL;
+  size_t n = 0;
+  int color_cache_bits, num_groups;
+  VP8LDecoder* dec;
+  VP8LBitReader* br;
+  memset(&tables, 0, sizeof(tables));
+  if (size < 3) return 0;
+  dec = VP8LNew();
+  br = &dec->br;
+  VP8LInitBitReader(br, data, size);
+  color_cache_bits = VP8LReadBits(br, 4);
+  num_groups = VP8LReadBits(br, 16);
+  if (color_cache_bits >= 1 && color_cache_bits <= MAX_CACHE_BITS && num_groups != 0 &&
+      ReadHuffmanCodesHelper(color_cache_bits, num_groups, num_groups, NULL, dec, &tables, &groups)) {
+    const HuffmanCode* c;
+    for (c = tables.root.start; c < tables.root.curr_table && n < cap; ++c) {
+      out[n++] = ((uint32_t)c->bits << 16) | c->value;
+    }
+  }
+  VP8LHtreeGroupsFree(groups);
+  VP8LHuffmanTablesDeallocate(&tables);
+  VP8LDelete(dec);
+  return n;
 }

@@ -56,6 +56,7 @@ extern "C" {
     fn fz_c_scaled_dims(sw: c_int, sh: c_int, iw: c_int, ih: c_int, o: *mut FzObs);
     fn fz_c_rescale(sw: c_int, sh: c_int, dw: c_int, dh: c_int, nch: c_int, row: *const u8, o: *mut FzObs);
     fn fz_c_sharpyuv(w: c_int, h: c_int, rgb_bd: c_int, yuv_bd: c_int, r: *const u16, g: *const u16, b: *const u16, matrix: c_int, transfer: c_int, o: *mut FzObs);
+    fn fz_c_huffman_dump(d: *const u8, n: usize, out: *mut u32, cap: usize) -> usize;
     fn fz_c_huffman(d: *const u8, n: usize, o: *mut FzObs);
     #[cfg(feature = "imageio")]
     fn fz_c_webpinfo(d: *const u8, n: usize, o: *mut FzObs);
@@ -166,5 +167,14 @@ pub fn demux_dump(d: &[u8], partial: bool) -> Vec<i32> {
     let n = unsafe { shim_demux_dump(dp(d), d.len(), partial as i32, out.as_mut_ptr(), out.len()) };
     assert!(n >= 0, "C demux dump overflowed its buffer");
     out.truncate(n as usize);
+    out
+}
+
+/// Debug aid: entries (`bits << 16 | value`) of the first Huffman table segment as the original builds them.
+pub fn huffman_dump(d: &[u8]) -> Vec<u32> {
+    let mut out = vec![0u32; 1 << 16];
+    // SAFETY: the C function writes at most `cap` entries.
+    let n = unsafe { fz_c_huffman_dump(dp(d), d.len(), out.as_mut_ptr(), out.len()) };
+    out.truncate(n);
     out
 }

@@ -546,12 +546,6 @@ pub fn huffman(data: &[u8]) -> Obs {
         const P: u64 = 0x0100_0000_01b3;
         for seg in &tables.segments {
             o.p("seg.used", seg.curr_table as i64);
-            let mut h = 0xcbf2_9ce4_8422_2325u64;
-            for c in &seg.start[..seg.curr_table] {
-                h = (h ^ c.bits as u64).wrapping_mul(P);
-                h = (h ^ c.value as u64).wrapping_mul(P);
-            }
-            o.p("seg.hash", h as i64);
         }
         for g in groups.iter().take(num_groups as usize) {
             o.b("g.trivial_literal", g.is_trivial_literal);
@@ -574,6 +568,21 @@ pub fn huffman(data: &[u8]) -> Obs {
                 h = (h ^ off as u64).wrapping_mul(P);
                 h = (h ^ code.bits as u64).wrapping_mul(P);
                 h = (h ^ code.value as u64).wrapping_mul(P);
+                // every entry reachable from the root table: the root entries and the second-level tables
+                let tab = tables.table(*t);
+                for k in 0..(1usize << webp::utils::huffman::HUFFMAN_TABLE_BITS) {
+                    let e = tab[k];
+                    h = (h ^ e.bits as u64).wrapping_mul(P);
+                    h = (h ^ e.value as u64).wrapping_mul(P);
+                    if e.bits as i32 > webp::utils::huffman::HUFFMAN_TABLE_BITS {
+                        let n = 1usize << (e.bits as i32 - webp::utils::huffman::HUFFMAN_TABLE_BITS);
+                        for m in 0..n {
+                            let s = tab[k + e.value as usize + m];
+                            h = (h ^ s.bits as u64).wrapping_mul(P);
+                            h = (h ^ s.value as u64).wrapping_mul(P);
+                        }
+                    }
+                }
             }
             o.p("g.htrees", h as i64);
             if !g.packed_table.is_empty() {
@@ -587,4 +596,22 @@ pub fn huffman(data: &[u8]) -> Obs {
         }
     }
     o
+}
+
+/// Debug aid: entries (`bits << 16 | value`) of the first table segment as the port builds them.
+pub fn huffman_dump(data: &[u8]) -> Vec<u32> {
+    if data.len() < 3 {
+        return vec![];
+    }
+    let mut dec = vp8l_new();
+    let mut br = VP8LBitReader::init(data);
+    let cc = br.read_bits(4) as i32;
+    let ng = br.read_bits(16) as i32;
+    let mut tables = HuffmanTables::default();
+    let mut groups = Vec::new();
+    if (1..=webp::types::MAX_CACHE_BITS).contains(&cc) && ng != 0 && read_huffman_codes_helper(cc, ng, ng, None, &mut dec, &mut br, &mut tables, &mut groups) {
+        let s = &tables.segments[0];
+        return s.start[..s.curr_table].iter().map(|c| (u32::from(c.bits) << 16) | u32::from(c.value)).collect();
+    }
+    vec![]
 }
