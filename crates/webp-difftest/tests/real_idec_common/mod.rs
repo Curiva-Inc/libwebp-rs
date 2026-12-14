@@ -136,6 +136,9 @@ pub fn cfgs(w: i32, h: i32) -> Vec<(&'static str, Cfg)> {
 }
 
 fn idec_case(name: &str, data: &[u8], chunks: &[i32], mode: i32, append: bool, cfg: Cfg) -> Result<(i32, bool), String> {
+    if std::env::var_os("WEBP_RC_TRACE").is_some() {
+        eprintln!("TRACE idec {name} len={} chunks={:?} mode={mode} append={append}", data.len(), &chunks[..chunks.len().min(8)]);
+    }
     let r = guarded(AssertUnwindSafe(|| check(name, data, chunks, mode, append, cfg)))?;
     Ok((r.status, r.statuses.contains(&5)))
 }
@@ -151,6 +154,9 @@ pub fn run_idec(files: &[RealFile], full: bool, damaged: bool) {
         if damaged {
             // a few truncated and corrupted files: the final status and the partial rows must agree
             variants = damaged_variants(f, full);
+            // an empty input is not fed to the incremental decoder: the oracle's C asserts on a zero-byte
+            // WebPIAppend (it is compiled without NDEBUG); dec_idec_empty_input.rs pins the port to the NDEBUG result
+            variants.retain(|(_, d)| !d.is_empty());
             let keep = if huge { 2 } else if full { 24 } else { 6 };
             let step = (variants.len() / keep).max(1);
             variants = variants.into_iter().step_by(step).collect();
