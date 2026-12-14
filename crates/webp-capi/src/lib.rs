@@ -16,8 +16,10 @@ pub mod decode;
 pub mod demux;
 pub mod encode;
 pub mod idec;
+pub mod internal;
 pub mod mux;
 pub mod pic;
+pub mod sharpyuv;
 
 #[cfg(test)]
 mod layout_tests;

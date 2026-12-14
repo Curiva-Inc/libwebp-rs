@@ -1,7 +1,7 @@
 // Mirrors the WebPAnimEncoder part of src/webp/mux.h over `webp::mux::anim_encode`; BSD-3-Clause (libwebp).
 // `WebPAnimEncoder*` is an opaque `Box` handle; frames cross the boundary like `WebPPicture`s (see `pic.rs`).
 use crate::abi::*;
-use crate::mux::{data_in, Keep};
+use crate::mux::{data_in_limited, Keep};
 use crate::pic::{pic_in, pic_out};
 use std::ffi::CString;
 use std::os::raw::{c_char, c_int};
@@ -116,9 +116,8 @@ pub unsafe extern "C" fn WebPAnimEncoderAssemble(
             return 0;
         }
         if webp_data.is_null() {
-            let mut none = RData::default();
-            // SAFETY: valid handle; mirrors upstream's "NULL input" error.
-            unsafe { (*enc).enc.assemble(&mut none) };
+            // SAFETY: valid handle; records upstream's "ERROR assembling: NULL input." error.
+            unsafe { webp::mux::anim_encode::webp_anim_encoder_assemble(Some(&mut (*enc).enc), None) };
             return 0;
         }
         // SAFETY: valid handle / out-parameter (C contract).
@@ -199,7 +198,7 @@ pub unsafe extern "C" fn WebPAnimEncoderSetChunk(
             };
             (*enc)
                 .enc
-                .set_chunk(&cc, &data_in(&*chunk_data), copy_data != 0) as c_int
+                .set_chunk(&cc, &data_in_limited(&*chunk_data), copy_data != 0) as c_int
         }
     })
 }

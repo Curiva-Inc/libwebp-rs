@@ -123,6 +123,16 @@ pub fn horizontal_filter(
     stride: usize,
     filtered_data: &mut [u8],
 ) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `VP8FiltersInit`: the DSP R2 filters override the C ones, then the MSA filters override those.
+        if super::cpu::have_msa() {
+            return super::filters_msa::horizontal_filter(data, width, height, stride, filtered_data);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::filters_mips_dsp_r2::horizontal_filter(data, width, height, stride, filtered_data);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::filters_neon::horizontal_filter(data, width, height, stride, filtered_data);
@@ -155,6 +165,16 @@ pub fn vertical_filter(
     stride: usize,
     filtered_data: &mut [u8],
 ) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `VP8FiltersInit`: the DSP R2 filters override the C ones, then the MSA filters override those.
+        if super::cpu::have_msa() {
+            return super::filters_msa::vertical_filter(data, width, height, stride, filtered_data);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::filters_mips_dsp_r2::vertical_filter(data, width, height, stride, filtered_data);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::filters_neon::vertical_filter(data, width, height, stride, filtered_data);
@@ -187,6 +207,16 @@ pub fn gradient_filter(
     stride: usize,
     filtered_data: &mut [u8],
 ) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `VP8FiltersInit`: the DSP R2 filters override the C ones, then the MSA filters override those.
+        if super::cpu::have_msa() {
+            return super::filters_msa::gradient_filter(data, width, height, stride, filtered_data);
+        }
+        if super::cpu::have_mips_dsp_r2() {
+            return super::filters_mips_dsp_r2::gradient_filter(data, width, height, stride, filtered_data);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::filters_neon::gradient_filter(data, width, height, stride, filtered_data);
@@ -218,6 +248,13 @@ pub fn horizontal_unfilter_c(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], 
 
 #[inline]
 pub fn horizontal_unfilter(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], width: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `VP8FiltersInit`: the DSP R2 filters override the C ones.
+        if super::cpu::have_mips_dsp_r2() {
+            return super::filters_mips_dsp_r2::horizontal_unfilter(prev, input, out, width);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::filters_neon::horizontal_unfilter(prev, input, out, width);
@@ -245,6 +282,13 @@ pub fn vertical_unfilter_c(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], wi
 
 #[inline]
 pub fn vertical_unfilter(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], width: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `VP8FiltersInit`: the DSP R2 filters override the C ones.
+        if super::cpu::have_mips_dsp_r2() {
+            return super::filters_mips_dsp_r2::vertical_unfilter(prev, input, out, width);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::filters_neon::vertical_unfilter(prev, input, out, width);
@@ -259,6 +303,13 @@ pub fn vertical_unfilter(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], widt
 }
 
 pub fn gradient_unfilter(prev: Option<&[u8]>, input: &[u8], out: &mut [u8], width: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `VP8FiltersInit`: the DSP R2 filters override the C ones.
+        if super::cpu::have_mips_dsp_r2() {
+            return super::filters_mips_dsp_r2::gradient_unfilter(prev, input, out, width);
+        }
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
@@ -300,6 +351,13 @@ pub fn horizontal_unfilter_in_place_c(prev: Option<&[u8]>, buf: &mut [u8], width
 
 #[inline]
 pub fn horizontal_unfilter_in_place(prev: Option<&[u8]>, buf: &mut [u8], width: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `VP8FiltersInit`: the DSP R2 filters override the C ones.
+        if super::cpu::have_mips_dsp_r2() {
+            return super::filters_mips_dsp_r2::horizontal_unfilter_in_place(prev, buf, width);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::filters_neon::horizontal_unfilter_in_place(prev, buf, width);
@@ -326,6 +384,13 @@ pub fn vertical_unfilter_in_place_c(prev: Option<&[u8]>, buf: &mut [u8], width: 
 
 #[inline]
 pub fn vertical_unfilter_in_place(prev: Option<&[u8]>, buf: &mut [u8], width: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `VP8FiltersInit`: the DSP R2 filters override the C ones.
+        if super::cpu::have_mips_dsp_r2() {
+            return super::filters_mips_dsp_r2::vertical_unfilter_in_place(prev, buf, width);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::filters_neon::vertical_unfilter_in_place(prev, buf, width);
@@ -340,6 +405,13 @@ pub fn vertical_unfilter_in_place(prev: Option<&[u8]>, buf: &mut [u8], width: us
 }
 
 pub fn gradient_unfilter_in_place(prev: Option<&[u8]>, buf: &mut [u8], width: usize) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C `VP8FiltersInit`: the DSP R2 filters override the C ones.
+        if super::cpu::have_mips_dsp_r2() {
+            return super::filters_mips_dsp_r2::gradient_unfilter_in_place(prev, buf, width);
+        }
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {

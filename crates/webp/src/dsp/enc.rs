@@ -193,6 +193,26 @@ pub fn vp8_collect_histogram(
     end_block: usize,
     histo: &mut VP8Histogram,
 ) {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_collect_histogram(
+            ref_,
+            pred,
+            start_block,
+            end_block,
+            histo,
+        );
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::enc_mips_dsp_r2::vp8_collect_histogram(
+            ref_,
+            pred,
+            start_block,
+            end_block,
+            histo,
+        );
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::enc_neon::vp8_collect_histogram(ref_, pred, start_block, end_block, histo);
@@ -278,6 +298,18 @@ pub fn vp8_itransform_c(ref_: &[u8], input: &[i16], dst: &mut [u8], do_two: bool
 
 #[inline]
 pub fn vp8_itransform(ref_: &[u8], input: &[i16], dst: &mut [u8], do_two: bool) {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_itransform(ref_, input, dst, do_two);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::enc_mips_dsp_r2::vp8_itransform(ref_, input, dst, do_two);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::enc_mips32::vp8_itransform(ref_, input, dst, do_two);
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::enc_neon::vp8_itransform(ref_, input, dst, do_two);
@@ -324,6 +356,18 @@ pub fn vp8_ftransform_c(src: &[u8], ref_: &[u8], out: &mut [i16]) {
 
 #[inline]
 pub fn vp8_ftransform(src: &[u8], ref_: &[u8], out: &mut [i16]) {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_ftransform(src, ref_, out);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::enc_mips_dsp_r2::vp8_ftransform(src, ref_, out);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::enc_mips32::vp8_ftransform(src, ref_, out);
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::enc_neon::vp8_ftransform(src, ref_, out);
@@ -388,6 +432,14 @@ pub fn vp8_ftransform_wht_c(input: &[i16], out: &mut [i16]) {
 
 #[inline]
 pub fn vp8_ftransform_wht(input: &[i16], out: &mut [i16]) {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_ftransform_wht(input, out);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::enc_mips_dsp_r2::vp8_ftransform_wht(input, out);
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::enc_neon::vp8_ftransform_wht(input, out);
@@ -501,6 +553,14 @@ fn dc_mode(dst: &mut [u8], left: Samples, top: Samples, size: usize, round: i32,
 
 /// Dispatcher (`VP8EncDspInit`): SSE4.1, then SSE2, then the scalar [`vp8_enc_pred_chroma8_c`].
 pub fn vp8_enc_pred_chroma8(dst: &mut [u8], left: Option<&[u8]>, top: Option<&[u8]>) {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_enc_pred_chroma8(dst, left, top);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::enc_mips_dsp_r2::vp8_enc_pred_chroma8(dst, left, top);
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
@@ -542,6 +602,14 @@ pub fn vp8_enc_pred_luma16_c(dst: &mut [u8], left: Option<&[u8]>, top: Option<&[
 
 #[inline]
 pub fn vp8_enc_pred_luma16(dst: &mut [u8], left: Option<&[u8]>, top: Option<&[u8]>) {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_enc_pred_luma16(dst, left, top);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::enc_mips_dsp_r2::vp8_enc_pred_luma16(dst, left, top);
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::enc_neon::vp8_enc_pred_luma16(dst, left, top);
@@ -846,6 +914,14 @@ pub fn vp8_enc_pred_luma4_c(dst: &mut [u8], top: &[u8]) {
 
 #[inline]
 pub fn vp8_enc_pred_luma4(dst: &mut [u8], top: &[u8]) {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_enc_pred_luma4(dst, top);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::enc_mips_dsp_r2::vp8_enc_pred_luma4(dst, top);
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::enc_neon::vp8_enc_pred_luma4(dst, top);
@@ -881,6 +957,18 @@ pub fn vp8_sse16x16_c(a: &[u8], b: &[u8]) -> i32 {
 
 #[inline]
 pub fn vp8_sse16x16(a: &[u8], b: &[u8]) -> i32 {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_sse16x16(a, b);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::enc_mips_dsp_r2::vp8_sse16x16(a, b);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::enc_mips32::vp8_sse16x16(a, b);
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::enc_neon::vp8_sse16x16(a, b);
@@ -900,6 +988,18 @@ pub fn vp8_sse16x8_c(a: &[u8], b: &[u8]) -> i32 {
 
 #[inline]
 pub fn vp8_sse16x8(a: &[u8], b: &[u8]) -> i32 {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_sse16x8(a, b);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::enc_mips_dsp_r2::vp8_sse16x8(a, b);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::enc_mips32::vp8_sse16x8(a, b);
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::enc_neon::vp8_sse16x8(a, b);
@@ -919,6 +1019,18 @@ pub fn vp8_sse8x8_c(a: &[u8], b: &[u8]) -> i32 {
 
 #[inline]
 pub fn vp8_sse8x8(a: &[u8], b: &[u8]) -> i32 {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_sse8x8(a, b);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::enc_mips_dsp_r2::vp8_sse8x8(a, b);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::enc_mips32::vp8_sse8x8(a, b);
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::enc_neon::vp8_sse8x8(a, b);
@@ -938,6 +1050,18 @@ pub fn vp8_sse4x4_c(a: &[u8], b: &[u8]) -> i32 {
 
 #[inline]
 pub fn vp8_sse4x4(a: &[u8], b: &[u8]) -> i32 {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_sse4x4(a, b);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::enc_mips_dsp_r2::vp8_sse4x4(a, b);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::enc_mips32::vp8_sse4x4(a, b);
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::enc_neon::vp8_sse4x4(a, b);
@@ -1029,6 +1153,18 @@ pub fn vp8_tdisto4x4_c(a: &[u8], b: &[u8], w: &[u16]) -> i32 {
 
 #[inline]
 pub fn vp8_tdisto4x4(a: &[u8], b: &[u8], w: &[u16]) -> i32 {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_tdisto4x4(a, b, w);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::enc_mips_dsp_r2::vp8_tdisto4x4(a, b, w);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::enc_mips32::vp8_tdisto4x4(a, b, w);
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::enc_neon::vp8_tdisto4x4(a, b, w);
@@ -1062,6 +1198,18 @@ pub fn vp8_tdisto16x16_c(a: &[u8], b: &[u8], w: &[u16]) -> i32 {
 
 #[inline]
 pub fn vp8_tdisto16x16(a: &[u8], b: &[u8], w: &[u16]) -> i32 {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_tdisto16x16(a, b, w);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::enc_mips_dsp_r2::vp8_tdisto16x16(a, b, w);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::enc_mips32::vp8_tdisto16x16(a, b, w);
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::enc_neon::vp8_tdisto16x16(a, b, w);
@@ -1130,6 +1278,18 @@ pub fn vp8_enc_quantize_block_c(input: &mut [i16], out: &mut [i16], mtx: &VP8Mat
 
 #[inline]
 pub fn vp8_enc_quantize_block(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_enc_quantize_block(input, out, mtx);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::enc_mips_dsp_r2::vp8_enc_quantize_block(input, out, mtx);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::enc_mips32::vp8_enc_quantize_block(input, out, mtx);
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::enc_neon::vp8_enc_quantize_block(input, out, mtx);
@@ -1162,6 +1322,18 @@ pub fn vp8_enc_quantize_block_wht(input: &mut [i16], out: &mut [i16], mtx: &VP8M
 
 /// C: `VP8EncQuantizeBlockWHT` is the same function as `VP8EncQuantizeBlock` (`QuantizeBlock_C`).
 pub fn vp8_enc_quantize_block_wht_c(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
+    // The MIPS32 / DSP R2 init functions do not override `VP8EncQuantizeBlockWHT` (it stays `QuantizeBlock_C`),
+    // unlike `VP8EncQuantizeBlock`: on MIPS go straight to the scalar quantizer.
+    // The MSA init does override it (`VP8EncQuantizeBlockWHT = QuantizeBlock_MSA`).
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_enc_quantize_block(input, out, mtx);
+    }
+    #[cfg(target_arch = "mips")]
+    {
+        return vp8_enc_quantize_block_c(input, out, mtx);
+    }
+    #[cfg(not(target_arch = "mips"))]
     vp8_enc_quantize_block(input, out, mtx)
 }
 
@@ -1174,6 +1346,18 @@ pub fn vp8_enc_quantize2_blocks_c(input: &mut [i16], out: &mut [i16], mtx: &VP8M
 
 #[inline]
 pub fn vp8_enc_quantize2_blocks(input: &mut [i16], out: &mut [i16], mtx: &VP8Matrix) -> i32 {
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_msa() {
+        return super::enc_msa::vp8_enc_quantize2_blocks(input, out, mtx);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips_dsp_r2() {
+        return super::enc_mips_dsp_r2::vp8_enc_quantize2_blocks(input, out, mtx);
+    }
+    #[cfg(target_arch = "mips")]
+    if super::cpu::have_mips32() {
+        return super::enc_mips32::vp8_enc_quantize2_blocks(input, out, mtx);
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::enc_neon::vp8_enc_quantize2_blocks(input, out, mtx);

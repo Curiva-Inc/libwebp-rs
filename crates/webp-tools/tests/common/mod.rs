@@ -351,6 +351,111 @@ pub fn oracle_gif_dir() -> &'static Path {
     })
 }
 
+/// Prefix (`include/jpeglib.h`, `lib/libjpeg.a`) of the ORIGINAL libjpeg-turbo from `third_party/libjpeg-turbo`
+/// (fetched by `scripts/fetch-libjpeg.sh`), built with CMake as the libjpeg 6.2 API, SIMD off, no FMA contraction:
+/// the same configuration as `crates/libjpeg-oracle`.
+pub fn libjpeg_prefix() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("libjpeg-oracle");
+        let prefix = root.join("prefix");
+        if prefix.join("lib/libjpeg.a").exists() {
+            return prefix;
+        }
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/libjpeg-turbo");
+        assert!(
+            src.join("CMakeLists.txt").exists(),
+            "run scripts/fetch-libjpeg.sh first"
+        );
+        let build = root.join("build");
+        std::fs::create_dir_all(&build).unwrap();
+        run_ok(
+            Command::new("cmake")
+                .arg("-S")
+                .arg(&src)
+                .arg("-B")
+                .arg(&build)
+                .args([
+                    "-DCMAKE_BUILD_TYPE=Release",
+                    "-DCMAKE_C_FLAGS=-ffp-contract=off",
+                    "-DWITH_SIMD=0",
+                    "-DENABLE_SHARED=0",
+                    "-DENABLE_STATIC=1",
+                    "-DWITH_TURBOJPEG=0",
+                    "-DWITH_JAVA=0",
+                    "-DWITH_TOOLS=0",
+                    "-DWITH_TESTS=0",
+                ])
+                .arg(format!("-DCMAKE_INSTALL_PREFIX={}", prefix.display())),
+            "cmake configure (libjpeg-turbo)",
+        );
+        run_ok(
+            Command::new("cmake")
+                .arg("--build")
+                .arg(&build)
+                .args(["-j4", "--target", "install"]),
+            "cmake build (libjpeg-turbo)",
+        );
+        prefix
+    })
+}
+
+/// Directory holding the C `cwebp` built against the pinned libjpeg-turbo above (scalar libwebp), or
+/// `$WEBP_ORACLE_JPEG_TOOLS`.
+pub fn oracle_jpeg_dir() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        if let Ok(d) = std::env::var("WEBP_ORACLE_JPEG_TOOLS") {
+            return PathBuf::from(d);
+        }
+        let prefix = libjpeg_prefix();
+        let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("oracle-jpeg-tools-build");
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../oracle/libwebp");
+        let build = tmp.join("build");
+        if !build.join("cwebp").exists() {
+            std::fs::create_dir_all(&build).unwrap();
+            run_ok(
+                Command::new("cmake")
+                    .arg("-S")
+                    .arg(&src)
+                    .arg("-B")
+                    .arg(&build)
+                    .args([
+                        "-DCMAKE_BUILD_TYPE=Release",
+                        "-DWEBP_ENABLE_SIMD=OFF",
+                        "-DWEBP_BUILD_CWEBP=ON",
+                        "-DWEBP_BUILD_DWEBP=OFF",
+                        "-DWEBP_BUILD_WEBPINFO=OFF",
+                        "-DWEBP_BUILD_WEBPMUX=OFF",
+                        "-DWEBP_BUILD_ANIM_UTILS=OFF",
+                        "-DWEBP_BUILD_GIF2WEBP=OFF",
+                        "-DWEBP_BUILD_IMG2WEBP=OFF",
+                        "-DWEBP_BUILD_VWEBP=OFF",
+                        "-DWEBP_BUILD_EXTRAS=OFF",
+                        "-DBUILD_SHARED_LIBS=OFF",
+                    ])
+                    .arg(format!(
+                        "-DJPEG_INCLUDE_DIR={}",
+                        prefix.join("include").display()
+                    ))
+                    .arg(format!(
+                        "-DJPEG_LIBRARY={}",
+                        prefix.join("lib/libjpeg.a").display()
+                    )),
+                "cmake configure (cwebp with pinned libjpeg)",
+            );
+            run_ok(
+                Command::new("cmake")
+                    .arg("--build")
+                    .arg(&build)
+                    .args(["-j4", "--target", "cwebp"]),
+                "cmake build (cwebp with pinned libjpeg)",
+            );
+        }
+        build
+    })
+}
+
 pub fn rust_bin(tool: &str) -> PathBuf {
     PathBuf::from(match tool {
         "cwebp" => env!("CARGO_BIN_EXE_cwebp"),
@@ -473,7 +578,14 @@ pub fn diff_case(
     inputs: &[(&str, &[u8])],
     stdin: &[u8],
 ) -> Result<(), String> {
-    diff_case_with(&oracle_bin(tool), tool, args, inputs, stdin)
+    diff_case_bins(
+        &oracle_bin(tool),
+        &rust_bin(tool),
+        tool,
+        args,
+        inputs,
+        stdin,
+    )
 }
 
 /// Like [`diff_case`] against the C tools built WITH libpng + zlib ([`oracle_png_dir`]).
@@ -483,9 +595,17 @@ pub fn diff_case_png(
     inputs: &[(&str, &[u8])],
     stdin: &[u8],
 ) -> Result<(), String> {
-    diff_case_with(&oracle_png_dir().join(tool), tool, args, inputs, stdin)
+    diff_case_bins(
+        &oracle_png_dir().join(tool),
+        &rust_bin(tool),
+        tool,
+        args,
+        inputs,
+        stdin,
+    )
 }
 
+/// Like [`diff_case`] with an explicit C binary and the Rust tool of the same name.
 pub fn diff_case_with(
     oracle: &Path,
     tool: &str,
@@ -493,9 +613,21 @@ pub fn diff_case_with(
     inputs: &[(&str, &[u8])],
     stdin: &[u8],
 ) -> Result<(), String> {
+    diff_case_bins(oracle, &rust_bin(tool), tool, args, inputs, stdin)
+}
+
+/// Like [`diff_case`] with explicit binaries for the C side and the Rust side.
+pub fn diff_case_bins(
+    oracle: &Path,
+    rust: &Path,
+    tool: &str,
+    args: &[&str],
+    inputs: &[(&str, &[u8])],
+    stdin: &[u8],
+) -> Result<(), String> {
     let o = run_bin(oracle, args, inputs, stdin);
     LAST_C_OK.with(|c| c.set(o.code == Some(0)));
-    let r = run_bin(&rust_bin(tool), args, inputs, stdin);
+    let r = run_bin(rust, args, inputs, stdin);
     let ctx = format!("{tool} {args:?}");
     if o.code != r.code {
         return Err(format!(

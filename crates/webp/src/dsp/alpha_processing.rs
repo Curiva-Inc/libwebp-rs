@@ -51,6 +51,13 @@ fn mult_argb_pixel(argb: u32, inverse: bool) -> u32 {
 }
 
 pub fn webp_mult_argb_row(ptr: &mut [u32], width: usize, inverse: bool) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C init order: MIPS32, then DSP R2 overrides (see `WebPInitAlphaProcessing`).
+        if super::cpu::have_mips_dsp_r2() {
+            return super::alpha_processing_mips_dsp_r2::webp_mult_argb_row(ptr, width, inverse);
+        }
+    }
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if super::cpu::have_sse2() {
@@ -283,6 +290,13 @@ pub fn webp_dispatch_alpha(
     dst: &mut [u8],
     dst_stride: usize,
 ) -> bool {
+    #[cfg(target_arch = "mips")]
+    {
+        // C init order: MIPS32, then DSP R2 overrides (see `WebPInitAlphaProcessing`).
+        if super::cpu::have_mips_dsp_r2() {
+            return super::alpha_processing_mips_dsp_r2::webp_dispatch_alpha(alpha, alpha_stride, width, height, dst, dst_stride);
+        }
+    }
     #[cfg(target_arch = "aarch64")]
     if super::cpu::have_neon() {
         return super::alpha_processing_neon::webp_dispatch_alpha(alpha, alpha_stride, width, height, dst, dst_stride);
@@ -471,6 +485,13 @@ fn make_argb32(a: u32, r: u8, g: u8, b: u8) -> u32 {
 // C: src/dsp/alpha_processing.c:380 (PackRGB_C; `WebPPackRGB`). `r`/`g`/`b` start at the first R/G/B
 // sample of an interleaved buffer (C passes three pointers into it), `step` bytes apart.
 pub fn webp_pack_rgb(r: &[u8], g: &[u8], b: &[u8], len: usize, step: usize, out: &mut [u32]) {
+    #[cfg(target_arch = "mips")]
+    {
+        // C init order: MIPS32, then DSP R2 overrides (see `WebPInitAlphaProcessing`).
+        if super::cpu::have_mips_dsp_r2() {
+            return super::alpha_processing_mips_dsp_r2::webp_pack_rgb(r, g, b, len, step, out);
+        }
+    }
     let mut offset = 0usize;
     for o in out.iter_mut().take(len) {
         *o = make_argb32(0xff, r[offset], g[offset], b[offset]);

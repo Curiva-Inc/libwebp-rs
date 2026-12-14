@@ -571,7 +571,15 @@ fn help_short(ctx: &mut Ctx) {
 }
 
 fn help_long(ctx: &mut Ctx) {
-    out!(ctx, "{}", include_str!("help/cwebp_long.txt"));
+    let long = include_str!("help/cwebp_long.txt");
+    // C: HAVE_WINCODEC_H adds a line after "Note: Animated PNG and WebP files are not supported."
+    #[cfg(windows)]
+    let long = long.replacen(
+        "Note: Animated PNG and WebP files are not supported.\n",
+        "Note: Animated PNG and WebP files are not supported.\nWindows builds can take as input any of the files handled by WIC.\n",
+        1,
+    );
+    out!(ctx, "{}", long);
     out!(
         ctx,
         "Supported input formats:\n  {}\n",
@@ -921,6 +929,14 @@ pub fn main(ctx: &mut Ctx, argv: &[String]) -> i32 {
                     return 1;
                 }
                 start = token + 1;
+            }
+            // C: HAVE_WINCODEC_H (WIC extracts only the ICC profile).
+            #[cfg(windows)]
+            if keep_metadata != 0 && keep_metadata != METADATA_ICC {
+                err!(
+                    ctx,
+                    "Warning: only ICC profile extraction is currently supported on this platform!\n"
+                );
             }
         } else if s == "-v" {
             verbose = true;

@@ -58,3 +58,4 @@ webp-imageio = { path = "../webp-imageio" }
 webp-difftest = { path = "../webp-difftest" }
 webp-oracle = { path = "../webp-oracle" }
 zlib-png-oracle = { path = "../zlib-png-oracle" }
+libjpeg-oracle = { path = "../libjpeg-oracle" }
