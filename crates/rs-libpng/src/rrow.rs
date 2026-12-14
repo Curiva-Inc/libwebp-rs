@@ -255,7 +255,7 @@ impl PngRead<'_> {
 
     /// `png_read_row()`
     // C: pngread.c:png_read_row
-    pub(crate) fn read_row_impl(&mut self, mut row: Option<&mut [u8]>, mut dsp_row: Option<&mut [u8]>) -> Result<()> {
+    pub(crate) fn read_row_impl(&mut self, row: Option<&mut [u8]>, dsp_row: Option<&mut [u8]>) -> Result<()> {
         if self.flags & PNG_FLAG_ROW_INIT == 0 {
             self.read_start_row()?;
         }
@@ -283,7 +283,7 @@ impl PngRead<'_> {
             };
             if skip {
                 if dsp_cond {
-                    if let Some(d) = dsp_row.as_deref_mut() {
+                    if let Some(d) = dsp_row {
                         self.combine(d, 1)?;
                     }
                 }
@@ -331,17 +331,17 @@ impl PngRead<'_> {
                 let pass = self.pass as usize;
                 do_read_interlace(&mut ri, &mut self.big_row_buf[ROW_OFF + 1..], pass);
             }
-            if let Some(d) = dsp_row.as_deref_mut() {
+            if let Some(d) = dsp_row {
                 self.combine(d, 1)?;
             }
-            if let Some(r) = row.as_deref_mut() {
+            if let Some(r) = row {
                 self.combine(r, 0)?;
             }
         } else {
-            if let Some(r) = row.as_deref_mut() {
+            if let Some(r) = row {
                 self.combine(r, -1)?;
             }
-            if let Some(d) = dsp_row.as_deref_mut() {
+            if let Some(d) = dsp_row {
                 self.combine(d, -1)?;
             }
         }

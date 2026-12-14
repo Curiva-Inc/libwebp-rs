@@ -77,7 +77,7 @@ pub(crate) fn combine_row(
             let mut row_width = row_width;
             loop {
                 let mut m = mask;
-                mask = (m >> 8) | (m << 24);
+                mask = m.rotate_right(8);
                 m &= 0xff;
                 if m != 0 {
                     if m != 0xff {

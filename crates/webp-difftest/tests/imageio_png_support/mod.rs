@@ -516,7 +516,6 @@ pub fn compare_png(t: &mut Tally, what: &str, data: &[u8], direct: &[usize]) {
 
 /// Compares only the direct reports with other limits (chunk cache / malloc max).
 pub fn compare_direct_limits(t: &mut Tally, what: &str, data: &[u8], malloc_max: usize, cache_max: u32) {
-    if std::env::var_os("PNG_TRACE").is_some() { eprintln!("limits {what} {malloc_max} {cache_max}"); }
     let (cok, crep) = cpng::read(data, cpng::INTERLACE | cpng::EXPAND, 0.0, 0.0, malloc_max, cache_max);
     let (rok, rrep) = rust_report(data, cpng::INTERLACE | cpng::EXPAND, 0.0, 0.0, malloc_max, cache_max);
     if cok != rok || crep != rrep {
@@ -677,6 +676,7 @@ pub fn raw_scanlines(w: usize, h: usize, color: u8, depth: u8, interlaced: bool,
 }
 
 /// IHDR (+ optional PLTE and tRNS) + one IDAT holding `zlib_stored(raw)` + IEND.
+#[allow(clippy::too_many_arguments)]
 pub fn build_raw_png(w: u32, h: u32, depth: u8, color: u8, interlaced: bool, palette: &[[u8; 3]], trns: Option<&[u8]>, raw: &[u8]) -> Vec<u8> {
     let mut out = SIG.to_vec();
     let mut ihdr = w.to_be_bytes().to_vec();
@@ -930,10 +930,10 @@ pub fn mutate(png: &[u8], rng: &mut Rng, kind: u32) -> Vec<u8> {
             } else {
                 let mut c = chunks.clone();
                 let ty = [
-                    [b'a', b'b', b'C', b'd'],
-                    [b'A', b'b', b'C', b'd'],
-                    [b'a', b'b', b'c', b'd'],
-                    [b'z', b'Z', b'Z', b'z'],
+                    *b"abCd",
+                    *b"AbCd",
+                    *b"abcd",
+                    *b"zZZz",
                     [rng.byte(), rng.byte(), rng.byte(), rng.byte()],
                 ][pick(rng, 5)];
                 let at = pick(rng, c.len() + 1);

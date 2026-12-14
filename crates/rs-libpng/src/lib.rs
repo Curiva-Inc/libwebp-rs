@@ -10,6 +10,16 @@
 //! Not ported (not reachable through the API this crate offers): background/composite, rgb-to-gray, quantize,
 //! filler, swap/bgr/invert/shift/packswap and user transforms, progressive reading, the simplified API.
 #![forbid(unsafe_code)]
+// The port mirrors the C expressions one to one (range tests, argument lists of the libpng functions, `errmsg`
+// initialisation in the chunk handlers), so these style lints are allowed crate wide.
+#![allow(
+    clippy::manual_range_contains,
+    clippy::too_many_arguments,
+    clippy::type_complexity,
+    clippy::needless_range_loop,
+    clippy::manual_is_multiple_of,
+    clippy::needless_late_init
+)]
 
 mod constants;
 mod filter;

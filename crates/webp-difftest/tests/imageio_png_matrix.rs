@@ -162,10 +162,10 @@ fn extras(rng: &mut Rng, color: u8, npal: usize) -> (Vec<Chunk>, Vec<Chunk>, Vec
 }
 
 fn with_meta(s: &mut PngSpec, rng: &mut Rng, v: u32) {
-    if v % 2 == 0 {
+    if v.is_multiple_of(2) {
         s.gama = Some(pick(rng, &[45455u32, 100000, 22222, 0, 1, 220000]));
     }
-    if v % 3 == 0 {
+    if v.is_multiple_of(3) {
         s.srgb = Some(pick(rng, &[0u8, 1, 2, 3, 4]));
     }
     if v % 4 == 1 {
