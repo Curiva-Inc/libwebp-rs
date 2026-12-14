@@ -419,10 +419,9 @@ impl DiffController {
 
 /// C: `_jinit_d_diff_controller`.
 pub fn jinit_d_diff_controller(cinfo: &mut Decompress, need_full_buffer: bool) -> Result<()> {
-    // 8-bit instantiation: BITS_IN_JSAMPLE == 8.
-    if cinfo.data_precision > 8 || cinfo.data_precision < 2 {
-        return Err(cinfo.errexit(JERR_BAD_PRECISION, &[cinfo.data_precision]));
-    }
+    // DEVIATION: the C checks the precision range of the 8/12/16-bit instantiation it was compiled as; the SOF parser
+    // already limits lossless precision to 2..=16 and this port runs every precision through the 8-bit path, whose
+    // samples are rejected by `jpeg_read_scanlines` for precision > 8 (as the 8-bit C API does).
 
     let mut diff = DiffController::default();
 

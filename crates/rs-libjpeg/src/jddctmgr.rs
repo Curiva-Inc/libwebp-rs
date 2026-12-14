@@ -169,9 +169,9 @@ impl InverseDct {
 
 /// C: `jinit_inverse_dct`.
 pub fn jinit_inverse_dct(cinfo: &mut Decompress) -> Result<()> {
-    if cinfo.data_precision != 8 {
-        return Err(cinfo.errexit(JERR_BAD_PRECISION, &[cinfo.data_precision]));
-    }
+    // DEVIATION: the C checks the precision against the 8/12/16-bit instantiation selected by jdmaster.c; every
+    // reachable precision matches its instantiation there, so no check fires. This port has only the 8-bit sample
+    // path and rejects precision > 8 in `jpeg_read_scanlines`, like the 8-bit C API.
     let mut idct = InverseDct::default();
     for ci in 0..cinfo.num_components as usize {
         // pre-zeroed multiplier table; "not yet set up for any method"

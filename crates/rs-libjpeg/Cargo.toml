@@ -11,4 +11,5 @@ publish = false
 [dependencies]
 
 [dev-dependencies]
+libjpeg-oracle = { path = "../libjpeg-oracle" }
 

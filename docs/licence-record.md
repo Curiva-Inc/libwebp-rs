@@ -9,3 +9,10 @@ sources: oracle/libwebp/COPYING, oracle/libwebp/PATENTS, oracle/libwebp/AUTHORS
 - Decision to port and to publish as an open-source repository: given by the human owner (the user of this session) on 2026-12-13 ("port to rust the following library: libwebp ... push to its own open source repo"). Recorded by the lead; no worker decided it.
 - Pinned original: commit ad9b751336569443faf5ce8a8307d4b17a176af8 (main, 2026-12-11, after v1.6.0).
 - Not legal advice: the patent grant's termination clause and trademark ("WebP") naming are for the human owner / counsel to confirm before announcing the repository.
+
+# Licence record: libjpeg-turbo (decoder port and oracle)
+
+- Licence: the libjpeg API library is covered by the IJG (Independent JPEG Group) licence ("README.ijg"); libjpeg-turbo's own additions and its build/test system by the modified (3-clause) BSD licence ("LICENSE.md"). Both texts are kept in `LICENSE.libjpeg-turbo`.
+- `crates/rs-libjpeg` is a translation of the libjpeg-turbo decoder (jdapimin, jdapistd, jdmarker, jdmaster, jdinput, jdhuff, jdphuff, jdarith, jdlhuff, jdcoefct, jddiffct, jdlossls, jdmainct, jdpostct, jddctmgr, jidct*, jdsample, jdcolor, jdmerge, jdicc, jerror, jutils). It is a derivative work: the IJG conditions apply, in particular that the accompanying documentation states the software is based in part on the work of the Independent JPEG Group. Every ported file names the C file it comes from.
+- The original C sources are not vendored: `scripts/fetch-libjpeg.sh` fetches the pinned tag (3.2.1, commit 7b4993786d856cbccabfc0ed2f923ba000e326cc) into the git-ignored `third_party/libjpeg-turbo/`, where `crates/libjpeg-oracle` compiles it (SIMD off) as the test oracle. The oracle is a test-only dependency and is never linked into the port.
+- Not legal advice: the IJG attribution wording for a published binary or documentation is for the human owner / counsel to confirm.

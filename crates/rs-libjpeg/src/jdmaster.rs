@@ -165,11 +165,9 @@ fn master_selection(cinfo: &mut Decompress) -> Result<()> {
     }
     jpeg_calc_output_dimensions(cinfo)?;
     // prepare_range_limit_table: the C table is replaced by util::range_limit / util::idct_range_limit.
-    // DEVIATION: for data_precision > 8 the C builds 12/16-bit tables here; this port supports 8-bit samples only,
-    // so every precision above 8 is rejected below (the stock `jpeg_read_scanlines` rejects them as well).
-    if cinfo.data_precision > 8 {
-        return Err(cinfo.errexit(JERR_BAD_PRECISION, &[cinfo.data_precision]));
-    }
+    // DEVIATION: for data_precision > 8 the C builds 12/16-bit variants of the modules here; this port has only the
+    // 8-bit sample path, so it builds the 8-bit modules (which performs the same precision-independent validation).
+    // Such streams still fail exactly where the C 8-bit API fails: in `jpeg_read_scanlines` with JERR_BAD_PRECISION.
 
     let samplesperrow = cinfo.output_width as i64 * cinfo.out_color_components as i64;
     let jd_samplesperrow = samplesperrow as u32;

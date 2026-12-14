@@ -461,13 +461,15 @@ impl CoefController {
                 q30 = qv(24);
             }
             let scaled = compptr.DCT_scaled_size as usize;
-            let image_block_rows = block_rows.wrapping_mul(cinfo.total_iMCU_rows);
+            // C: `int image_block_row, image_block_rows` (signed: `image_block_rows - 2` may be negative).
+            let image_block_rows: i32 = (block_rows as i32).wrapping_mul(cinfo.total_iMCU_rows as i32);
             let fcol = cinfo.master.first_MCU_col[ci] as usize;
             let lcol = cinfo.master.last_MCU_col[ci] as usize;
             let last_block_column = compptr.width_in_blocks.wrapping_sub(1) as usize;
 
             for block_row in 0..block_rows as usize {
-                let image_block_row = cinfo.output_iMCU_row.wrapping_mul(block_rows).wrapping_add(block_row as u32);
+                let image_block_row: i32 =
+                    (cinfo.output_iMCU_row as i32).wrapping_mul(block_rows as i32).wrapping_add(block_row as i32);
                 let r0 = cur_base + block_row;
                 let rp = if image_block_row > 0 { r0 - 1 } else { r0 };
                 let rpp = if image_block_row > 1 { r0 - 2 } else { rp };
@@ -628,10 +630,11 @@ impl CoefController {
 
 /// C: `jinit_d_coef_controller`.
 pub fn jinit_d_coef_controller(cinfo: &mut Decompress, need_full_buffer: bool) -> Result<()> {
-    if cinfo.data_precision != 8 {
-        return Err(cinfo.errexit(JERR_BAD_PRECISION, &[cinfo.data_precision]));
-    }
+    // DEVIATION: the C checks the precision against the 8/12/16-bit instantiation selected by jdmaster.c; every
+    // reachable precision matches its instantiation there, so no check fires. This port has only the 8-bit sample
+    // path and rejects precision > 8 in `jpeg_read_scanlines`, like the 8-bit C API.
     let mut c = CoefController::default();
+    c.mcu_buffer = vec![[0; DCTSIZE2]; D_MAX_BLOCKS_IN_MCU];
     if need_full_buffer {
         for ci in 0..cinfo.num_components as usize {
             let comp = &cinfo.comp_info[ci];
@@ -645,7 +648,6 @@ pub fn jinit_d_coef_controller(cinfo: &mut Decompress, need_full_buffer: bool) -
         c.multiscan = true;
         c.mode = Mode::Full;
     } else {
-        c.mcu_buffer = vec![[0; DCTSIZE2]; D_MAX_BLOCKS_IN_MCU];
         c.mode = Mode::OnePass;
     }
     cinfo.coef = Some(Coef::Lossy(c));

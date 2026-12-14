@@ -8,7 +8,6 @@ use crate::jdcolor::{
     FMT_XBGR, FMT_XRGB,
 };
 use crate::jdsample::Upsampler;
-use crate::msg;
 use crate::types::*;
 use crate::util::*;
 use crate::Result;
@@ -472,9 +471,9 @@ fn run_h2v1(
 
 /// C: `_jinit_merged_upsampler`. Called under the conditions determined by `use_merged_upsample()` in jdmaster.c.
 pub fn jinit_merged_upsampler(cinfo: &mut Decompress) -> Result<()> {
-    if cinfo.data_precision != 8 {
-        return Err(cinfo.errexit(msg::JERR_BAD_PRECISION, &[cinfo.data_precision]));
-    }
+    // DEVIATION: the C checks the precision against the 8/12/16-bit instantiation selected by jdmaster.c; every
+    // reachable precision matches its instantiation there, so no check fires. This port has only the 8-bit sample
+    // path and rejects precision > 8 in `jpeg_read_scanlines`, like the 8-bit C API.
 
     let out_row_width = cinfo.output_width.wrapping_mul(cinfo.out_color_components as u32);
     let fmt = ext_fmt_of(cinfo.out_color_space);

@@ -512,14 +512,7 @@ impl ColorDeconverter {
 
 /// C: `_jinit_color_deconverter`.
 pub fn jinit_color_deconverter(cinfo: &mut Decompress) -> Result<()> {
-    // Precision check (lossless allows 2..=8 bits for 8-bit samples).
-    if cinfo.master.lossless {
-        if cinfo.data_precision > 8 || cinfo.data_precision < 2 {
-            return Err(cinfo.errexit(msg::JERR_BAD_PRECISION, &[cinfo.data_precision]));
-        }
-    } else if cinfo.data_precision != 8 {
-        return Err(cinfo.errexit(msg::JERR_BAD_PRECISION, &[cinfo.data_precision]));
-    }
+    // DEVIATION: the C checks the precision against the 8/12/16-bit instantiation; see jdmaster.rs master_selection.
 
     let mut cconvert = ColorDeconverter { convert: Convert::Null, ycc: None, rgb_y: Vec::new() };
 

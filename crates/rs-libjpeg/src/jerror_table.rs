@@ -74,63 +74,65 @@ pub const JERR_VIRTUAL_BUG: i32 = 69;
 pub const JERR_WIDTH_OVERFLOW: i32 = 70;
 pub const JERR_XMS_READ: i32 = 71;
 pub const JERR_XMS_WRITE: i32 = 72;
-pub const JTRC_16BIT_TABLES: i32 = 73;
-pub const JTRC_ADOBE: i32 = 74;
-pub const JTRC_APP0: i32 = 75;
-pub const JTRC_APP14: i32 = 76;
-pub const JTRC_DAC: i32 = 77;
-pub const JTRC_DHT: i32 = 78;
-pub const JTRC_DQT: i32 = 79;
-pub const JTRC_DRI: i32 = 80;
-pub const JTRC_EMS_CLOSE: i32 = 81;
-pub const JTRC_EMS_OPEN: i32 = 82;
-pub const JTRC_EOI: i32 = 83;
-pub const JTRC_HUFFBITS: i32 = 84;
-pub const JTRC_JFIF: i32 = 85;
-pub const JTRC_JFIF_BADTHUMBNAILSIZE: i32 = 86;
-pub const JTRC_JFIF_EXTENSION: i32 = 87;
-pub const JTRC_JFIF_THUMBNAIL: i32 = 88;
-pub const JTRC_MISC_MARKER: i32 = 89;
-pub const JTRC_PARMLESS_MARKER: i32 = 90;
-pub const JTRC_QUANTVALS: i32 = 91;
-pub const JTRC_QUANT_3_NCOLORS: i32 = 92;
-pub const JTRC_QUANT_NCOLORS: i32 = 93;
-pub const JTRC_QUANT_SELECTED: i32 = 94;
-pub const JTRC_RECOVERY_ACTION: i32 = 95;
-pub const JTRC_RST: i32 = 96;
-pub const JTRC_SMOOTH_NOTIMPL: i32 = 97;
-pub const JTRC_SOF: i32 = 98;
-pub const JTRC_SOF_COMPONENT: i32 = 99;
-pub const JTRC_SOI: i32 = 100;
-pub const JTRC_SOS: i32 = 101;
-pub const JTRC_SOS_COMPONENT: i32 = 102;
-pub const JTRC_SOS_PARAMS: i32 = 103;
-pub const JTRC_TFILE_CLOSE: i32 = 104;
-pub const JTRC_TFILE_OPEN: i32 = 105;
-pub const JTRC_THUMB_JPEG: i32 = 106;
-pub const JTRC_THUMB_PALETTE: i32 = 107;
-pub const JTRC_THUMB_RGB: i32 = 108;
-pub const JTRC_UNKNOWN_IDS: i32 = 109;
-pub const JTRC_XMS_CLOSE: i32 = 110;
-pub const JTRC_XMS_OPEN: i32 = 111;
-pub const JWRN_ADOBE_XFORM: i32 = 112;
-pub const JWRN_BOGUS_PROGRESSION: i32 = 113;
-pub const JWRN_EXTRANEOUS_DATA: i32 = 114;
-pub const JWRN_HIT_MARKER: i32 = 115;
-pub const JWRN_HUFF_BAD_CODE: i32 = 116;
-pub const JWRN_JFIF_MAJOR: i32 = 117;
-pub const JWRN_JPEG_EOF: i32 = 118;
-pub const JWRN_MUST_RESYNC: i32 = 119;
-pub const JWRN_NOT_SEQUENTIAL: i32 = 120;
-pub const JWRN_TOO_MUCH_DATA: i32 = 121;
-pub const JERR_BAD_CROP_SPEC: i32 = 122;
-pub const JERR_NO_ARITH_TABLE: i32 = 123;
-pub const JWRN_ARITH_BAD_CODE: i32 = 124;
-pub const JWRN_BOGUS_ICC: i32 = 125;
-pub const JERR_BAD_DROP_SAMPLING: i32 = 126;
-pub const JERR_BAD_RESTART: i32 = 127;
+pub const JMSG_COPYRIGHT: i32 = 73;
+pub const JMSG_VERSION: i32 = 74;
+pub const JTRC_16BIT_TABLES: i32 = 75;
+pub const JTRC_ADOBE: i32 = 76;
+pub const JTRC_APP0: i32 = 77;
+pub const JTRC_APP14: i32 = 78;
+pub const JTRC_DAC: i32 = 79;
+pub const JTRC_DHT: i32 = 80;
+pub const JTRC_DQT: i32 = 81;
+pub const JTRC_DRI: i32 = 82;
+pub const JTRC_EMS_CLOSE: i32 = 83;
+pub const JTRC_EMS_OPEN: i32 = 84;
+pub const JTRC_EOI: i32 = 85;
+pub const JTRC_HUFFBITS: i32 = 86;
+pub const JTRC_JFIF: i32 = 87;
+pub const JTRC_JFIF_BADTHUMBNAILSIZE: i32 = 88;
+pub const JTRC_JFIF_EXTENSION: i32 = 89;
+pub const JTRC_JFIF_THUMBNAIL: i32 = 90;
+pub const JTRC_MISC_MARKER: i32 = 91;
+pub const JTRC_PARMLESS_MARKER: i32 = 92;
+pub const JTRC_QUANTVALS: i32 = 93;
+pub const JTRC_QUANT_3_NCOLORS: i32 = 94;
+pub const JTRC_QUANT_NCOLORS: i32 = 95;
+pub const JTRC_QUANT_SELECTED: i32 = 96;
+pub const JTRC_RECOVERY_ACTION: i32 = 97;
+pub const JTRC_RST: i32 = 98;
+pub const JTRC_SMOOTH_NOTIMPL: i32 = 99;
+pub const JTRC_SOF: i32 = 100;
+pub const JTRC_SOF_COMPONENT: i32 = 101;
+pub const JTRC_SOI: i32 = 102;
+pub const JTRC_SOS: i32 = 103;
+pub const JTRC_SOS_COMPONENT: i32 = 104;
+pub const JTRC_SOS_PARAMS: i32 = 105;
+pub const JTRC_TFILE_CLOSE: i32 = 106;
+pub const JTRC_TFILE_OPEN: i32 = 107;
+pub const JTRC_THUMB_JPEG: i32 = 108;
+pub const JTRC_THUMB_PALETTE: i32 = 109;
+pub const JTRC_THUMB_RGB: i32 = 110;
+pub const JTRC_UNKNOWN_IDS: i32 = 111;
+pub const JTRC_XMS_CLOSE: i32 = 112;
+pub const JTRC_XMS_OPEN: i32 = 113;
+pub const JWRN_ADOBE_XFORM: i32 = 114;
+pub const JWRN_BOGUS_PROGRESSION: i32 = 115;
+pub const JWRN_EXTRANEOUS_DATA: i32 = 116;
+pub const JWRN_HIT_MARKER: i32 = 117;
+pub const JWRN_HUFF_BAD_CODE: i32 = 118;
+pub const JWRN_JFIF_MAJOR: i32 = 119;
+pub const JWRN_JPEG_EOF: i32 = 120;
+pub const JWRN_MUST_RESYNC: i32 = 121;
+pub const JWRN_NOT_SEQUENTIAL: i32 = 122;
+pub const JWRN_TOO_MUCH_DATA: i32 = 123;
+pub const JERR_BAD_CROP_SPEC: i32 = 124;
+pub const JERR_NO_ARITH_TABLE: i32 = 125;
+pub const JWRN_ARITH_BAD_CODE: i32 = 126;
+pub const JWRN_BOGUS_ICC: i32 = 127;
+pub const JERR_BAD_DROP_SAMPLING: i32 = 128;
+pub const JERR_BAD_RESTART: i32 = 129;
 
-pub const MESSAGE_TABLE: [&str; 128] = [
+pub const MESSAGE_TABLE: [&str; 130] = [
     "Bogus message code %d",
     "Sorry, arithmetic coding is not implemented",
     "ALIGN_TYPE is wrong, please fix",
@@ -204,6 +206,8 @@ pub const MESSAGE_TABLE: [&str; 128] = [
     "Image too wide for this implementation",
     "Read from XMS failed",
     "Write to XMS failed",
+    "Copyright (C) 1991-1998, Thomas G. Lane, Guido Vollbeding",
+    "6b  27-Mar-1998",
     "Caution: quantization tables are too coarse for baseline JPEG",
     "Adobe APP14 marker: version %d, flags 0x%04x 0x%04x, transform %d",
     "Unknown APP0 marker (not JFIF), length %u",
@@ -260,4 +264,4 @@ pub const MESSAGE_TABLE: [&str; 128] = [
     "Component index %d: mismatching sampling ratio %d:%d, %d:%d, %c",
     "Invalid restart interval %d; must be an integer multiple of the number of MCUs in an MCU row (%d)",
 ];
-pub const LAST_MESSAGE_CODE: i32 = 128;
+pub const LAST_MESSAGE_CODE: i32 = 130;

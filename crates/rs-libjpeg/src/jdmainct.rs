@@ -271,13 +271,9 @@ impl MainController {
 
 /// C: `jinit_d_main_controller`.
 pub fn jinit_d_main_controller(cinfo: &mut Decompress, need_full_buffer: bool) -> Result<()> {
-    if cinfo.master.lossless {
-        if cinfo.data_precision > 8 || cinfo.data_precision < 2 {
-            return Err(cinfo.errexit(JERR_BAD_PRECISION, &[cinfo.data_precision]));
-        }
-    } else if cinfo.data_precision != 8 {
-        return Err(cinfo.errexit(JERR_BAD_PRECISION, &[cinfo.data_precision]));
-    }
+    // DEVIATION: the C checks the precision against the 8/12/16-bit instantiation selected by jdmaster.c; every
+    // reachable precision matches its instantiation there, so no check fires. This port has only the 8-bit sample
+    // path and rejects precision > 8 in `jpeg_read_scanlines`, like the 8-bit C API.
     let mut m = MainController {
         mode: ProcessData::Simple,
         buffer: Vec::new(),

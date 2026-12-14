@@ -415,7 +415,9 @@ fn get_interesting_appn(cinfo: &mut Decompress) -> Result<()> {
 
 // C: jdmarker.c:save_marker
 fn save_marker(cinfo: &mut Decompress) -> Result<()> {
-    let mut length = input_2bytes(cinfo)? as i64;
+    // C: only the length read happens before the first INPUT_SYNC; the copy loop syncs before every refill, so a
+    // failing refill leaves the position wherever the copy had got to.
+    let mut length = synced(cinfo, input_2bytes)? as i64;
     length -= 2;
     let mut data: Vec<u8> = Vec::new();
     let mut saved = false;
@@ -476,12 +478,25 @@ fn skip_variable(cinfo: &mut Decompress) -> Result<()> {
 }
 
 // C: jdmarker.c:next_marker
+// The C routine syncs the source position after every discarded byte and every stuffed FF/00 pair, so after an
+// error the position is that of the last sync (or the fake-EOI buffer after a refill).
 fn next_marker(cinfo: &mut Decompress) -> Result<()> {
+    let len0 = cinfo.src.data.len();
+    let mut sync = cinfo.src.pos;
+    let r = next_marker_inner(cinfo, &mut sync);
+    if r.is_err() {
+        cinfo.src.pos = if cinfo.src.data.len() > len0 { cinfo.src.data.len() - 2 } else { sync };
+    }
+    r
+}
+
+fn next_marker_inner(cinfo: &mut Decompress, sync: &mut usize) -> Result<()> {
     let mut c;
     loop {
         c = cinfo.input_byte()? as i32;
         while c != 0xFF {
             cinfo.marker.discarded_bytes = cinfo.marker.discarded_bytes.wrapping_add(1);
+            *sync = cinfo.src.pos;
             c = cinfo.input_byte()? as i32;
         }
         loop {
@@ -494,6 +509,7 @@ fn next_marker(cinfo: &mut Decompress) -> Result<()> {
             break;
         }
         cinfo.marker.discarded_bytes = cinfo.marker.discarded_bytes.wrapping_add(2);
+        *sync = cinfo.src.pos;
     }
     if cinfo.marker.discarded_bytes != 0 {
         let d = cinfo.marker.discarded_bytes as i32;
@@ -515,30 +531,44 @@ fn first_marker(cinfo: &mut Decompress) -> Result<()> {
     Ok(())
 }
 
+/// The C marker routines copy `next_input_byte` into a local (`INPUT_VARS`) and write it back only on success
+/// (`INPUT_SYNC`); an `ERREXIT` therefore leaves the source position where the routine started. This helper gives the
+/// Rust routines (which advance `src.pos` directly) the same observable position on error.
+fn synced<T>(cinfo: &mut Decompress, f: impl FnOnce(&mut Decompress) -> Result<T>) -> Result<T> {
+    let pos = cinfo.src.pos;
+    let len = cinfo.src.data.len();
+    let r = f(cinfo);
+    if r.is_err() {
+        // After a fake-EOI refill the C source manager points at the 2-byte fake buffer.
+        cinfo.src.pos = if cinfo.src.data.len() > len { cinfo.src.data.len() - 2 } else { pos };
+    }
+    r
+}
+
 /// C: `read_markers`: read markers until SOS or EOI; returns `JPEG_REACHED_SOS` or `JPEG_REACHED_EOI`.
 pub fn read_markers(cinfo: &mut Decompress) -> Result<i32> {
     loop {
         if cinfo.unread_marker == 0 {
             if !cinfo.marker.saw_soi {
-                first_marker(cinfo)?;
+                synced(cinfo, first_marker)?;
             } else {
                 next_marker(cinfo)?;
             }
         }
         let m = cinfo.unread_marker;
         match m {
-            M_SOI => get_soi(cinfo)?,
-            M_SOF0 | M_SOF1 => get_sof(cinfo, false, false, false)?,
-            M_SOF2 => get_sof(cinfo, true, false, false)?,
-            M_SOF3 => get_sof(cinfo, false, true, false)?,
-            M_SOF9 => get_sof(cinfo, false, false, true)?,
-            M_SOF10 => get_sof(cinfo, true, false, true)?,
-            M_SOF11 => get_sof(cinfo, false, true, true)?,
+            M_SOI => synced(cinfo, get_soi)?,
+            M_SOF0 | M_SOF1 => synced(cinfo, |c| get_sof(c, false, false, false))?,
+            M_SOF2 => synced(cinfo, |c| get_sof(c, true, false, false))?,
+            M_SOF3 => synced(cinfo, |c| get_sof(c, false, true, false))?,
+            M_SOF9 => synced(cinfo, |c| get_sof(c, false, false, true))?,
+            M_SOF10 => synced(cinfo, |c| get_sof(c, true, false, true))?,
+            M_SOF11 => synced(cinfo, |c| get_sof(c, false, true, true))?,
             M_SOF5 | M_SOF6 | M_SOF7 | M_JPG | M_SOF13 | M_SOF14 | M_SOF15 => {
                 return Err(cinfo.errexit(JERR_SOF_UNSUPPORTED, &[m]));
             }
             M_SOS => {
-                get_sos(cinfo)?;
+                synced(cinfo, get_sos)?;
                 cinfo.unread_marker = 0;
                 return Ok(JPEG_REACHED_SOS);
             }
@@ -546,20 +576,20 @@ pub fn read_markers(cinfo: &mut Decompress) -> Result<i32> {
                 cinfo.unread_marker = 0;
                 return Ok(JPEG_REACHED_EOI);
             }
-            M_DAC => get_dac(cinfo)?,
-            M_DHT => get_dht(cinfo)?,
-            M_DQT => get_dqt(cinfo)?,
-            M_DRI => get_dri(cinfo)?,
+            M_DAC => synced(cinfo, get_dac)?,
+            M_DHT => synced(cinfo, get_dht)?,
+            M_DQT => synced(cinfo, get_dqt)?,
+            M_DRI => synced(cinfo, get_dri)?,
             0xe0..=0xef => {
                 let p = cinfo.marker.process_appn[(m - M_APP0) as usize];
-                run_processor(cinfo, p)?;
+                run_processor_synced(cinfo, p)?;
             }
             M_COM => {
                 let p = cinfo.marker.process_com;
-                run_processor(cinfo, p)?;
+                run_processor_synced(cinfo, p)?;
             }
             0xd0..=0xd7 | M_TEM => {}
-            M_DNL => skip_variable(cinfo)?,
+            M_DNL => synced(cinfo, skip_variable)?,
             _ => return Err(cinfo.errexit(JERR_UNKNOWN_MARKER, &[m])),
         }
         cinfo.unread_marker = 0;
@@ -571,6 +601,13 @@ fn run_processor(cinfo: &mut Decompress, p: Processor) -> Result<()> {
         Processor::Skip => skip_variable(cinfo),
         Processor::Interesting => get_interesting_appn(cinfo),
         Processor::Save => save_marker(cinfo),
+    }
+}
+
+fn run_processor_synced(cinfo: &mut Decompress, p: Processor) -> Result<()> {
+    match p {
+        Processor::Save => run_processor(cinfo, p),
+        _ => synced(cinfo, |c| run_processor(c, p)),
     }
 }
 
