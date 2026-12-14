@@ -1,4 +1,4 @@
-//! Safe wrappers over the original C libwebp (pinned; see scripts/fetch-oracle.sh).
+//! Safe wrappers over the original C libwebp (pinned; see cargo xtask fetch-oracle).
 //! This crate is the *reference* the Rust port is compared against. It is `publish = false`.
 use std::os::raw::{c_int, c_void};
 

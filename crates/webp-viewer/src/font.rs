@@ -2,7 +2,7 @@
 // Glyph data: Copyright (c) 1999-2000 Pawel W. Olszta, MIT licence (LICENSE.freeglut).
 //! `GLUT_BITMAP_9_BY_15` as used by `examples/vwebp.c:PrintString` (the pinned source calls it for the `-info`
 //! overlay). The table in `font_data.rs` is generated from freeglut's `src/fg_font_data.c`
-//! (see `scripts/gen-font-9x15.py`); [`text_width`] is `glutBitmapLength`.
+//! (see `cargo xtask gen-font-9x15`); [`text_width`] is `glutBitmapLength`.
 
 pub use crate::font_data::{GLYPHS, HEIGHT, XORIG, YORIG};
 

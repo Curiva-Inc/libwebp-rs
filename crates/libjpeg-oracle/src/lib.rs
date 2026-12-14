@@ -1,4 +1,4 @@
-//! Oracle for the libjpeg port: the original C libjpeg-turbo (tag pinned by `scripts/fetch-libjpeg.sh`), compiled
+//! Oracle for the libjpeg port: the original C libjpeg-turbo (tag pinned by `cargo xtask fetch-libjpeg`), compiled
 //! with SIMD off and `-ffp-contract=off`, behind safe Rust wrappers.
 //!
 //! * [`decode`] / [`decode_jpegdec_like`]: a decode driver shaped like libwebp's `imageio/jpegdec.c`, parametrised

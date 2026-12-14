@@ -120,27 +120,12 @@ pub fn run_capture(cmd: &mut Command, timeout: Duration) -> std::io::Result<Capt
     Ok(Captured { status, stdout: t1.join().unwrap_or_default(), stderr: t2.join().unwrap_or_default() })
 }
 
-/// The command that runs the fetch/generate step `name` (for example `fetch-mips-tools`).
-///
-/// The fetch scripts are being replaced by `cargo xtask <name>` subcommands (a separate change); until that lands
-/// in this tree the `scripts/<name>.sh` / `scripts/<name>.py` file is used when it exists, afterwards
-/// `cargo xtask <name>`. REFERENCE: `cargo xtask fetch-mips-tools` is the way to install the MIPS tools.
+/// The command that runs the fetch/generate step `name`: `cargo xtask <name>` (for example
+/// `cargo xtask fetch-mips-tools`, the way the MIPS tools are installed).
 pub fn fetch_command(root: &Path, name: &str) -> Command {
-    let sh = root.join("scripts").join(format!("{name}.sh"));
-    let py = root.join("scripts").join(format!("{name}.py"));
-    let mut cmd = if sh.exists() {
-        Command::new(sh)
-    } else if py.exists() {
-        let mut c = Command::new("python3");
-        c.arg(py);
-        c
-    } else {
-        let mut c = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-        c.args(["xtask", name]);
-        c
-    };
-    cmd.current_dir(root);
-    cmd
+    let mut c = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+    c.env("PATH", path_with_cargo_bin()).args(["xtask", name]).current_dir(root);
+    c
 }
 
 /// Runs the fetch step `name`; its stdout goes to stderr (`>&2`).

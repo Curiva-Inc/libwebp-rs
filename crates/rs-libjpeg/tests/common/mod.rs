@@ -804,7 +804,7 @@ pub fn build_special_corpus() -> Vec<(String, Vec<u8>)> {
     out
 }
 
-/// The libjpeg-turbo test images shipped with the pinned source (skipped if `scripts/fetch-libjpeg.sh` was not run).
+/// The libjpeg-turbo test images shipped with the pinned source (skipped if `cargo xtask fetch-libjpeg` was not run).
 pub fn real_images() -> Vec<(String, Vec<u8>)> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../third_party/libjpeg-turbo/testimages");

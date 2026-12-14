@@ -3,7 +3,7 @@
 //! port's own MIPS dispatch on `mipsel-unknown-linux-musl`.
 //!
 //! The Zig and qemu binaries come from the pinned `cargo xtask fetch-mips-tools` step (into the git-ignored
-//! `third_party/mips-tools`).
+//! `third_party/mips-tools`); a missing tool set is fetched through it on first use.
 
 use crate::common::*;
 use std::fs;

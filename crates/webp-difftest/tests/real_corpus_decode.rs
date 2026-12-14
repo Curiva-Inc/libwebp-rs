@@ -1,5 +1,5 @@
 //! Real-corpus differential tests of the decoders: every `.webp` of Google's libwebp-test-data (153 files, see
-//! `scripts/fetch-test-data.sh`, location `$WEBP_TEST_DATA`) through the port and through the original C.
+//! `cargo xtask fetch-test-data`, location `$WEBP_TEST_DATA`) through the port and through the original C.
 //!
 //! Paths: header parsing, `WebPDecode` over a colourspace x option matrix, `WebPDecode` on truncated and corrupted
 //! files, the incremental decoder fed in many chunk patterns (also truncated/corrupted). Statuses, dimensions and

@@ -81,7 +81,7 @@ pub fn oracle_dir() -> &'static Path {
 }
 
 /// Directory holding the C `cwebp` and `dwebp` built with the pinned libpng 1.6.59 + zlib 1.3.1 (static; both are
-/// CMake-built from `third_party/`, see `scripts/fetch-zlib-png.sh`), or `$WEBP_ORACLE_PNG_TOOLS`.
+/// CMake-built from `third_party/`, see `cargo xtask fetch-zlib-png`), or `$WEBP_ORACLE_PNG_TOOLS`.
 pub fn oracle_png_dir() -> &'static Path {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
@@ -93,7 +93,7 @@ pub fn oracle_png_dir() -> &'static Path {
         for (d, f) in [("zlib", "deflate.c"), ("libpng", "png.c")] {
             assert!(
                 tp.join(d).join(f).exists(),
-                "third_party/{d} missing: run scripts/fetch-zlib-png.sh"
+                "third_party/{d} missing: run `cargo xtask fetch-zlib-png`"
             );
         }
         let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("oracle-png-tools");
@@ -352,7 +352,7 @@ pub fn oracle_gif_dir() -> &'static Path {
 }
 
 /// Prefix (`include/jpeglib.h`, `lib/libjpeg.a`) of the ORIGINAL libjpeg-turbo from `third_party/libjpeg-turbo`
-/// (fetched by `scripts/fetch-libjpeg.sh`), built with CMake as the libjpeg 6.2 API, SIMD off, no FMA contraction:
+/// (fetched by `cargo xtask fetch-libjpeg`), built with CMake as the libjpeg 6.2 API, SIMD off, no FMA contraction:
 /// the same configuration as `crates/libjpeg-oracle`.
 pub fn libjpeg_prefix() -> &'static Path {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -365,7 +365,7 @@ pub fn libjpeg_prefix() -> &'static Path {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/libjpeg-turbo");
         assert!(
             src.join("CMakeLists.txt").exists(),
-            "run scripts/fetch-libjpeg.sh first"
+            "run `cargo xtask fetch-libjpeg` first"
         );
         let build = root.join("build");
         std::fs::create_dir_all(&build).unwrap();

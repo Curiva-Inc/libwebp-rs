@@ -193,13 +193,13 @@ fn vwebp_sdl_matches_the_c_source_literals() {
 // ---- overlay font and blending -------------------------------------------------------------------------------
 
 /// The glyph table is generated from freeglut's source; check the whole table against that source when it has been
-/// fetched (scripts/fetch-freeglut.sh), by parsing the C array initialisers independently of the generator.
+/// fetched (cargo xtask fetch-freeglut), by parsing the C array initialisers independently of the generator.
 #[test]
 fn font_table_matches_freeglut_source() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../third_party/freeglut/src/fg_font_data.c");
     let Ok(src) = std::fs::read_to_string(&path) else {
-        eprintln!("SKIPPED font_table_matches_freeglut_source: run scripts/fetch-freeglut.sh");
+        eprintln!("SKIPPED font_table_matches_freeglut_source: run `cargo xtask fetch-freeglut`");
         assert!(std::env::var("REQUIRE_GUI_TESTS").is_err());
         return;
     };
