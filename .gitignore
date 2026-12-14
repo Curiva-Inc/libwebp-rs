@@ -3,5 +3,7 @@ corpus/
 oracle
 oracle/
 target/
+fuzz-findings/
+out-*/
 third_party/
 crates/webp-wasm/www/webp_wasm.wasm

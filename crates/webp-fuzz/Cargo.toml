@@ -1,0 +1,36 @@
+[package]
+name = "webp-fuzz"
+description = "Differential fuzzing harnesses: upstream's tests/fuzzer harnesses run on the Rust port and on the original C libwebp, with a built-in deterministic mutation driver."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[lib]
+name = "webp_fuzz"
+path = "src/lib.rs"
+
+[[bin]]
+name = "webp-fuzz"
+path = "src/bin/webp-fuzz.rs"
+
+[features]
+default = ["imageio"]
+# Build the original C library with its SIMD code (NEON / SSE) and run the port with its SIMD paths, instead of
+# scalar C against scalar port. Needs a separate target directory per setting.
+simd = ["webp-oracle/simd"]
+# imageio / anim_util / webp_info harnesses (they need the port's image readers, which carry third-party
+# decoders for PNG/JPEG/TIFF; the other harnesses and the driver itself use only the standard library).
+imageio = ["dep:webp-imageio", "dep:webp-tools"]
+# Also compare PNG/JPEG readers against the original C readers built on libpng / libjpeg (heavy build).
+codecs = ["imageio", "webp-imageio/oracle-codecs"]
+
+[dependencies]
+webp = { path = "../webp" }
+webp-oracle = { path = "../webp-oracle" }
+webp-imageio = { path = "../webp-imageio", features = ["oracle"], optional = true }
+webp-tools = { path = "../webp-tools", optional = true }
+
+[build-dependencies]
+cc = "1"

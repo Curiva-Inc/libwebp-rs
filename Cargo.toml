@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/webp", "crates/webp-oracle", "crates/webp-difftest", "crates/webp-capi", "crates/webp-imageio", "crates/webp-tools", "crates/webp-viewer", "crates/webp-wasm", "crates/rs-libjpeg", "crates/libjpeg-oracle", "crates/webp-mips-check", "crates/rs-zlib", "crates/rs-libpng", "crates/zlib-png-oracle", "crates/rs-libtiff", "crates/libtiff-oracle"]
+members = ["crates/webp", "crates/webp-oracle", "crates/webp-difftest", "crates/webp-capi", "crates/webp-imageio", "crates/webp-tools", "crates/webp-viewer", "crates/webp-wasm", "crates/rs-libjpeg", "crates/libjpeg-oracle", "crates/webp-mips-check", "crates/rs-zlib", "crates/rs-libpng", "crates/zlib-png-oracle", "crates/rs-libtiff", "crates/libtiff-oracle", "crates/webp-fuzz"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,3 +14,10 @@ debug = false
 
 [profile.test]
 opt-level = 2
+
+# Optimised like release, but with integer-overflow checks and debug assertions in the port: used for part of
+# the fuzzing campaign (`cargo build --profile fuzzcheck -p webp-fuzz`).
+[profile.fuzzcheck]
+inherits = "release"
+overflow-checks = true
+debug-assertions = true

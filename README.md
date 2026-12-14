@@ -54,7 +54,7 @@ claim below is "N cases matched", never "identical".
   GIF, BMP with alpha) in the C and the Rust alike, so those are agreement on failure only, and Windows' real codecs may
   behave differently. The Rust `unsafe` of this part is confined to these modules, each block with a `// SAFETY:` note.
 - **Viewer, what was not compared:** the window layer was compared with the C at the pixels of the window (see "Viewer window tests"). Not compared: real GPU OpenGL (only Mesa's software rasteriser was available); scaled drawing (resized windows, images larger than the screen) is not bit-exact against Mesa when a window pixel centre falls exactly on an image-pixel boundary (the tie goes the other way on some rows/columns), and those cases are compared with a software GL model only; Wayland-only sessions, macOS and Windows window code were not run; `vwebp_sdl` was compared on SDL's dummy video driver with the software renderer (SDL's X11 driver needs X11 headers that were not available), so SDL's window-system path and the render-scale hint are untested.
-- **C undefined behaviour:** where the C is undefined (out-of-range gamma sample, reads before a buffer) the port panics or returns an error instead.
+- **C undefined behaviour:** where the C is undefined (out-of-range gamma sample, reads before a buffer) the port panics or returns an error instead. Fuzzing also found two places where the C returns uninitialised memory (chroma rows of a partial incremental decode, unused Huffman table entries); the port is deterministic there. Details and reproducers: `docs/c-undefined-behaviour.md`. Only what the tests reached is listed.
 - **JPEG input** is decoded by our own port of the libjpeg-turbo 3.2.1 decoder (`crates/rs-libjpeg`, no
   third-party crate). It is compared with the C decoder (built from the pinned source, SIMD off, no FMA
   contraction; `crates/libjpeg-oracle`) on streams made by the C compressor, and through `ReadJPEG`/`cwebp`
@@ -198,6 +198,29 @@ not) and its quit key could be missed on a tap.
 
 The `gui` feature adds two third-party dependencies to the viewer crate only: `minifb` (window, key and image presentation)
 and `x11-dl` (screen size; already a dependency of minifb). The library crates have none.
+
+## Fuzzing
+
+`crates/webp-fuzz` ports upstream's fuzz harnesses (`tests/fuzzer/*.cc` and `fuzzer/sharpyuv_fuzzer.cc`: dec, simple_api,
+advanced_api, animation_api, animdecoder, anim_util, webp_info, imageio, mux_demux_api, enc, enc_dec, animencoder,
+huffman, sharpyuv) and drives them with a deterministic, dependency-free mutation engine (bit flips, byte
+replacement, insert / delete / duplicate / splice, `fuzz.dict` tokens, RIFF / chunk-size / VP8 / VP8L header mutations,
+truncation). Each harness is `fn fuzz_one(data: &[u8])` (libFuzzer shape). It runs the port and the original C on the
+same input and compares statuses and outputs (pixels, encoded bytes, demux and mux results); a port panic, an overflow
+check or a violated upstream invariant is reported as well. Seeds come from the libwebp test-data directory
+(`WEBP_TEST_DATA`, optional), from files the port's own encoder writes, and from upstream's `img_*.h` images and
+`fuzz.dict`, which `build.rs` derives from the pinned original tree at build time (nothing is copied into this repository).
+
+```
+cargo run --release -p webp-fuzz -- --target all --time-limit 600 --out-dir fuzz-findings
+cargo run --release -p webp-fuzz -- --target enc --iterations 100000 --seed 7
+cargo run --release -p webp-fuzz -- --target dec --reproduce fuzz-findings/<file>.bin
+cargo test  --release -p webp-fuzz          # smoke run: WEBP_FUZZ_SMOKE_SECS per harness (default 20)
+```
+
+Reproducers (minimised) go to the git-ignored `fuzz-findings/`. Build with `--features simd` (separate target
+directory) to compare the port's SIMD code against the original's NEON build instead of scalar against scalar. Fuzzing
+can only find bugs, never prove their absence: `docs/fuzzing-campaign.md` states what was run and found.
 
 ## Layout
 
