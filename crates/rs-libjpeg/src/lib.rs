@@ -53,7 +53,7 @@ pub use jdapimin::{
     jpeg_abort_decompress, jpeg_consume_input, jpeg_finish_decompress, jpeg_has_multiple_scans,
     jpeg_input_complete, jpeg_read_header,
 };
-pub use jdapistd::{jpeg_read_scanlines, jpeg_start_decompress};
+pub use jdapistd::{jpeg_read_raw_data, jpeg_read_scanlines, jpeg_start_decompress};
 pub use jdicc::jpeg_read_icc_profile;
 pub use jdmarker::jpeg_save_markers;
 pub use jerror_table as msg;

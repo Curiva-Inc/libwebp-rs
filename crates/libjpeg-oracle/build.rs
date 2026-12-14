@@ -104,7 +104,7 @@ fn main() {
         build.file(&p);
         println!("cargo:rerun-if-changed={}", p.display());
     }
-    for f in ["oracle_decode.c", "oracle_compress.c"] {
+    for f in ["oracle_decode.c", "oracle_compress.c", "oracle_tiff.c"] {
         build.file(manifest.join("c").join(f));
     }
     println!("cargo:rerun-if-changed=c");

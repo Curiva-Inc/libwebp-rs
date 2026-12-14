@@ -160,6 +160,10 @@ pub enum EofMode {
     Error,
     /// The stock `jpeg_mem_src`: warn `JWRN_JPEG_EOF` and supply a fake EOI (FF D9).
     FakeEoi,
+    /// libtiff's `tif_jpeg.c` source manager (`std_fill_input_buffer` / `std_skip_input_data`): like `FakeEoi`
+    /// for a refill, but a skip that is longer than the buffered data does not loop: it takes the refill path
+    /// once, which drops the unread bytes and leaves only the fake EOI.
+    TiffFakeEoi,
 }
 
 /// C: `struct jpeg_source_mgr` over one in-memory buffer. `next_input_byte` = `data[pos]`,
@@ -177,6 +181,10 @@ pub struct Decompress {
     pub err: ErrorMgr,
     pub global_state: i32,
     pub src: Source,
+    /// C: the client's `progress_monitor` hook as libtiff uses it: when set, every hook call site of libjpeg
+    /// (the multi-scan absorb loop of `jpeg_start_decompress`, `jpeg_read_scanlines`, `jpeg_read_raw_data`) fails
+    /// with [`crate::error::PROGRESS_ABORT`] once `input_scan_number >= limit`. `None`: no monitor (C: NULL).
+    pub progress_scan_limit: Option<i32>,
 
     // ---- basic image description (jpeg_read_header)
     pub image_width: u32,
@@ -295,13 +303,13 @@ impl Source {
 
 impl Decompress {
     /// C: `fill_input_buffer` when `bytes_in_buffer == 0`. In `EofMode::Error` this raises `JERR_FILE_READ`;
-    /// in `FakeEoi` it warns `JWRN_JPEG_EOF` and appends a fake EOI marker (FF D9) to the readable data.
+    /// in `FakeEoi` / `TiffFakeEoi` it warns `JWRN_JPEG_EOF` and appends a fake EOI marker (FF D9) to the readable data.
     /// DEVIATION: libjpeg's `fill_input_buffer` may *suspend* (return FALSE); neither source here ever does, so
     /// all suspension paths of the C (the `return FALSE` after a failed `INPUT_BYTE`, `JPEG_SUSPENDED`) are dropped.
     pub fn fill_input_buffer(&mut self) -> crate::Result<()> {
         match self.src.eof_mode {
             EofMode::Error => Err(self.errexit(crate::msg::JERR_FILE_READ, &[])),
-            EofMode::FakeEoi => {
+            EofMode::FakeEoi | EofMode::TiffFakeEoi => {
                 self.warn(crate::msg::JWRN_JPEG_EOF, &[]);
                 self.src.data.extend_from_slice(&[0xFF, 0xD9]);
                 Ok(())
@@ -336,6 +344,16 @@ impl Decompress {
             EofMode::Error => {
                 let jump = (num_bytes as u64).min(self.bytes_in_buffer() as u64) as usize;
                 self.src.pos += jump;
+            }
+            EofMode::TiffFakeEoi => {
+                if num_bytes as u64 > self.bytes_in_buffer() as u64 {
+                    // oops, buffer overrun: `std_fill_input_buffer` replaces what is left by the fake EOI
+                    let pos = self.src.pos;
+                    self.src.data.truncate(pos);
+                    self.fill_input_buffer()?;
+                } else {
+                    self.src.pos += num_bytes as usize;
+                }
             }
             EofMode::FakeEoi => {
                 while num_bytes > self.bytes_in_buffer() as i64 {

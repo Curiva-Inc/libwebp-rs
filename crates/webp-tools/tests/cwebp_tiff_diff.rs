@@ -1,6 +1,6 @@
 // cwebp with TIFF input: the Rust tool (rs-libtiff based reader) against the original C cwebp built with the original
-// libtiff (same pinned sources as libtiff-oracle, built with Deflate and without JPEG: the Rust reader has no JPEG-in-TIFF
-// engine, so the corpus uses uncompressed / PackBits / LZW / CCITT G4 / Deflate / Adobe-deflate files).
+// libtiff (same pinned sources as libtiff-oracle, built with Deflate and with JPEG against the pinned libjpeg-turbo,
+// scalar; the corpus uses uncompressed / PackBits / LZW / CCITT G4 / Deflate / Adobe-deflate / JPEG files).
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 mod common;
 use common::*;
@@ -16,8 +16,9 @@ fn build_c_cwebp() -> PathBuf {
     let build = root.join("build");
     let mtime = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     let lib = Path::new(lt::PREFIX).join("lib/libtiff.a");
-    if let (Some(t), Some(l)) = (mtime(&build.join("cwebp")), mtime(&lib)) {
-        if t > l {
+    let jpeg = libjpeg_prefix().join("lib/libjpeg.a");
+    if let (Some(t), Some(l), Some(j)) = (mtime(&build.join("cwebp")), mtime(&lib), mtime(&jpeg)) {
+        if t > l && t > j {
             return build;
         }
     }
@@ -46,8 +47,9 @@ fn build_c_cwebp() -> PathBuf {
         ])
         .arg(format!("-DTIFF_INCLUDE_DIR={}", prefix.join("include").display()))
         .arg(format!("-DTIFF_LIBRARY_RELEASE={}", prefix.join("lib/libtiff.a").display()))
-        // libtiff's Deflate codec needs zlib: appended after the libraries on the link line
-        .arg(format!("-DCMAKE_C_STANDARD_LIBRARIES={}", lt::ZLIB_ARCHIVE))
+        // libtiff's Deflate codec needs zlib and its JPEG codec the pinned libjpeg-turbo (the same sources and
+        // configuration as crates/libjpeg-oracle): appended after the libraries on the link line
+        .arg(format!("-DCMAKE_C_STANDARD_LIBRARIES={} {}", lt::ZLIB_ARCHIVE, libjpeg_prefix().join("lib/libjpeg.a").display()))
         .stdout(Stdio::null())
         .status()
         .expect("cmake not found");
@@ -113,7 +115,7 @@ fn cwebp_tiff_matches_c() {
     std::env::set_var("WEBP_ORACLE_TOOLS", &c_build);
     // Sanity: the C tool really reads TIFF here (a plain RGB file converts successfully), so the comparison below is
     // not between two identical failures.
-    for (name, compression) in [("plain", 1u16), ("deflate", 8), ("adobe-deflate", 32946)] {
+    for (name, compression) in [("plain", 1u16), ("deflate", 8), ("adobe-deflate", 32946), ("jpeg", 7)] {
         let probe = lt::write(
             &lt::Spec { width: 17, height: 9, spp: 3, bps: 8, photometric: 2, compression, ..Default::default() },
             &[],
@@ -204,6 +206,62 @@ fn cwebp_tiff_matches_c() {
             b.case("cwebp", &args, &[("in.tif", &data)], b"");
         }
     }
+    // JPEG-in-TIFF: gray, RGB, YCbCr (every subsampling), CMYK, RGBA; strips and tiles; planar configurations; qualities;
+    // JPEGTables modes; JPEGCOLORMODE raw/RGB (the writer's choice; the readers always switch to RGB for YCbCr).
+    let (mut jpeg_files, mut jpeg_readable) = (0usize, 0usize);
+    let jkinds: [(u16, u16, &'static [u16]); 6] = [(1, 1, &[]), (2, 3, &[]), (6, 3, &[]), (5, 4, &[]), (2, 4, &[2]), (6, 3, &[])];
+    for i in 0..360usize {
+        let (photometric, spp, extras) = jkinds[i % jkinds.len()];
+        let (w, h) = rng.pick(&dims);
+        let mut s = lt::Spec { width: w, height: h, spp, bps: 8, photometric, compression: 7, ..Default::default() };
+        s.extra_count = extras.len() as u16;
+        for (k, e) in extras.iter().enumerate() {
+            s.extra[k] = *e;
+        }
+        s.seed = rng.next() | 1;
+        s.entropy = rng.pick(&[0, 2, 3, 3]);
+        s.bigendian = rng.pick(&[0, 1]);
+        s.orientation = rng.pick(&[0, 1, 2, 3, 4, 5, 6, 7, 8]);
+        s.planar = if spp > 1 && rng.next().is_multiple_of(4) { 2 } else { 1 };
+        s.jpeg_quality = rng.pick(&[0, 1, 10, 50, 75, 90, 100]);
+        s.jpeg_tablesmode = rng.pick(&[0, 1, 2, 3, 4]);
+        s.jpeg_colormode = rng.pick(&[0, 1]);
+        if photometric == 6 {
+            s.ycc_h = rng.pick(&[1u16, 2, 2, 4]);
+            s.ycc_v = rng.pick(&[1u16, 2, 2, 1]);
+        }
+        if rng.next().is_multiple_of(3) {
+            s.tile_w = rng.pick(&[16, 32]);
+            s.tile_h = rng.pick(&[16, 32]);
+        } else {
+            s.rows_per_strip = rng.pick(&[0, 0, 8, 16, 32]);
+        }
+        let Some((data, _)) = lt::write(&s, &[], &[]) else {
+            skipped += 1;
+            continue;
+        };
+        jpeg_files += 1;
+        jpeg_readable += lt::dec(&data, true, true, false).ok as usize;
+        let mut variants: Vec<Vec<&str>> = vec![vec!["-q", "75"], vec!["-lossless"]];
+        if i % 4 == 0 {
+            variants.push(vec!["-q", "40", "-alpha_q", "50", "-exact"]);
+        }
+        for opts in variants {
+            let mut args = opts.clone();
+            args.extend_from_slice(&["in.tif", "-o", "out.webp"]);
+            b.case("cwebp", &args, &[("in.tif", &data)], b"");
+        }
+        // damaged: a few bytes overwritten in the data
+        if i % 3 == 0 {
+            let mut d = data.clone();
+            for _ in 0..3 {
+                let p = rng.next() as usize % d.len();
+                d[p] = rng.next() as u8;
+            }
+            b.case("cwebp", &["-q", "75", "in.tif", "-o", "out.webp"], &[("in.tif", &d)], b"");
+        }
+    }
+    eprintln!("cwebp_tiff: {jpeg_files} JPEG-compressed TIFF files ({jpeg_readable} readable by the C reader)");
     eprintln!("cwebp_tiff: {files} TIFF files ({readable} readable by the C reader; {deflate_files} Deflate/Adobe-deflate files, {deflate_readable} readable; {skipped} not writable by C libtiff)");
     b.finish();
 }

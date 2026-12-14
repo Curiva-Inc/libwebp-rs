@@ -17,6 +17,10 @@ mod fax3sm;
 mod fieldinfo;
 mod fieldtab;
 mod getimage;
+#[cfg(feature = "jpeg")]
+mod jpeg;
+#[cfg(not(feature = "jpeg"))]
+#[path = "jpeg_stub.rs"]
 mod jpeg;
 mod lzw;
 mod predict;

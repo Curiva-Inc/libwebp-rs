@@ -6,7 +6,10 @@
 #[cfg(feature = "zip")]
 extern crate libz_sys;
 #[cfg(feature = "jpeg")]
-extern crate mozjpeg_sys;
+extern crate libjpeg_oracle; // links the pinned C libjpeg-turbo behind tif_jpeg.c
+#[cfg(feature = "jpeg")]
+#[used]
+static JPEG_LINK_ANCHOR: fn() -> usize = libjpeg_oracle::link_anchor;
 
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::sync::Mutex;
@@ -60,6 +63,8 @@ pub struct Spec {
     pub group4opts: u32,
     pub jpeg_quality: c_int,
     pub jpeg_colormode: c_int,
+    /// 0: unset (library default); n > 0 sets `TIFFTAG_JPEGTABLESMODE` to n - 1.
+    pub jpeg_tablesmode: c_int,
     pub zip_level: c_int,
     pub icc: *const u8,
     pub icc_len: u32,
@@ -102,6 +107,7 @@ impl Default for Spec {
             group4opts: 0,
             jpeg_quality: 0,
             jpeg_colormode: 0,
+            jpeg_tablesmode: 0,
             zip_level: 0,
             icc: std::ptr::null(),
             icc_len: 0,
@@ -120,7 +126,7 @@ extern "C" {
     fn lt_free(p: *mut u8);
     fn lt_rgba(data: *const u8, n: usize, orientation: c_int, stoponerr: c_int, w: *mut u32, h: *mut u32, out: *mut *mut u32)
         -> c_int;
-    fn lt_read_encoded(data: *const u8, n: usize, tiled: c_int, index: u32, out: *mut *mut u8) -> i64;
+    fn lt_read_encoded(data: *const u8, n: usize, tiled: c_int, index: u32, colormode: c_int, out: *mut *mut u8) -> i64;
     fn lt_dump(data: *const u8, n: usize) -> *mut c_char;
     fn lt_write(sp: *const Spec, out_len: *mut usize) -> *mut u8;
     fn lt_dec(data: *const u8, n: usize, keep_alpha: c_int, use_argb: c_int, want_meta: c_int) -> *mut c_void;
@@ -177,10 +183,15 @@ pub fn rgba(data: &[u8], orientation: u16, stoponerr: bool) -> RgbaResult {
 
 /// `TIFFReadEncodedStrip` / `TIFFReadEncodedTile` of the first directory. Returns `(return value, data, log)`.
 pub fn read_encoded(data: &[u8], tiled: bool, index: u32) -> (i64, Vec<u8>, Vec<String>) {
+    read_encoded_mode(data, tiled, index, -1)
+}
+
+/// [`read_encoded`] with `TIFFSetField(TIFFTAG_JPEGCOLORMODE, colormode)` applied after opening (`colormode` < 0: not set).
+pub fn read_encoded_mode(data: &[u8], tiled: bool, index: u32, colormode: i32) -> (i64, Vec<u8>, Vec<String>) {
     let _g = lock();
     let mut out: *mut u8 = std::ptr::null_mut();
     // SAFETY: valid input slice and out pointer; the shim returns the byte count and a malloc'd buffer.
-    let r = unsafe { lt_read_encoded(data.as_ptr(), data.len(), tiled as c_int, index, &mut out) };
+    let r = unsafe { lt_read_encoded(data.as_ptr(), data.len(), tiled as c_int, index, colormode as c_int, &mut out) };
     let mut v = Vec::new();
     if !out.is_null() {
         let n = if r > 0 { r as usize } else { 0 };

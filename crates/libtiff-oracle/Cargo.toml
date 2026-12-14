@@ -11,14 +11,15 @@ build = "build.rs"
 default = ["zip", "jpeg"]
 # Adobe/zlib deflate in the C libtiff (zlib built from source by libz-sys); the port decodes it with rs-zlib.
 zip = ["dep:libz-sys"]
-# JPEG-in-TIFF in the C libtiff (libjpeg built from source by mozjpeg-sys); the port gets it through `JpegStripDecoder`.
-jpeg = ["dep:mozjpeg-sys"]
+# JPEG-in-TIFF in the C libtiff, against the pinned libjpeg-turbo built by crates/libjpeg-oracle (SIMD off); the port
+# decodes it with rs-libjpeg (rs-libtiff feature `jpeg`).
+jpeg = ["dep:libjpeg-oracle"]
 
 [dependencies]
-rs-libtiff = { path = "../rs-libtiff", features = ["zlib"] }
+rs-libtiff = { path = "../rs-libtiff", features = ["zlib", "jpeg"] }
 webp-oracle = { path = "../webp-oracle" }
 libz-sys = { version = "1", features = ["static"], optional = true }
-mozjpeg-sys = { version = "2", default-features = false, optional = true }
+libjpeg-oracle = { path = "../libjpeg-oracle", optional = true }
 
 [build-dependencies]
 cc = "1"

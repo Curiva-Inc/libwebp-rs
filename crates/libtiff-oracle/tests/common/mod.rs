@@ -2,7 +2,12 @@
 //! Shared helpers for the differential tests: port-side wrappers that mirror the shim entry points.
 
 use libtiff_oracle as o;
+
+pub mod jpeg_build;
 use rs_libtiff::{set_sinks, take_captured, Sink, Tiff, V};
+use webp::enc::picture::webp_picture_init;
+use webp_imageio::metadata::Metadata;
+use webp_imageio::tiffdec::{read_tiff, read_tiff_dimensions};
 
 pub struct PortRgba {
     pub status: i32,
@@ -209,10 +214,18 @@ pub fn describe(s: &libtiff_oracle::Spec) -> String {
 
 /// Mirrors `lt_read_encoded` of the shim on `rs-libtiff`: returns (ret, bytes, log).
 pub fn port_read_encoded(data: &[u8], tiled: bool, index: u32) -> (i64, Vec<u8>, Vec<String>) {
+    port_read_encoded_mode(data, tiled, index, -1)
+}
+
+/// [`port_read_encoded`] with `JPEGCOLORMODE` set after opening (`colormode` < 0: not set).
+pub fn port_read_encoded_mode(data: &[u8], tiled: bool, index: u32, colormode: i32) -> (i64, Vec<u8>, Vec<String>) {
     capture_begin();
     let Some(mut t) = Tiff::open_mem(data) else {
         return (-2, Vec::new(), take_captured());
     };
+    if colormode >= 0 {
+        t.set_field(rs_libtiff::consts::TIFFTAG_JPEGCOLORMODE, V::U32(colormode as u32));
+    }
     let size = if tiled { t.tile_size() } else { t.strip_size() };
     if size <= 0 || size > (1 << 28) {
         return (-3, Vec::new(), take_captured());
@@ -286,6 +299,8 @@ pub fn port_dump(data: &[u8]) -> (Option<String>, Vec<String>) {
     if let Some(x) = u32v(g!(TIFFTAG_PREDICTOR)) { let _ = writeln!(s, "predictor={x}"); }
     if let Some(x) = u32v(g!(TIFFTAG_GROUP3OPTIONS)) { let _ = writeln!(s, "group3options={x}"); }
     if let Some(x) = u32v(g!(TIFFTAG_GROUP4OPTIONS)) { let _ = writeln!(s, "group4options={x}"); }
+    if let Some(x) = u32v(g!(TIFFTAG_JPEGCOLORMODE)) { let _ = writeln!(s, "jpegcolormode={x}"); }
+    if let Some(V::Bytes(n, d)) = g!(TIFFTAG_JPEGTABLES) { let _ = writeln!(s, "jpegtables={n} {:08x}", fnv(&d)); }
     if let Some(V::U16Planes(p)) = g!(TIFFTAG_COLORMAP) {
         let bps = match gd!(TIFFTAG_BITSPERSAMPLE) { Some(V::U16(b)) => b, _ => 0 };
         if bps > 0 && bps <= 16 {
@@ -418,5 +433,122 @@ pub fn report(label: &str, cases: usize, units: usize, skipped: usize, mism: &[S
     }
     assert!(mism.is_empty());
     assert!(cases > 0);
+}
+
+
+// ---- tiffdec.c end-to-end (ReadTIFF / ReadTiffDimensions), port vs original ----
+
+pub struct PortDec {
+    pub ok: bool,
+    pub width: i32,
+    pub height: i32,
+    pub argb: Vec<u32>,
+    pub yuva: Option<libtiff_oracle::Yuva>,
+    pub exif: Vec<u8>,
+    pub icc: Vec<u8>,
+    pub xmp: Vec<u8>,
+    pub log: Vec<String>,
+}
+
+pub fn port_dec(data: &[u8], keep_alpha: bool, use_argb: bool, want_meta: bool) -> PortDec {
+    capture_begin();
+    let mut pic = webp_picture_init();
+    pic.use_argb = use_argb as i32;
+    let mut meta = Metadata::default();
+    let ok = read_tiff(data, &mut pic, keep_alpha, if want_meta { Some(&mut meta) } else { None });
+    let log = take_captured();
+    let mut r = PortDec {
+        ok,
+        width: pic.width,
+        height: pic.height,
+        argb: Vec::new(),
+        yuva: None,
+        exif: meta.exif.bytes.clone(),
+        icc: meta.iccp.bytes.clone(),
+        xmp: meta.xmp.bytes.clone(),
+        log,
+    };
+    if ok && pic.width > 0 && pic.height > 0 {
+        let (w, h) = (pic.width as usize, pic.height as usize);
+        if pic.use_argb != 0 {
+            let a = pic.argb.read();
+            for y in 0..h {
+                r.argb.extend_from_slice(&a[y * pic.argb_stride as usize..y * pic.argb_stride as usize + w]);
+            }
+        } else {
+            let (uvw, uvh) = (w.div_ceil(2), h.div_ceil(2));
+            let (py, pu, pv) = (pic.y.read(), pic.u.read(), pic.v.read());
+            let (mut y, mut u, mut v) = (Vec::new(), Vec::new(), Vec::new());
+            for j in 0..h {
+                y.extend_from_slice(&py[j * pic.y_stride as usize..j * pic.y_stride as usize + w]);
+            }
+            for j in 0..uvh {
+                u.extend_from_slice(&pu[j * pic.uv_stride as usize..j * pic.uv_stride as usize + uvw]);
+                v.extend_from_slice(&pv[j * pic.uv_stride as usize..j * pic.uv_stride as usize + uvw]);
+            }
+            let has_a = !pic.a.read().is_empty();
+            let a = has_a.then(|| {
+                let pa = pic.a.read();
+                let mut a = Vec::new();
+                for j in 0..h {
+                    a.extend_from_slice(&pa[j * pic.a_stride as usize..j * pic.a_stride as usize + w]);
+                }
+                a
+            });
+            r.yuva = Some((y, u, v, a));
+        }
+    }
+    r
+}
+
+/// Compares one input; returns a description of the difference, if any.
+pub fn compare(data: &[u8], keep_alpha: bool, use_argb: bool, want_meta: bool) -> Option<String> {
+    let c = o::dec(data, keep_alpha, use_argb, want_meta);
+    let p = port_dec(data, keep_alpha, use_argb, want_meta);
+    let mut diffs = Vec::new();
+    if c.ok != p.ok {
+        diffs.push(format!("ok {} vs {}", c.ok, p.ok));
+    }
+    if c.ok && p.ok {
+        if (c.width, c.height) != (p.width, p.height) {
+            diffs.push(format!("dims {}x{} vs {}x{}", c.width, c.height, p.width, p.height));
+        }
+        if c.argb != p.argb {
+            diffs.push("argb pixels differ".into());
+        }
+        if c.yuva != p.yuva {
+            diffs.push("yuva planes differ".into());
+        }
+        if (&c.exif, &c.icc, &c.xmp) != (&p.exif, &p.icc, &p.xmp) {
+            diffs.push(format!(
+                "metadata differs (C icc/xmp {}/{} bytes, port {}/{})",
+                c.icc.len(),
+                c.xmp.len(),
+                p.icc.len(),
+                p.xmp.len()
+            ));
+        }
+    }
+    if norm_log(&c.log) != norm_log(&p.log) {
+        diffs.push(format!("libtiff messages C={:?} port={:?}", c.log, p.log));
+    }
+    // ReadTiffDimensions
+    set_sinks(Sink::Capture, Sink::Capture);
+    let _ = take_captured();
+    let pd = read_tiff_dimensions(data);
+    let plog = take_captured();
+    let (cok, cw, ch, clog) = o::dims(data);
+    let cd = cok.then_some((cw, ch));
+    if cd != pd {
+        diffs.push(format!("dimensions {cd:?} vs {pd:?}"));
+    }
+    if norm_log(&clog) != norm_log(&plog) {
+        diffs.push(format!("dimension-call messages C={clog:?} port={plog:?}"));
+    }
+    if diffs.is_empty() {
+        None
+    } else {
+        Some(diffs.join("; "))
+    }
 }
 

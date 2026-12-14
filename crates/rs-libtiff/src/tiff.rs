@@ -361,10 +361,8 @@ pub struct Tiff<'a> {
     pub(crate) ctags: CodecTags,
     pub(crate) codec_state: crate::codecs::CodecState,
     pub(crate) pred: crate::predict::PredState,
-    /// Optional deflate and JPEG back-ends (see [`crate::traits`]).
+    /// Optional deflate back-end (see [`crate::traits`]).
     pub(crate) inflater: Option<Box<dyn crate::traits::Inflater>>,
-    #[allow(dead_code)] // reserved for the JPEG back-end, which is not wired yet (see traits.rs)
-    pub(crate) jpeg: Option<Box<dyn crate::traits::JpegStripDecoder>>,
 }
 
 pub(crate) fn field_bit_set(d: &Directory, bit: u32) -> bool {
@@ -529,7 +527,6 @@ impl<'a> Tiff<'a> {
             codec_state: Default::default(),
             pred: Default::default(),
             inflater: None,
-            jpeg: None,
         };
         t.set_default_compression_state();
         let mut hdr = [0u8; 8];

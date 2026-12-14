@@ -1,10 +1,28 @@
 //! C: jdapistd.c (`jpeg_start_decompress`, `jpeg_read_scanlines`).
 //!
-//! DEVIATIONS (not ported): `jpeg_crop_scanline`, `jpeg_skip_scanlines`, `jpeg_read_raw_data`,
-//! `jpeg_start_output` / `jpeg_finish_output` (buffered-image mode), and the progress-monitor hooks.
+//! `jpeg_read_raw_data` (the downsampled-data interface used by libtiff) is ported too.
+//!
+//! DEVIATIONS (not ported): `jpeg_crop_scanline`, `jpeg_skip_scanlines`,
+//! `jpeg_start_output` / `jpeg_finish_output` (buffered-image mode). The progress-monitor hooks exist only in the
+//! shape libtiff uses them (a scan-number limit, see [`Decompress::progress_scan_limit`]); the pass counters are
+//! not kept.
 use crate::msg::*;
+use crate::buf::RowViewMut;
+use crate::error::PROGRESS_ABORT;
 use crate::types::*;
-use crate::Result;
+use crate::{JpegError, Result};
+
+/// C: `(*cinfo->progress->progress_monitor)(cinfo)` with libtiff's `TIFFjpeg_progress_monitor` installed.
+fn progress_monitor(cinfo: &Decompress) -> Result<()> {
+    if let Some(limit) = cinfo.progress_scan_limit {
+        if cinfo.input_scan_number >= limit {
+            return Err(JpegError {
+                code: PROGRESS_ABORT,
+            });
+        }
+    }
+    Ok(())
+}
 
 /// C: `jpeg_start_decompress`. Returns `Ok(true)` where the C returns TRUE (it never suspends here).
 pub fn jpeg_start_decompress(cinfo: &mut Decompress) -> Result<bool> {
@@ -20,6 +38,7 @@ pub fn jpeg_start_decompress(cinfo: &mut Decompress) -> Result<bool> {
     if cinfo.global_state == DSTATE_PRELOAD {
         if cinfo.inputctl.has_multiple_scans {
             loop {
+                progress_monitor(cinfo)?;
                 let retcode = crate::jdinput::consume_input(cinfo)?;
                 if retcode == JPEG_SUSPENDED {
                     return Ok(false);
@@ -72,6 +91,7 @@ pub fn jpeg_read_scanlines(
         cinfo.warn(JWRN_TOO_MUCH_DATA, &[]);
         return Ok(0);
     }
+    progress_monitor(cinfo)?;
     let mut row_ctr = 0u32;
     if cinfo.main.is_none() {
         return Err(cinfo.errexit(JERR_BAD_PRECISION, &[cinfo.data_precision]));
@@ -84,4 +104,44 @@ pub fn jpeg_read_scanlines(
     ))?;
     cinfo.output_scanline += row_ctr;
     Ok(row_ctr)
+}
+
+/// C: `jpeg_read_raw_data` (8-bit): one iMCU row of downsampled component data per call, straight into
+/// `data[ci]` (rows of at least `width_in_blocks * DCTSIZE` samples; `v_samp_factor * DCTSIZE` rows per component).
+/// Returns the number of rows (`max_v_samp_factor * min_DCT_scaled_size`), or 0 after a `JWRN_TOO_MUCH_DATA` warning.
+pub fn jpeg_read_raw_data(
+    cinfo: &mut Decompress,
+    data: &mut [RowViewMut],
+    max_lines: u32,
+) -> Result<u32> {
+    if cinfo.data_precision != 8 {
+        return Err(cinfo.errexit(JERR_BAD_PRECISION, &[cinfo.data_precision]));
+    }
+    if cinfo.master.lossless {
+        return Err(cinfo.errexit(JERR_NOTIMPL, &[]));
+    }
+    if cinfo.global_state != DSTATE_RAW_OK {
+        return Err(cinfo.errexit(JERR_BAD_STATE, &[cinfo.global_state]));
+    }
+    if cinfo.output_scanline >= cinfo.output_height {
+        cinfo.warn(JWRN_TOO_MUCH_DATA, &[]);
+        return Ok(0);
+    }
+    progress_monitor(cinfo)?;
+    // Verify that at least one iMCU row can be returned.
+    let lines_per_imcu_row = (cinfo.max_v_samp_factor * cinfo.min_DCT_scaled_size) as u32;
+    if max_lines < lines_per_imcu_row {
+        return Err(cinfo.errexit(JERR_BUFFER_SIZE, &[]));
+    }
+    // Decompress directly into user's buffer.
+    if cinfo.coef.is_none() {
+        return Err(cinfo.errexit(JERR_BAD_PRECISION, &[cinfo.data_precision]));
+    }
+    let r = take_mod!(cinfo, coef, |c| c.decompress_data(cinfo, data))?;
+    if r == 0 {
+        return Ok(0); // suspension forced, can do nothing more
+    }
+    // OK, we processed one iMCU row.
+    cinfo.output_scanline += lines_per_imcu_row;
+    Ok(lines_per_imcu_row)
 }

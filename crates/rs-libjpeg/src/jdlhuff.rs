@@ -122,6 +122,7 @@ impl LHuffDecoder {
         mcu_row_num: u32,
         mcu_col_num: u32,
         nmcu: u32,
+        losslessd: &mut crate::jdlossls::LosslessDecompressor,
     ) -> Result<u32> {
         // Set output pointer locations based on MCU_col_num.
         for ptrn in 0..self.num_output_ptrs as usize {
@@ -142,8 +143,9 @@ impl LHuffDecoder {
                 }
             }
 
-            // C: (*cinfo->idct->start_pass) (cinfo): the lossless undifferencer hitches a ride on the IDCT slot.
-            take_mod!(cinfo, idct, |idct| idct.start_pass(cinfo))?;
+            // C: (*cinfo->idct->start_pass) (cinfo): the lossless undifferencer hitches a ride on the IDCT slot. The
+            // caller (jddiffct) has taken it out of `cinfo`, so it hands the decompressor in.
+            losslessd.start_pass(cinfo)?;
         } else {
             // Load up working state.
             let mut br = Br::load(cinfo, &self.bitstate);

@@ -45,9 +45,10 @@ impl Entropy {
         mcu_row_num: u32,
         mcu_col_num: u32,
         nmcu: u32,
+        losslessd: &mut crate::jdlossls::LosslessDecompressor,
     ) -> Result<u32> {
         match self {
-            Entropy::LHuff(e) => e.decode_mcus(cinfo, diff_buf, mcu_row_num, mcu_col_num, nmcu),
+            Entropy::LHuff(e) => e.decode_mcus(cinfo, diff_buf, mcu_row_num, mcu_col_num, nmcu, losslessd),
             _ => unreachable!("lossy entropy decoder has no decode_mcus"),
         }
     }

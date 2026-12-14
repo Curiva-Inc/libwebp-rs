@@ -59,4 +59,4 @@ webp-difftest = { path = "../webp-difftest" }
 webp-oracle = { path = "../webp-oracle" }
 zlib-png-oracle = { path = "../zlib-png-oracle" }
 libjpeg-oracle = { path = "../libjpeg-oracle" }
-libtiff-oracle = { path = "../libtiff-oracle", default-features = false, features = ["zip"] }
+libtiff-oracle = { path = "../libtiff-oracle", default-features = false, features = ["zip", "jpeg"] }

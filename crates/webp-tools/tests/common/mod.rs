@@ -550,6 +550,16 @@ fn normalise(b: &[u8]) -> Vec<u8> {
         } else if l.starts_with("  WebP, ") {
             // `Supported input formats` depends on the libraries the C tools were built with.
             out.push_str("  FORMATS\n");
+        } else if l.contains(".c:") && l.contains(" /") {
+            // libtiff messages carry `__FILE__:__LINE__`; the C build records an absolute source path, the port the
+            // bare file name. Only the directory part is dropped; the line number stays compared.
+            for tok in l.split_inclusive(' ') {
+                if tok.starts_with('/') && tok.contains(".c:") {
+                    out.push_str(tok.rsplit('/').next().unwrap_or(tok));
+                } else {
+                    out.push_str(tok);
+                }
+            }
         } else {
             out.push_str(l);
         }

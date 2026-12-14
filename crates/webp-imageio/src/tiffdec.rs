@@ -6,8 +6,9 @@
 //! extraction. Pixel conversion (every photometric, bit depth, planar configuration, orientation) is done by the
 //! rs-libtiff RGBA image reader, so there is no format restriction beyond the ones libtiff has.
 //!
-//! Deflate / Adobe-deflate strips are inflated with `rs-zlib` (registered on first use). JPEG-in-TIFF is not ported
-//! yet and fails with a "not yet wired" libtiff error.
+//! Deflate / Adobe-deflate strips are inflated with `rs-zlib` (registered on first use). JPEG-in-TIFF strips and tiles
+//! are decoded by `rs-libtiff`'s port of `tif_jpeg.c` on `rs-libjpeg` (8-bit; old-style JPEG, compression 6, and
+//! 12-bit samples are not supported, as in the reference libtiff build).
 use crate::imageio_util::img_io_util_check_size_arguments_overflow;
 use crate::metadata::{metadata_copy, metadata_free, Metadata};
 use rs_libtiff::consts::*;
