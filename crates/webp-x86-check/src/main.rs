@@ -196,7 +196,18 @@ fn main() {
         .expect("current exe")
         .with_file_name("x86-zigcc");
     if !zigcc.exists() {
-        die("x86-zigcc not found next to this program; run it with `cargo run --release -p webp-x86-check`");
+        // `cargo run` builds only the binary it runs, so build the wrapper next to it when it is missing.
+        let profile_dir = zigcc.parent().expect("exe dir");
+        let target_dir = profile_dir.parent().expect("target dir");
+        let built = Command::new("cargo")
+            .args(["build", "--release", "-p", "webp-x86-check", "--bin", "x86-zigcc", "--target-dir"])
+            .arg(target_dir)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !built || !zigcc.exists() {
+            die("x86-zigcc not found next to this program and building it failed; run `cargo build --release -p webp-x86-check --bins`");
+        }
     }
 
     // Helper files: a zconf.h for zlib.h (the vendored zlib ships it as zconf.h.included) and an empty libpthread.a
