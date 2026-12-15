@@ -3,9 +3,34 @@
 A Rust port of [libwebp](https://github.com/webmproject/libwebp) (WebP image codec), ported from the C source
 at commit `ad9b751336569443faf5ce8a8307d4b17a176af8` (post v1.6.0).
 
-**Status: work in progress, not a drop-in replacement yet.** The goal is bit-exact behaviour with the C
-library. Exactness is checked by *differential testing* against the original C code, not assumed: every
-claim below is "N cases matched", never "identical".
+**Status:** every library, tool and piece of tooling in this repository is written in Rust. Exactness with the C
+library is checked by *differential testing* against the original C code, not assumed: every claim below is "N cases
+matched (M mismatches)", never "identical". What was not checked is listed in "Known gaps".
+
+## What is Rust and what is not
+
+Tracked files at the time of writing (`git ls-files`): 523 Rust files (218,861 lines), against 89 `.c` and 11 `.h`
+files (16,047 lines), one Python, one Java, one Go, one Node `.mjs` and one browser `.js` file, and two HTML files.
+
+- **Rust:** the codec (`crates/webp`), the C ABI (`crates/webp-capi`), the image readers/writers, every command-line
+  tool (`cwebp`, `dwebp`, `gif2webp`, `webpinfo`, `webpmux`, `img2webp`, ...), the viewer, the WebAssembly decoder, the
+  ports of zlib, libpng, libjpeg-turbo, libtiff and giflib's decoder, the fuzz harnesses, and all build, fetch and test
+  orchestration (`cargo xtask`, `cargo xtask-env`, `cargo run -p webp-x86-check` / `webp-mips-check`; there is no shell
+  script left in the tree).
+- **Not Rust, and only used by tests:**
+  - C that calls the **original** libwebp, libpng, zlib, libjpeg-turbo, libtiff, giflib, freeglut or SDL2 as the
+    reference the Rust is compared with: the shims in `crates/*-oracle/c`, `crates/webp-oracle/c`,
+    `crates/webp-fuzz/c`, `crates/webp-imageio/c`, `crates/webp-viewer/c` and `guitest`, `scripts/wic-wine/wic_hash.c`.
+    Their purpose is to be the C side of a comparison; porting them would remove the thing compared against.
+  - C programs that prove the C ABI of `libwebp_rs` (`crates/webp-capi/tests/c`) and the MIPS test programs cross-compiled
+    to MIPS (`crates/webp-difftest/mips`).
+  - The binding smoke tests in other languages (`bindings/`: Python, Java, Go), which exist to show that SWIG bindings
+    link against `libwebp_rs`, and the JavaScript and HTML of the browser demo (`crates/webp-wasm/www`) and its Node
+    runner. `doc/template.html` is upstream's documentation template.
+- **No C is compiled in a default build.** The `build.rs` of the oracle features (`oracle`, `simd`) only run when a test
+  asks for them. The libraries `webp`, `rs-zlib`, `rs-libpng`, `rs-libjpeg`, `rs-libtiff` and `xtask` have no third-party
+  dependencies; `webp-imageio`, `webp-tools` and `webp-viewer` list the `cc` crate as a build dependency that is
+  unused unless the oracle feature is on; `xtask-env` uses `x11rb`.
 
 ## What is ported
 
@@ -295,6 +320,9 @@ can only find bugs, never prove their absence: `docs/fuzzing-campaign.md` states
 - `crates/webp-oracle` - compiles the pinned original C as a test oracle (`cargo xtask fetch-oracle` fetches it
   into `oracle/`, which is git-ignored).
 - `crates/webp-difftest` - the differential tests.
+- `crates/xtask` - fetch/generate/run commands (`cargo xtask --help`).
+- `crates/webp-x86-check`, `crates/webp-mips-check` - run the differential tests for the x86-64 and MIPS backends under qemu-user.
+- `crates/webp-fuzz` - the fuzz harnesses and the campaign record (`docs/fuzzing-campaign.md`).
 - `PORTING.md` - the conventions the port follows.
 
 ## Running the tests
