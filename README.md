@@ -120,9 +120,9 @@ claim below is "N cases matched", never "identical".
   `cfg(any(target_arch = "aarch64", target_feature = "fma"))`; baseline x86-64 is unfused. Both x86 branches were run
   against the original C under qemu: the unfused one with the C built `-ffp-contract=off` (the normal x86 runs below),
   the fused one with the C built `-mfma -ffp-contract=fast` and the port built with `-C target-feature=+fma`
-  (`webp-x86-check --fma`, `-cpu Haswell`: 48,166,198 differential cases matched (0 mismatches) in the five test
-  programs that reach the four fused sites). Before the `target_feature = "fma"` branch existed the same run gave 5
-  failing tests, so an x86 build with FMA needs it. The oracle C compiler is clang (Zig), not GCC, and GCC's own x86 code
+  (`webp-x86-check --fma`, `-cpu Haswell`: 48,166,198 differential cases matched (0 mismatches) in seven test
+  programs that reach the four fused sites). Before the `target_feature = "fma"` branch existed, six of those programs
+  (without `sharpyuv_convert`) gave 5 failing tests in three of them, so an x86 build with FMA needs it. The oracle C compiler is clang (Zig), not GCC, and GCC's own x86 code
   was never compared. **Not run:** real x86 hardware, 32-bit x86 (i686 is not installed as a Rust target; the oracle's
   `-msse2` 32-bit branch is untested), an x86-64 glibc target (the runs use `x86_64-unknown-linux-musl`, the only
   x86-64 target here that can be run without a glibc sysroot), and the hardware AVX2 gather (below).
@@ -137,8 +137,8 @@ claim below is "N cases matched", never "identical".
   (`dsp_*`, `simd_neon_*`, `sharpyuv_*`, `x86_sharpyuv_kernels`): 542,388,954 differential cases matched (0 mismatches)
   on `max` and on `Haswell`, 542,361,954 (0 mismatches) on `Nehalem` and on `qemu64` (the AVX2 level of
   `x86_sharpyuv_kernels` is skipped there); 97 tests passed on each. The counts are the numbers the test programs
-  print; the three `simd_neon_*` test programs compare the port's SSE2 with its scalar code on in-contract inputs.
-  The older `crates/webp/tests/simd_x86_*.rs` (port SIMD vs port scalar, end to end) are separate.
+  print; the `simd_neon_*` test programs (named for NEON) compare the port's SSE2 with its scalar code on in-contract
+  inputs, the `dsp_*` ones the port with the C.
   Bugs this found in the port and fixed: `sharpyuv_sse2.c` was missing (above); the SSE2 rescaler fell back to scalar for
   2 and 3 channels where the C's SSE2 code does not (libwebp only uses 1 and 4); `SharpYuvComputeConversionMatrix` at
   bit depth 16 converted an out-of-range float with Rust's saturating cast where the C on x86 gives `INT_MIN`.
@@ -146,8 +146,14 @@ claim below is "N cases matched", never "identical".
   `AddVector`/`ExtraCost` have size preconditions (>= 32 and even, multiple of 8), the overlapping `PredictorAdd` layout
   is undefined with the C's `restrict`, and the C SSE2 quantizers differ from the scalar C on 126 of 18,000 real
   matrices (they never read `zthresh`; the port's SSE2 equals the C's SSE2 on all of them).
-  **Not covered:** the decoder/encoder programs beyond the list in "Running the tests" were not run under every CPU
-  model; the hand-written SSE2 shims (`dsp_*` programs) exercise functions, not every call site; no real x86 hardware.
+  Codec level (`--suite all`, `-cpu max` only, killed before it finished): 33 test programs ran, 32 passed (100 tests;
+  the programs print 3,332,401 differential cases in total, some print none): `dec_api_*`, `dec_idec_*`, `dec_vp8_*`,
+  `dec_vp8l_*`, `demux_*`, `enc_picture_*`, `enc_simple_api`, `enc_vp8core_*`, `enc_vp8frame_*`; `enc_vp8l_a_core`
+  hit the 1,500 s limit after 7 of its 8 tests passed (the 8th, `enc_vp8l_a_encode_vs_webp_encode`, did not finish: no
+  verdict). **Not run under x86:** `enc_vp8l_b_*`, `mux_*`, `threads_*`, `utils_*`, `anim_encode_*`, the real-corpus
+  programs (no corpus in this checkout), and the codec programs on `Haswell` / `Nehalem` / `qemu64`; the dsp suite
+  covers those CPU models. `crates/webp/tests/simd_x86_*.rs` (port SIMD vs port scalar, `-cpu max`): 68 tests passed.
+  No real x86 hardware.
   **sharpyuv AVX2 gather (`USE_HW_GATHER`, now cargo feature `hw-gather`, off by default):** qemu-user 8.2.2 computes
   `vpgatherdd` wrongly in some cases. The ORIGINAL C `UpdateW_AVX2` compiled by clang loses the third channel's
   contribution under `-cpu max` (input (0, 0, 500) gives 0 instead of 83), so the C's gather is replaced by plain loads
