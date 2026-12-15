@@ -1,7 +1,7 @@
 //! Rust port of the tests of upstream's tests/test_lossless.cc that use internal decoder symbols
 //! (`WebPParseHeaders`, `VP8InitIo`, `VP8LNew`/`VP8LDecodeHeader`/`VP8LDecodeImage`) and so cannot link against the
 //! public C API: TEST(WebPLossless, TestBadHeaders) and TEST(WebPLossless, TestGoodImageInfo). The other tests of
-//! that file are run unmodified through the C ABI (scripts/run-upstream-tests.sh).
+//! that file are run unmodified through the C ABI (cargo xtask run-upstream-tests).
 //!
 //! TEST(WebPLossless, TestAPIError) checks NULL-pointer arguments of the C decoder object API; the Rust API takes
 //! references, so there is no NULL to pass and the case is not ported.

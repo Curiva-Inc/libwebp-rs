@@ -14,7 +14,7 @@ claim below is "N cases matched", never "identical".
 | Utilities, DSP (scalar paths) | done | per-function tests against the C internals |
 | DSP, aarch64 NEON (yuv, alpha processing, upsampling, lossless dec+enc, filters, rescaler, cost, VP8 decoder dsp, VP8 encoder dsp, sharpyuv) | done; runtime-dispatched via `dsp::cpu`, `WEBP_RS_NO_SIMD=1` forces scalar | NEON vs scalar port on random/edge inputs, and the C built with its NEON (`webp-difftest` feature `simd`) |
 | DSP, x86 SSE2 / SSE4.1 / AVX2 (every `*_sse2.c`, `*_sse41.c`, `*_avx2.c` of `src/dsp` and `sharpyuv`) | done; runtime-dispatched via `dsp::cpu`, `WEBP_RS_NO_SIMD=1` forces scalar | the ORIGINAL C built with its SSE2/SSE4.1/AVX2 code (Zig clang, `webp-oracle` feature `simd`), both x86-64 under `qemu-x86_64` for four CPU models (`cargo run --release -p webp-x86-check`); not on real x86 hardware (see "Known gaps") |
-| DSP, MIPS32 / MIPS DSP R2 / MIPS MSA (all 23 `*_mips32.c`, `*_mips_dsp_r2.c`, `*_msa.c` files of the pinned tree) | done as plain safe stable Rust (no asm, no intrinsics): each module computes what the asm/intrinsics compute; on `target_arch = "mips"` they are dispatched like the C does at build time (MIPS32 always, DSP R2 / MSA via cargo features `mips-dsp-r2` / `mips-msa`, since stable Rust cannot see those ASEs); the modules compile and are tested on every host | the ORIGINAL C MIPS code, cross-compiled with Zig and run under `qemu-user` (`webp-difftest` feature `mips-oracle`, `scripts/fetch-mips-tools.sh`), plus vs the scalar port on in-contract inputs, plus an end-to-end encode/decode corpus run on `mipsel` under qemu (`scripts/mips-e2e.sh`) |
+| DSP, MIPS32 / MIPS DSP R2 / MIPS MSA (all 23 `*_mips32.c`, `*_mips_dsp_r2.c`, `*_msa.c` files of the pinned tree) | done as plain safe stable Rust (no asm, no intrinsics): each module computes what the asm/intrinsics compute; on `target_arch = "mips"` they are dispatched like the C does at build time (MIPS32 always, DSP R2 / MSA via cargo features `mips-dsp-r2` / `mips-msa`, since stable Rust cannot see those ASEs); the modules compile and are tested on every host | the ORIGINAL C MIPS code, cross-compiled with Zig and run under `qemu-user` (`webp-difftest` feature `mips-oracle`, `cargo xtask fetch-mips-tools`), plus vs the scalar port on in-contract inputs, plus an end-to-end encode/decode corpus run on `mipsel` under qemu (`cargo xtask-env mips-e2e`) |
 | Threading (`WebPWorker`, `use_threads`, `thread_level`) | done; the `io->put` hook runs on the calling thread | pixels / bytes vs the C built with pthreads, and vs single-threaded output |
 | Decoder: lossy, lossy+alpha, lossless | done | pixels, status, size for all colourspaces and many option sets |
 | Incremental decoder (`idec`) | done | per-chunk status, `last_y`, bytes, under many feed patterns, truncation, mutation |
@@ -35,7 +35,7 @@ claim below is "N cases matched", never "identical".
 | `webp` crate on wasm32-unknown-unknown / wasm32-wasip1 | builds, clippy clean; a known-answer test table recorded from the C runs under wasmtime | see below |
 | Upstream SWIG bindings linked against `libwebp_rs` instead of libwebp: Python (`swig/setup.py` unmodified) and Java/JNI (`libwebp_java_wrap.c`, `libwebp.jar`) | built and run (version, `WebPGetInfo`, all five `WebPDecode*`, all eight `WebPEncode*`, garbage input): output of every call identical to the same programs built against the C library | `bindings/README.md` |
 | Go binding | upstream's checked-in `libwebp.go`/`libwebp_gc.c` are for pre-Go-1.5 toolchains and gccgo and were **not built**; a wrapper regenerated from `libwebp.swig` with SWIG 4.2 (`-go -cgo`) and Go 1.27 was built and run (`WebPGetDecoderVersion`, `WebPGetInfo`: the only two functions the Go binding exposes): same output as against the C | `bindings/README.md` |
-| Windows Imaging Component (WIC) readers/writer (`webp-imageio`, `cfg(windows)`) | ported, compile-checked, run once under Wine (see gaps) | `scripts/check-wic-bindings.py` checks GUIDs and COM vtable slots against `wincodec.h` |
+| Windows Imaging Component (WIC) readers/writer (`webp-imageio`, `cfg(windows)`) | ported, compile-checked, run once under Wine (see gaps) | `cargo xtask check-wic-bindings` checks GUIDs and COM vtable slots against `wincodec.h` |
 | `man/` and `doc/` | upstream man pages and specification documents, copied verbatim | `docs/licence-record.md` |
 
 ## Known gaps (honest list)
@@ -44,13 +44,13 @@ claim below is "N cases matched", never "identical".
   extra dependency) port `imageio/wicdec.c` and the WIC PNG writer of `image_enc.c`, and wire them into `webp_read_image`,
   `webp_save_image`, `dwebp` (BGR(A) for PNG), `cwebp -longhelp` and the input-format list as the C does under
   `HAVE_WINCODEC_H`. Checked: compile + clippy for `x86_64-pc-windows-gnu`, `x86_64-pc-windows-msvc`,
-  `aarch64-pc-windows-msvc`; `scripts/check-wic-bindings.py` (16 GUIDs equal to mingw-w64's `wincodec.h`; 72 COM vtable
+  `aarch64-pc-windows-msvc`; `cargo xtask check-wic-bindings` (16 GUIDs equal to mingw-w64's `wincodec.h`; 72 COM vtable
   slots accepted by a C compiler as `_Static_assert`s for 32- and 64-bit); and **run under Wine 11.0 (aarch64 Linux,
   ARM64 PE binaries)**: the `wic_smoke` example passes 36 self-checks, and on 14 generated input files (PNG, BMP, TIFF,
   GIF, a PNG with an ICC profile, broken files) x keep_alpha on/off x memory/file the Rust `read_wic` /
   `read_picture_with_wic` printed the same 56 result lines (success flag, size, hash of the ARGB picture, ICC profile
   length and hash) as the ORIGINAL `wicdec.c` built with `HAVE_WINCODEC_H` (18 successes, 38 failures, 0 differences;
-  `scripts/wic-wine/run.sh`). **Not** run on real Windows, on x86 Windows or 32-bit Windows (those are
+  `cargo xtask-env wic-wine`). **Not** run on real Windows, on x86 Windows or 32-bit Windows (those are
   compile-checked). Wine's own codecs reject some of the inputs (grayscale and 16-bit PNG, PNG palettes without `tRNS`,
   GIF, BMP with alpha) in the C and the Rust alike, so those are agreement on failure only, and Windows' real codecs may
   behave differently. The Rust `unsafe` of this part is confined to these modules, each block with a `// SAFETY:` note.
@@ -72,7 +72,7 @@ claim below is "N cases matched", never "identical".
   allocation-failure behaviour are not reproduced. Only 4 real photographs (the libjpeg-turbo test images)
   were available; every other input is synthetic.
 - **TIFF input** (`rs-libtiff`) follows libtiff and has a C oracle (libtiff v4.7.2, fetched by
-  `scripts/fetch-libtiff.sh`, built by `crates/libtiff-oracle`); every photometric, bit depth 1/2/4/8/16, planar
+  `cargo xtask fetch-libtiff`, built by `crates/libtiff-oracle`); every photometric, bit depth 1/2/4/8/16, planar
   configuration, strips and tiles, and all 8 orientations are handled by the port of `tif_getimage.c`. Deflate and
   Adobe-deflate strips/tiles are inflated by `rs-zlib` (registered by `webp-imageio`'s TIFF reader through the
   `Inflater` trait). Matched (0 mismatches each, on aarch64): 59,881 generated files through
@@ -162,7 +162,7 @@ claim below is "N cases matched", never "identical".
   --hw-gather`) the port's AVX2 sharpyuv kernels disagree with that C: `x86_sharpyuv_kernels` and `simd_neon_sharpyuv`
   fail under qemu. Whether the instruction is correct on real hardware, and whether it is faster there, is **not
   verified**; the default stays element-wise.
-- **Real-image corpus.** Google's `libwebp-test-data` (153 files, pinned in `scripts/fetch-test-data.sh`) is now
+- **Real-image corpus.** Google's `libwebp-test-data` (153 files, pinned in `cargo xtask fetch-test-data`) is now
   used, in addition to the synthetic corpus, by `crates/webp-difftest/tests/real_corpus_*.rs` and
   `crates/webp-tools/tests/real_corpus_tools.rs`. It covers decode, incremental decode, demux, anim decode,
   the encoder API (about 140 settings), anim_encode, and the dwebp, cwebp, webpinfo, webpmux and img2webp tools,
@@ -200,7 +200,7 @@ claim below is "N cases matched", never "identical".
   MSA; little-endian `mipsel`, 32-bit): never on real MIPS hardware and never big-endian `mips`. The oracle C is built
   freestanding with clang (Zig) with a small stand-in `log()` (not glibc's); the MSA oracle binary needs one ELF header
   flag patched (`EF_MIPS_NAN2008`) to run on qemu's P5600. The `cfg(target_arch = "mips")` dispatch is compiled and run
-  only through `scripts/mips-e2e.sh` (nightly `-Zbuild-std`, `mipsel-unknown-linux-musl`, soft-float, qemu 74Kf): it
+  only through `cargo xtask-env mips-e2e` (nightly `-Zbuild-std`, `mipsel-unknown-linux-musl`, soft-float, qemu 74Kf): it
   checks 1,040 encode/decode result hashes of a synthetic corpus against the host, for the MIPS32, DSP R2, MSA and
   DSP R2+MSA feature sets; the DSP R2 / MSA code is plain Rust there, so this does not exercise the ASE instructions
   (that is what the C-under-qemu tests do). Only the functions the MIPS `*Init*` functions install were ported; gcc-only (`#ifndef CLANG_BUILD`) macro variants of
@@ -215,10 +215,10 @@ claim below is "N cases matched", never "identical".
 
 ## Viewer window tests
 
-`scripts/test-viewer-gui.sh` (and `cargo test -p webp-viewer --features gui --test gui_xvfb`, which skips with a message
+`cargo xtask-env test-viewer-gui` (and `cargo test -p webp-viewer --features gui --test gui_xvfb`, which skips with a message
 when Xvfb or `WEBP_TEST_DATA` is missing; `REQUIRE_GUI_TESTS=1` makes the skip a failure) starts an Xvfb screen, drives the
 Rust `vwebp` / `vwebp_sdl` windows with real X events (XTEST key presses, window resizes, `WM_DELETE_WINDOW`) through a small
-python-xlib client, captures the window pixels with `XGetImage` and compares them with the original C:
+pure-Rust X11 client (`x11rb`, in `crates/xtask-env`), captures the window pixels with `XGetImage` and compares them with the original C:
 
 - `vwebp`: the ORIGINAL `examples/vwebp.c` (unmodified, `crates/webp-viewer/guitest/soft_vwebp.c`) drawing through a software
   model of the GL calls it makes (rect, scissor, pixel zoom, `glDrawPixels`, `glBitmap` text with freeglut's 9x15 font), on a
@@ -228,7 +228,7 @@ python-xlib client, captures the window pixels with `XGetImage` and compares the
   with the port's own cwebp/webpmux, plus files from libwebp-test-data), under the decoder flags `-nofancy -nofilter -dither
   -noalphadither -mt -noicc`.
 - `vwebp` on real OpenGL: the same original `vwebp.c` linked with freeglut v3.8.0 (built from source,
-  `scripts/fetch-glut-sw.sh`) and the host's Mesa software OpenGL under Xvfb (`LIBGL_ALWAYS_SOFTWARE=1`). Its window is captured the
+  `cargo xtask fetch-glut-sw`) and the host's Mesa software OpenGL under Xvfb (`LIBGL_ALWAYS_SOFTWARE=1`). Its window is captured the
   same way and compared with the Rust window and with the software model. This is what fixed the model: Mesa blends in 8-bit
   fixed point (`div255(s*a) + div255(d*(255-a))`), truncates the `glBitmap` origin, and does the viewport transform in single
   precision; the model and the Rust `SoftGl` follow that now. The comparison is exact (every pixel) for unscaled stills
@@ -283,27 +283,30 @@ can only find bugs, never prove their absence: `docs/fuzzing-campaign.md` states
 - `crates/webp` - the library (no third-party dependencies; `unsafe` only in SIMD modules, behind `target_arch` cfgs).
 - `crates/webp-capi` - C ABI (`libwebp_rs`); `unsafe` confined to the FFI boundary.
 - `crates/webp-imageio`, `crates/webp-tools`, `crates/webp-viewer` - image readers/writers, the command-line tools and the viewer.
-- `crates/rs-zlib`, `crates/rs-libpng` - pure-Rust ports of zlib 1.3.1 and libpng 1.6.59 (no third-party dependencies); `crates/zlib-png-oracle` compiles the pinned C of both for the tests (`scripts/fetch-zlib-png.sh` fetches them into `third_party/`, git-ignored).
+- `crates/rs-zlib`, `crates/rs-libpng` - pure-Rust ports of zlib 1.3.1 and libpng 1.6.59 (no third-party dependencies); `crates/zlib-png-oracle` compiles the pinned C of both for the tests (`cargo xtask fetch-zlib-png` fetches them into `third_party/`, git-ignored).
 - `crates/webp-wasm` - the decoder as a `wasm32-unknown-unknown` module with a small C ABI (the functionality of upstream
-  `webp_js/`), the HTML demo in `www/`, and its tests. Build + demo: `scripts/build-wasm-demo.sh`.
+  `webp_js/`), the HTML demo in `www/`, and its tests. Build + demo: `cargo xtask build-wasm-demo`.
 - `bindings/` - smoke programs and instructions for the upstream SWIG bindings (Python, Java/JNI, Go) over `libwebp_rs`.
 - `man/`, `doc/` - upstream's man pages and specification documents (BSD-3-Clause, see `docs/licence-record.md`).
-- `scripts/wic-wine/` - the WIC-under-Wine differential run; `scripts/check-wic-bindings.py` - WIC binding check.
+- `crates/xtask-env` - the test-environment commands, in Rust (`cargo xtask-env <command>`): MIPS oracle build/run and end-to-end check, the Xvfb viewer window harness, the WIC-under-Wine run; `scripts/wic-wine/wic_hash.c` is the C side of the latter; `cargo xtask check-wic-bindings` - WIC binding check.
 - `crates/rs-libtiff` - the TIFF reader (port of the parts of libtiff that `tiffdec.c` uses; no third-party dependencies);
-  `crates/libtiff-oracle` - compiles the pinned original libtiff (`scripts/fetch-libtiff.sh` fetches it into
+  `crates/libtiff-oracle` - compiles the pinned original libtiff (`cargo xtask fetch-libtiff` fetches it into
   `third_party/libtiff`, git-ignored) and its differential tests.
-- `crates/webp-oracle` - compiles the pinned original C as a test oracle (`scripts/fetch-oracle.sh` fetches it
+- `crates/webp-oracle` - compiles the pinned original C as a test oracle (`cargo xtask fetch-oracle` fetches it
   into `oracle/`, which is git-ignored).
 - `crates/webp-difftest` - the differential tests.
 - `PORTING.md` - the conventions the port follows.
 
 ## Running the tests
 
+The developer tasks (fetching the pinned oracle sources, regenerating tables, the upstream test run) are subcommands of
+the `crates/xtask` crate: `cargo xtask --help` lists them.
+
 ```
-scripts/fetch-oracle.sh
-scripts/fetch-test-data.sh      # Google's libwebp-test-data, into third_party/ (git-ignored), pinned commit
+cargo xtask fetch-oracle
+cargo xtask fetch-test-data      # Google's libwebp-test-data, into third_party/ (git-ignored), pinned commit
 export WEBP_TEST_DATA=$PWD/third_party/libwebp-test-data   # optional: this is also the default location
-scripts/fetch-libtiff.sh        # libtiff v4.7.2 for the TIFF oracle (crates/libtiff-oracle)
+cargo xtask fetch-libtiff        # libtiff v4.7.2 for the TIFF oracle (crates/libtiff-oracle)
 cargo test --release            # fast subsets; the encoder grid test is #[ignore]d: add -- --ignored (about 9 minutes)
 ```
 
@@ -326,7 +329,7 @@ instructions; with `CI` set or `WEBP_TEST_DATA_SKIP=1` they print a `SKIPPED ...
   `--features webp-difftest/simd`.
 
 x86-64 SIMD against the original C's SSE2 / SSE4.1 / AVX2 (needs the `x86_64-unknown-linux-musl` Rust target; the pinned
-Zig and qemu-user are fetched by `scripts/fetch-mips-tools.sh` into `third_party/mips-tools` when missing; no sudo, no
+Zig and qemu-user are fetched by `cargo xtask fetch-mips-tools` into `third_party/mips-tools` when missing; no sudo, no
 Docker):
 
 ```
@@ -362,7 +365,7 @@ pixels were not compared programmatically (the decode path it uses is the one `n
 
 ## Upstream test suite
 
-`scripts/run-upstream-tests.sh` runs libwebp's own tests (`oracle/libwebp/tests/`: GoogleTest binaries, `bit_test`,
+`cargo xtask run-upstream-tests` runs libwebp's own tests (`oracle/libwebp/tests/`: GoogleTest binaries, `bit_test`,
 `dsp_test`, the `test_*.sh` shell tests) twice and prints a per-test table:
 
 - **control**: upstream's CMake build (`-DWEBP_BUILD_TESTS=ON`) against the C library;
@@ -373,12 +376,12 @@ pixels were not compared programmatically (the decode path it uses is the one `n
 
 A test that fails on the port but passes on the control is a port bug. Tests that use libwebp-internal symbols
 cannot link against the public API: they are ported to Rust tests (`crates/webp/tests/upstream_*.rs`, run by the
-script through `cargo test`), or listed as UNSUPPORTED with the reason in the table.
+command through `cargo test`), or listed as UNSUPPORTED with the reason in the table.
 
 ```
-scripts/fetch-oracle.sh      # the script itself fetches and builds GoogleTest, abseil, libyuv, libpng, ... (pinned)
-WEBP_TEST_DATA=/path/to/libwebp-test-data scripts/run-upstream-tests.sh -j 4
-scripts/run-upstream-tests.sh --port-only --ctest-args "-R test_mux"
+cargo xtask fetch-oracle      # the run below itself fetches and builds GoogleTest, abseil, libyuv, libpng, ... (pinned)
+WEBP_TEST_DATA=/path/to/libwebp-test-data cargo xtask run-upstream-tests -j 4
+cargo xtask run-upstream-tests --port-only --ctest-args "-R test_mux"
 ```
 
 The test data (`libwebp-test-data`) and the pinned third-party sources live in the git-ignored `third_party/`.

@@ -11,7 +11,7 @@ build = "build.rs"
 # Compiles the ORIGINAL C imageio readers/writers (via webp-oracle's libwebp) for differential tests.
 oracle = ["dep:webp-oracle"]
 # Also builds the ORIGINAL pngdec.c / jpegdec.c against the pinned libpng 1.6.59 + zlib 1.3.1 (crates/zlib-png-oracle,
-# fetched by scripts/fetch-zlib-png.sh) and the pinned libjpeg-turbo C sources (crates/libjpeg-oracle, SIMD off), since
+# fetched by cargo xtask fetch-zlib-png) and the pinned libjpeg-turbo C sources (crates/libjpeg-oracle, SIMD off), since
 # the host has no libpng/libjpeg/libtiff development headers.
 oracle-codecs = ["oracle", "dep:zlib-png-oracle", "dep:libjpeg-oracle"]
 

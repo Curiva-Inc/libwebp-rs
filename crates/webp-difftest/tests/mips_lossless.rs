@@ -2,7 +2,7 @@
 //!
 //! Without the `mips-oracle` feature: the Rust MIPS functions against the scalar Rust port (no qemu needed).
 //! With `--features mips-oracle`: the Rust MIPS functions against the ORIGINAL C MIPS code, cross-compiled and run
-//! under qemu-user (`scripts/build-mips-oracle.sh`, `scripts/run-mips-oracle.sh`). Every case is
+//! under qemu-user (`cargo xtask-env build-mips-oracle`, `cargo xtask-env run-mips-oracle`). Every case is
 //! `(name, params, buf)`; the buffer layouts are documented at the top of `mips/g_lossless_*.c`.
 #![cfg_attr(not(feature = "mips-oracle"), allow(dead_code))]
 mod mips_common;

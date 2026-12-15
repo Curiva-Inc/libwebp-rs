@@ -12,11 +12,11 @@
 //!   --hw-gather      build the port with the AVX2 hardware gather in sharpyuv (feature `webp/hw-gather`); the C
 //!                    gather stays emulated (see c/x86_gather_emu.h), so this tests the port's gather instruction
 //!   --timeout <s>    per test program (default 1500)
-//!   --no-fetch       do not run scripts/fetch-mips-tools.sh when the Zig / qemu tools are missing
+//!   --no-fetch       do not run `cargo xtask fetch-mips-tools` when the Zig / qemu tools are missing
 //! ```
 //!
 //! What it does: makes sure the pinned Zig and qemu-user (`third_party/mips-tools`, fetched by the existing
-//! `scripts/fetch-mips-tools.sh`) are present, writes a few helper files under `<target>/x86-check`, builds the
+//! `cargo xtask fetch-mips-tools`) are present, writes a few helper files under `<target>/x86-check`, builds the
 //! difftest programs for `x86_64-unknown-linux-musl` (the original C through `zig cc`, see `src/bin/x86-zigcc.rs`),
 //! runs each one under `qemu-x86_64-static -cpu <model>` and prints, per CPU model, the number of differential cases
 //! the passing test programs reported. Test programs that fail are listed; the process exits non-zero.
@@ -176,18 +176,18 @@ fn main() {
     let zig = tools.join("zig/zig");
     let qemu = tools.join("qemu/usr/bin/qemu-x86_64-static");
     if (!zig.exists() || !qemu.exists()) && o.fetch {
-        eprintln!("fetching the pinned Zig and qemu-user (scripts/fetch-mips-tools.sh) ...");
-        let st = Command::new("bash")
-            .arg(root.join("scripts/fetch-mips-tools.sh"))
+        eprintln!("fetching the pinned Zig and qemu-user (cargo xtask fetch-mips-tools) ...");
+        let st = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+            .args(["run", "--release", "-p", "xtask", "--", "fetch-mips-tools"])
             .current_dir(&root)
             .status();
         if !matches!(st, Ok(s) if s.success()) {
-            die("scripts/fetch-mips-tools.sh failed");
+            die("cargo xtask fetch-mips-tools failed");
         }
     }
     if !zig.exists() || !qemu.exists() {
         die(&format!(
-            "{} or {} is missing (run scripts/fetch-mips-tools.sh)",
+            "{} or {} is missing (run `cargo xtask fetch-mips-tools`)",
             zig.display(),
             qemu.display()
         ));

@@ -1,5 +1,5 @@
 //! Shared helpers for the MIPS tests: case generation and the qemu-user oracle (the ORIGINAL C libwebp MIPS code,
-//! cross-compiled by `scripts/build-mips-oracle.sh` and run under `scripts/run-mips-oracle.sh`).
+//! cross-compiled by `cargo xtask-env build-mips-oracle` and run under `cargo xtask-env run-mips-oracle`).
 //!
 //! A [`Case`] is `(name, params, buf)`. `name` is `"<variant>/<what>"` (variant = mips32 | dsp | msa) and picks the C
 //! handler in `crates/webp-difftest/mips/g_*.c`; `params` are the integer arguments; `buf` holds all input and output
@@ -9,7 +9,7 @@
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Mutex;
 
 pub struct Rng(pub u64);
@@ -137,15 +137,10 @@ static BUILD_LOCK: Mutex<()> = Mutex::new(());
 pub fn build_oracle(variant: &str) {
     let _g = BUILD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let root = repo_root();
-    let out = Command::new(root.join("scripts/build-mips-oracle.sh"))
-        .arg(variant)
-        .output()
-        .expect("cannot run scripts/build-mips-oracle.sh");
-    assert!(
-        out.status.success(),
-        "building the MIPS oracle ({variant}) failed:\n{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    // Same build as `cargo xtask-env build-mips-oracle <variant>`.
+    if let Err(e) = xtask_env::mips::build_oracle(&root, variant) {
+        panic!("building the MIPS oracle ({variant}) failed:\n{e}");
+    }
 }
 
 /// Runs the cases through the original C under qemu; one output line per case (hash, or hex dump if `dump`).
@@ -169,12 +164,13 @@ pub fn run_oracle_lines(variant: &str, cases: &[Case], dump: bool) -> Vec<String
 fn run_oracle_chunk(variant: &str, cases: &[Case], dump: bool) -> Vec<String> {
     build_oracle(variant);
     let root = repo_root();
-    let mut child = Command::new(root.join("scripts/run-mips-oracle.sh"))
-        .arg(variant)
+    // Same command as `cargo xtask-env run-mips-oracle <variant>`: the runner under qemu-user.
+    let mut child = xtask_env::mips::oracle_command(&root, variant)
+        .expect("unknown MIPS oracle variant")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .expect("cannot run scripts/run-mips-oracle.sh");
+        .expect("cannot run the MIPS oracle runner under qemu");
     let data = serialize(cases, dump);
     let mut stdin = child.stdin.take().unwrap();
     let writer = std::thread::spawn(move || {

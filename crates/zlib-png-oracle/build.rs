@@ -1,4 +1,4 @@
-// Compiles the pinned original zlib and libpng (third_party/, see scripts/fetch-zlib-png.sh) plus the flat shim
+// Compiles the pinned original zlib and libpng (third_party/, see cargo xtask fetch-zlib-png) plus the flat shim
 // c/zp_shim.c. zlib is built with Z_PREFIX so its symbols (z_deflate, ...) cannot clash with another zlib.
 // Scalar C only: every libpng SIMD option is switched off.
 use std::path::PathBuf;
@@ -12,7 +12,7 @@ fn main() {
     let zdir = tp.join("zlib");
     let pdir = tp.join("libpng");
     if !zdir.join("deflate.c").exists() || !pdir.join("png.c").exists() {
-        panic!("third_party/zlib or third_party/libpng missing: run scripts/fetch-zlib-png.sh");
+        panic!("third_party/zlib or third_party/libpng missing: run `cargo xtask fetch-zlib-png`");
     }
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let inc = out.join("include");

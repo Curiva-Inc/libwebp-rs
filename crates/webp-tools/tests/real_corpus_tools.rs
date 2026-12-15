@@ -1,6 +1,6 @@
 // Real-corpus differential tests of the command-line tools: the Rust ports against the original C tools (built
 // from oracle/libwebp with CMake, see common/mod.rs) on every file of Google's libwebp-test-data
-// ($WEBP_TEST_DATA, see scripts/fetch-test-data.sh). Compared per case: exit code, stdout and stderr (timings
+// ($WEBP_TEST_DATA, see cargo xtask fetch-test-data). Compared per case: exit code, stdout and stderr (timings
 // normalised) and the bytes of every output file.
 //
 // Paths: dwebp (all output formats and options), dwebp output md5 vs the corpus' libwebp_tests.md5, webpinfo,

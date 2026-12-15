@@ -1,0 +1,12 @@
+[package]
+name = "xtask"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Developer and test tooling for the repository (oracle fetching, generators, test runners), run as `cargo xtask <command>`. Never part of the port."
+publish = false
+
+# No third-party dependencies: git, curl, tar, cmake and cc are called through std::process::Command; SHA-256 is
+# implemented in src/sha256.rs.
+[dependencies]

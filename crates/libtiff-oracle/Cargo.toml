@@ -1,6 +1,6 @@
 [package]
 name = "libtiff-oracle"
-description = "The original C libtiff (pinned, fetched by scripts/fetch-libtiff.sh) compiled for differential testing of rs-libtiff. Never linked into the port."
+description = "The original C libtiff (pinned, fetched by cargo xtask fetch-libtiff) compiled for differential testing of rs-libtiff. Never linked into the port."
 version.workspace = true
 edition.workspace = true
 license = "libtiff"

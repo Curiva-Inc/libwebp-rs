@@ -42,7 +42,7 @@ fn c_sources(oracle: &Path) -> Vec<PathBuf> {
         "sharpyuv",
     ] {
         let mut v: Vec<_> = std::fs::read_dir(oracle.join(d))
-            .unwrap_or_else(|_| panic!("oracle missing: run scripts/fetch-oracle.sh ({d})"))
+            .unwrap_or_else(|_| panic!("oracle missing: run `cargo xtask fetch-oracle` ({d})"))
             .flatten()
             .map(|e| e.path())
             .filter(|p| p.extension().is_some_and(|e| e == "c"))
@@ -151,7 +151,7 @@ pub fn libs() -> &'static Libs {
         let oracle_src = root.join("oracle/libwebp");
         assert!(
             oracle_src.join("src/webp/decode.h").exists(),
-            "oracle missing: run scripts/fetch-oracle.sh"
+            "oracle missing: run `cargo xtask fetch-oracle`"
         );
         let tmpdir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
         let target_dir = tmpdir.parent().unwrap().to_path_buf();

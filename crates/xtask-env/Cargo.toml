@@ -1,0 +1,26 @@
+[package]
+name = "xtask-env"
+description = "Test-environment tooling of the repository, in Rust: MIPS oracle build/run/e2e, Xvfb viewer GUI harness, WIC-under-Wine run. Dev/test tooling only, never linked into the port."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "xtask_env"
+path = "src/lib.rs"
+
+[[bin]]
+name = "xtask-env"
+path = "src/main.rs"
+
+[features]
+default = ["x11"]
+# The X11 protocol client of the viewer GUI harness (pure Rust, no libX11). webp-difftest uses the MIPS helpers
+# without it.
+x11 = ["dep:x11rb"]
+
+[dependencies]
+# Third-party, this tooling crate only (the port crates have none): a pure-Rust X11 protocol client that replaces
+# python-xlib in the viewer window harness (Xvfb, XTEST key events, GetImage captures).
+x11rb = { version = "0.13", optional = true, default-features = false, features = ["xtest"] }

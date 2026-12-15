@@ -46,7 +46,7 @@ static void put_hex(uint64_t v, int digits, char* out) {
 }
 
 // Registration entry points of the case groups (one per C file group; each is compiled in only for the variants whose
-// libwebp code it exercises, see build-mips-oracle.sh).
+// libwebp code it exercises, see `cargo xtask-env build-mips-oracle`).
 MIPS_GROUPS(MIPS_DECLARE_GROUP)
 
 // Pipeline self-test handler: buf[i] = buf[i] * params[0] + params[1] (mod 256).

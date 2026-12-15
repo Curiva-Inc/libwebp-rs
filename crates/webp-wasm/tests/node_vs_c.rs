@@ -60,7 +60,7 @@ fn wasm_decoder_matches_c_decoder() {
         ("sample-wasm", "oracle/libwebp/webp_js/test_webp_wasm.webp"),
         ("sample-examples", "oracle/libwebp/examples/test.webp"),
     ] {
-        inputs.push((name.into(), fs::read(root().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e} (scripts/fetch-oracle.sh)"))));
+        inputs.push((name.into(), fs::read(root().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e} (cargo xtask fetch-oracle)"))));
     }
     for (i, (name, bytes)) in webp_difftest::corpus(60).into_iter().enumerate() {
         let tag = format!("corpus{i}");

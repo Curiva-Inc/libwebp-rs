@@ -10,7 +10,7 @@
 #     (test_utils.cc, file_utils.cc) reference, see that file;
 #   * googletest, abseil, libyuv, libpng, libjpeg-turbo, libtiff, giflib from third_party/ (test-only).
 #
-# Usage (driven by scripts/run-upstream-tests.sh):
+# Usage (driven by cargo xtask run-upstream-tests):
 #   cmake -S upstream-tests -B build -DUP=<oracle/libwebp> -DRS_LIB=<libwebp_rs.a> -DDEPS=<third_party/deps-install>
 #         -DTEST_DATA=<dir> -DLIBYUV_SRC=<dir> -DWEBP_BINDIR=<dir with the CLI tools to test>
 cmake_minimum_required(VERSION 3.20)
