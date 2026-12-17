@@ -255,7 +255,7 @@ pub struct VP8Decoder<'a> {
     pub filter_hdr: VP8FilterHeader,
     pub segment_hdr: VP8SegmentHeader,
 
-    /// multi-thread method: 0=off, 1=[parse+recon][filter], 2=[parse][recon+filter] (see `dec/frame.rs`)
+    /// multi-thread method: 0=off, `1=[parse+recon][filter]`, `2=[parse][recon+filter]` (see `dec/frame.rs`)
     pub mt_method: i32,
     /// C: `dec->worker` and the thread context (`None` unless `mt_method > 0` and the frame is initialised)
     pub mt: Option<Box<crate::dec::frame::VP8MtState>>,

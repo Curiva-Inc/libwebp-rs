@@ -2,7 +2,7 @@
 // Copyright Google Inc.; BSD-3-Clause, see LICENSE.libwebp
 //! MIPS DSP R2 `WebPUpsamplers[]` (fancy upsampling line-pair converters) and `WebPYUV444Converters[]`, translated
 //! from the C (the colour conversion is the scalar arithmetic with the final clip done by the asm triple `shll_s.w` /
-//! `precrqu_s.qb.ph` / `srl`, emulated by [`clip_dsp`]). Same signatures as the scalar twins in `upsampling.rs`.
+//! `precrqu_s.qb.ph` / `srl`, emulated by `clip_dsp`). Same signatures as the scalar twins in `upsampling.rs`.
 // DEVIATION: only the `FANCY_UPSAMPLING` configuration is ported, like `upsampling.rs`. `WEBP_REDUCE_CSP` is not
 // defined in the pinned build, so all seven output formats exist.
 

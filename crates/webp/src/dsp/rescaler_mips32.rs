@@ -3,7 +3,7 @@
 //! MIPS32 `WebPRescalerImportRowExpand` / `WebPRescalerImportRowShrink` / `WebPRescalerExportRowExpand`,
 //! translated from the inline assembly into safe Rust. `ExportRowShrink_MIPS32` is `#if 0`'d out in the C and is
 //! therefore not ported (the C init does not install it either). The `mult`/`maddu`/`mfhi` sequences are emulated by
-//! [`mult_fix_hi`].
+//! `mult_fix_hi`.
 // DEVIATION: the C asm is a `do { } while` loop; it does not work for `dst_width * num_channels == 0` (it would run
 // ~2^30 iterations). Rust does nothing for 0 elements.
 // DEVIATION: the C reads `src` through raw pointers; here a source row that is too short panics.

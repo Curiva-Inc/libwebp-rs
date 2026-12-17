@@ -469,7 +469,10 @@ pub fn simple_encode(
     Some(w.bytes().to_vec())
 }
 
-/// `WebPEncodeRGB` and friends.
+/// C: `WebPEncodeRGB`. Lossy encode of packed R,G,B rows that are `stride` bytes apart. `quality` runs from 0
+/// (smallest file) to 100 (best). `None` on bad arguments (a dimension outside 1..=16383, a quality outside
+/// 0..=100, `rgb` too short). The `webp_encode_*` functions below differ only in the byte order of a pixel;
+/// the `webp_encode_lossless_*` ones take no quality and give back the exact pixels.
 pub fn webp_encode_rgb(
     rgb: &[u8],
     width: i32,
@@ -487,6 +490,7 @@ pub fn webp_encode_rgb(
         false,
     )
 }
+/// C: `WebPEncodeRGBA`. See [`webp_encode_rgb`]; alpha is not premultiplied.
 pub fn webp_encode_rgba(
     rgba: &[u8],
     width: i32,
@@ -504,6 +508,7 @@ pub fn webp_encode_rgba(
         false,
     )
 }
+/// C: `WebPEncodeBGR`. See [`webp_encode_rgb`].
 pub fn webp_encode_bgr(
     bgr: &[u8],
     width: i32,
@@ -521,6 +526,7 @@ pub fn webp_encode_bgr(
         false,
     )
 }
+/// C: `WebPEncodeBGRA`. See [`webp_encode_rgb`].
 pub fn webp_encode_bgra(
     bgra: &[u8],
     width: i32,

@@ -9,7 +9,7 @@
 //! [`BPS`]; the `left` / `top` predictor slices follow the layout documented there ([`LEFT_OFF`], [`I4_TOP_OFF`]).
 //!
 //! DEVIATION (memory reads past the end): a few C loads read 16 bytes (`LD_UB(top)`) of which only the low 8 (or 4)
-//! lanes are ever used. [`ld_ub_prefix`] reads what the slice holds and zero-fills the rest, so the port never
+//! lanes are ever used. `ld_ub_prefix` reads what the slice holds and zero-fills the rest, so the port never
 //! indexes outside the slice it is given; the unused lanes cannot reach the output.
 
 use super::dec::BPS;

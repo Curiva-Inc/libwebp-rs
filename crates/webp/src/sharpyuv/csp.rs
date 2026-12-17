@@ -4,9 +4,9 @@
 
 use crate::sharpyuv::sharpyuv::SharpYuvConversionMatrix;
 
-/// `SharpYuvRange`: YUV values between [0;255] (for 8 bit).
+/// `SharpYuvRange`: YUV values between `[0;255]` (for 8 bit).
 pub const K_SHARP_YUV_RANGE_FULL: i32 = 0;
-/// `SharpYuvRange`: Y in [16;235], YUV in [16;240] (for 8 bit).
+/// `SharpYuvRange`: Y in `[16;235]`, YUV in `[16;240]` (for 8 bit).
 pub const K_SHARP_YUV_RANGE_LIMITED: i32 = 1;
 
 /// C: `SharpYuvColorSpace`. Constants that define a YUV color space.
