@@ -16,7 +16,7 @@ oracle = ["dep:webp-oracle"]
 oracle-codecs = ["oracle", "dep:zlib-png-oracle", "dep:libjpeg-oracle"]
 
 [dependencies]
-webp = { path = "../webp" }
+webp = { path = "../webp", package = "libwebp-rs" }
 # PNG reading and writing: our own ports of libpng and zlib.
 rs-libpng = { path = "../rs-libpng" }
 # JPEG decoding (replaces libjpeg): our own port of the libjpeg-turbo decoder.

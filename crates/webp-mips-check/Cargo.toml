@@ -11,4 +11,4 @@ mips-dsp-r2 = ["webp/mips-dsp-r2"]
 mips-msa = ["webp/mips-msa"]
 
 [dependencies]
-webp = { path = "../webp" }
+webp = { path = "../webp", package = "libwebp-rs" }

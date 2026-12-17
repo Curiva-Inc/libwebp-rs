@@ -11,7 +11,7 @@ name = "webp_rs"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
-webp = { path = "../webp" }
+webp = { path = "../webp", package = "libwebp-rs" }
 
 [dev-dependencies]
 webp-difftest = { path = "../webp-difftest" }

@@ -1,7 +1,7 @@
 //! Write an animated WebP, then read it back: canvas by canvas, and frame by frame.
 //!
 //! ```text
-//! cargo run --release -p webp --example animation [output.webp]
+//! cargo run --release -p libwebp-rs --example animation [output.webp]
 //! ```
 
 use webp::demux::anim_decode::{

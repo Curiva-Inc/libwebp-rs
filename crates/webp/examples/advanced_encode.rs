@@ -1,7 +1,7 @@
 //! Encode with explicit settings: presets, per-field tuning, statistics, a progress hook and a custom writer.
 //!
 //! ```text
-//! cargo run --release -p webp --example advanced_encode [output.webp]
+//! cargo run --release -p libwebp-rs --example advanced_encode [output.webp]
 //! ```
 
 use std::cell::RefCell;

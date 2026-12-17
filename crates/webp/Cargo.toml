@@ -1,10 +1,18 @@
 [package]
-name = "webp"
+# The package is `libwebp-rs` on crates.io (the name `webp` belongs to another crate there); the library is `webp`,
+# so code says `use webp::...` and the workspace crates depend on it as `webp = { package = "libwebp-rs", ... }`.
+name = "libwebp-rs"
 description = "A Rust port of libwebp (WebP codec), checked bit-for-bit against the original C library."
+readme = "../../README.md"
+keywords = ["webp", "image", "codec", "encoder", "decoder"]
+categories = ["multimedia::images", "multimedia::encoding"]
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+
+[lib]
+name = "webp"
 
 [dependencies]
 
