@@ -240,7 +240,7 @@ pub struct VP8SegmentInfo {
     pub uv: VP8Matrix,
     /// quant-susceptibility, range [-127,127]. Zero is neutral.
     pub alpha: i32,
-    /// filter-susceptibility, range [0,255].
+    /// filter-susceptibility, range `[0,255]`.
     pub beta: i32,
     /// final segment quantizer.
     pub quant: i32,
@@ -361,7 +361,7 @@ pub struct VP8EncIterator {
     pub i4: i32,
     /// top-non-zero context.
     pub top_nz: [i32; 9],
-    /// left-non-zero. left_nz[8] is independent.
+    /// left-non-zero. `left_nz[8]` is independent.
     pub left_nz: [i32; 9],
     /// bit counters for coded levels.
     pub bit_count: [[u64; 3]; 4],

@@ -715,18 +715,23 @@ fn decode_rgb_like(mode: i32, data: &[u8]) -> Option<DecodedImage> {
     })
 }
 
+/// C: `WebPDecodeRGB`. Decodes a still image to packed R,G,B rows; `None` if `data` is not a decodable WebP.
 pub fn decode_rgb(data: &[u8]) -> Option<DecodedImage> {
     decode_rgb_like(MODE_RGB, data)
 }
+/// C: `WebPDecodeRGBA`. As [`decode_rgb`], R,G,B,A (not premultiplied; A is 255 for a file without alpha).
 pub fn decode_rgba(data: &[u8]) -> Option<DecodedImage> {
     decode_rgb_like(MODE_RGBA, data)
 }
+/// C: `WebPDecodeARGB`. As [`decode_rgba`], with the bytes of a pixel in the order A,R,G,B.
 pub fn decode_argb(data: &[u8]) -> Option<DecodedImage> {
     decode_rgb_like(MODE_ARGB, data)
 }
+/// C: `WebPDecodeBGR`. As [`decode_rgb`], with the bytes of a pixel in the order B,G,R.
 pub fn decode_bgr(data: &[u8]) -> Option<DecodedImage> {
     decode_rgb_like(MODE_BGR, data)
 }
+/// C: `WebPDecodeBGRA`. As [`decode_rgba`], with the bytes of a pixel in the order B,G,R,A.
 pub fn decode_bgra(data: &[u8]) -> Option<DecodedImage> {
     decode_rgb_like(MODE_BGRA, data)
 }
@@ -767,33 +772,42 @@ fn decode_into_rgba_buffer(mode: i32, data: &[u8], rgba: &mut [u8], stride: i32)
         is_external_memory: 1,
         ..Default::default()
     };
+    // The C decodes in place in the caller's memory: bytes it does not write (row padding when `stride` is
+    // wider than a row, rows after a failure) keep the caller's values, and rows decoded before a failure are
+    // visible. The working copy therefore starts as the caller's bytes and is copied back whatever the status.
     buf.rgba = WebPRGBABuffer {
-        rgba: vec![0u8; rgba.len()],
+        rgba: rgba.to_vec(),
         offset: 0,
         stride,
         size: rgba.len(),
     };
     let mut params = WebPDecParams::new(&mut buf, None);
-    if decode_into(data, &mut params) != VP8StatusCode::Ok {
-        return false;
-    }
+    let status = decode_into(data, &mut params);
     drop(params);
     rgba.copy_from_slice(&buf.rgba.rgba);
-    true
+    status == VP8StatusCode::Ok
 }
 
+/// C: `WebPDecodeRGBInto`. Decodes into `output`, whose rows are `stride` bytes apart. Returns false when the
+/// file is bad or `output` is too small (`stride * (height - 1) + width * 3` bytes are needed). Bytes of
+/// `output` that are not part of a decoded row are left as they were. The other `decode_*_into` functions
+/// differ only in the pixel format.
 pub fn decode_rgb_into(data: &[u8], output: &mut [u8], stride: i32) -> bool {
     decode_into_rgba_buffer(MODE_RGB, data, output, stride)
 }
+/// C: `WebPDecodeRGBAInto`. See [`decode_rgb_into`].
 pub fn decode_rgba_into(data: &[u8], output: &mut [u8], stride: i32) -> bool {
     decode_into_rgba_buffer(MODE_RGBA, data, output, stride)
 }
+/// C: `WebPDecodeARGBInto`. See [`decode_rgb_into`].
 pub fn decode_argb_into(data: &[u8], output: &mut [u8], stride: i32) -> bool {
     decode_into_rgba_buffer(MODE_ARGB, data, output, stride)
 }
+/// C: `WebPDecodeBGRInto`. See [`decode_rgb_into`].
 pub fn decode_bgr_into(data: &[u8], output: &mut [u8], stride: i32) -> bool {
     decode_into_rgba_buffer(MODE_BGR, data, output, stride)
 }
+/// C: `WebPDecodeBGRAInto`. See [`decode_rgb_into`].
 pub fn decode_bgra_into(data: &[u8], output: &mut [u8], stride: i32) -> bool {
     decode_into_rgba_buffer(MODE_BGRA, data, output, stride)
 }
@@ -818,9 +832,10 @@ pub fn decode_yuv_into(
         ..Default::default()
     };
     out.yuva = WebPYUVABuffer {
-        y: vec![0; luma.len()],
-        u: vec![0; u.len()],
-        v: vec![0; v.len()],
+        // As in `decode_into_rgba_buffer`: the caller's bytes, so that what the decoder does not write is kept.
+        y: luma.to_vec(),
+        u: u.to_vec(),
+        v: v.to_vec(),
         y_stride: luma_stride,
         y_size: luma.len(),
         u_stride,
@@ -830,12 +845,10 @@ pub fn decode_yuv_into(
         ..Default::default()
     };
     let mut params = WebPDecParams::new(&mut out, None);
-    if decode_into(data, &mut params) != VP8StatusCode::Ok {
-        return false;
-    }
+    let status = decode_into(data, &mut params);
     drop(params);
     luma.copy_from_slice(&out.yuva.y);
     u.copy_from_slice(&out.yuva.u);
     v.copy_from_slice(&out.yuva.v);
-    true
+    status == VP8StatusCode::Ok
 }

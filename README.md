@@ -7,6 +7,51 @@ at commit `ad9b751336569443faf5ce8a8307d4b17a176af8` (post v1.6.0).
 library is checked by *differential testing* against the original C code, not assumed: every claim below is "N cases
 matched (M mismatches)", never "identical". What was not checked is listed in "Known gaps".
 
+## Using the library
+
+The codec is the `webp` crate (`crates/webp`, no dependencies). Its functions keep the names and the behaviour of the
+C API (`WebPEncodeRGBA` is `webp_encode_rgba`, `WebPDecode` is `webp_decode`), so the upstream API documentation in
+`doc/` applies; the differences are that buffers are slices and `Vec`s, and that freeing is `Drop`.
+
+```toml
+[dependencies]
+webp = { git = "https://github.com/Curiva-Inc/libwebp-rs" }
+```
+
+```rust
+use webp::dec::webp::decode_rgba;
+use webp::enc::picture::{webp_encode_lossless_rgba, webp_encode_rgba};
+
+// Packed RGBA rows, `stride` bytes apart.
+let lossy: Vec<u8> = webp_encode_rgba(&rgba, width, height, width * 4, 80.0).expect("encode");
+let lossless: Vec<u8> = webp_encode_lossless_rgba(&rgba, width, height, width * 4).expect("encode");
+
+let image = decode_rgba(&lossless).expect("decode");
+assert_eq!(image.data, rgba);
+```
+
+| Task | Start at | Example |
+|---|---|---|
+| Encode or decode in one call | `enc::picture::webp_encode_*`, `dec::webp::decode_*` | `simple` |
+| Encode with presets, quality/size targets, lossless levels, statistics | `enc::config::WebPConfig`, `enc::picture::WebPPicture`, `enc::webp::webp_encode` | `advanced_encode` |
+| Decode with crop, scale, flip, a pixel format, your own buffer | `dec::buffer::WebPDecoderConfig`, `dec::webp::webp_decode` | `advanced_decode` |
+| Decode while the bytes arrive | `dec::idec` | `incremental_decode` |
+| Write and read animations | `mux::anim_encode`, `demux::anim_decode`, `demux::demux` | `animation` |
+| Add, read, remove ICC / EXIF / XMP | `mux::muxedit`, `mux::muxread` | `metadata` |
+
+The examples are in `crates/webp/examples` and run without arguments (they make their own test picture); each also
+takes file paths, listed at the top of its source:
+
+```
+cargo run --release -p webp --example simple
+cargo run --release -p webp --example advanced_decode -- photo.webp crop.ppm
+cargo doc -p webp --no-deps --open      # API documentation, with the snippets above as tested doctests
+```
+
+`crates/webp/tests/api_roundtrip.rs` exercises the same entry points end to end without the C oracle
+(`cargo test --release -p webp --test api_roundtrip`). For the command-line tools, a C ABI drop-in (`libwebp_rs`)
+and image file readers, see `crates/webp-tools`, `crates/webp-capi` and `crates/webp-imageio`.
+
 ## What is Rust and what is not
 
 Tracked files at the time of writing (`git ls-files`): 523 Rust files (218,861 lines), against 89 `.c` and 11 `.h`

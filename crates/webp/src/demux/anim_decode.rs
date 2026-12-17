@@ -6,7 +6,7 @@
 //! STATUS: blending / key-frame / dirty-rect helpers and the whole decoder state machine are
 //! ported. The single call into the still-image decoder (`WebPDecode` with an external RGBA buffer)
 //! is the `decode` callback of [`webp_anim_decoder_get_next_with`]; [`webp_anim_decoder_get_next`]
-//! uses [`decode_frame`], i.e. `dec::webp::webp_decode`.
+//! uses `decode_frame`, i.e. `dec::webp::webp_decode`.
 //!
 //! DEVIATION: the decoder config is a small private `FrameTarget` (colorspace + lent canvas buffer)
 //! instead of `WebPDecoderConfig`, so this module does not depend on dec-api's WIP structs.
