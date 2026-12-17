@@ -1,6 +1,6 @@
 //! Self-contained tests of the public API: encode with the port, decode with the port, check the result.
 //!
-//! These need no C oracle and no test corpus, so they run in a bare `cargo test -p webp`. They do not show
+//! These need no C oracle and no test corpus, so they run in a bare `cargo test -p libwebp-rs`. They do not show
 //! exactness with the C library (that is `webp-difftest`'s job); they show that the documented entry points
 //! work together and reject bad input.
 

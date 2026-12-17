@@ -274,12 +274,16 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "libjpeg-oracle",
+ "libwebp-rs",
  "rs-libtiff",
- "webp",
  "webp-imageio",
  "webp-oracle",
  "zlib-png-oracle",
 ]
+
+[[package]]
+name = "libwebp-rs"
+version = "0.1.0"
 
 [[package]]
 name = "linux-raw-sys"
@@ -738,14 +742,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "webp"
-version = "0.1.0"
-
-[[package]]
 name = "webp-capi"
 version = "0.1.0"
 dependencies = [
- "webp",
+ "libwebp-rs",
  "webp-difftest",
 ]
 
@@ -754,9 +754,9 @@ name = "webp-difftest"
 version = "0.1.0"
 dependencies = [
  "libjpeg-oracle",
+ "libwebp-rs",
  "rs-libpng",
  "rs-zlib",
- "webp",
  "webp-imageio",
  "webp-oracle",
  "xtask-env",
@@ -768,7 +768,7 @@ name = "webp-fuzz"
 version = "0.1.0"
 dependencies = [
  "cc",
- "webp",
+ "libwebp-rs",
  "webp-imageio",
  "webp-oracle",
  "webp-tools",
@@ -780,10 +780,10 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "libjpeg-oracle",
+ "libwebp-rs",
  "rs-libjpeg",
  "rs-libpng",
  "rs-libtiff",
- "webp",
  "webp-oracle",
  "zlib-png-oracle",
 ]
@@ -792,7 +792,7 @@ dependencies = [
 name = "webp-mips-check"
 version = "0.1.0"
 dependencies = [
- "webp",
+ "libwebp-rs",
 ]
 
 [[package]]
@@ -808,7 +808,7 @@ version = "0.1.0"
 dependencies = [
  "libjpeg-oracle",
  "libtiff-oracle",
- "webp",
+ "libwebp-rs",
  "webp-difftest",
  "webp-imageio",
  "webp-oracle",
@@ -820,8 +820,8 @@ name = "webp-viewer"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "libwebp-rs",
  "minifb",
- "webp",
  "webp-difftest",
  "webp-imageio",
  "webp-oracle",
@@ -835,7 +835,7 @@ dependencies = [
 name = "webp-wasm"
 version = "0.1.0"
 dependencies = [
- "webp",
+ "libwebp-rs",
  "webp-difftest",
  "webp-oracle",
 ]

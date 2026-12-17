@@ -1,7 +1,7 @@
 //! Add, read and remove ICC, EXIF and XMP metadata without touching the pixels.
 //!
 //! ```text
-//! cargo run --release -p webp --example metadata [input.webp [output.webp]]
+//! cargo run --release -p libwebp-rs --example metadata [input.webp [output.webp]]
 //! ```
 
 use webp::dec::webp::decode_rgba;

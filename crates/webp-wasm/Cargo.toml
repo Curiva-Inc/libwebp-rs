@@ -13,7 +13,7 @@ name = "webp_wasm"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-webp = { path = "../webp" }
+webp = { path = "../webp", package = "libwebp-rs" }
 
 # The C oracle needs a C compiler for the target: native tests only (tests/wasi_kat.rs is the wasm-runnable subset).
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]

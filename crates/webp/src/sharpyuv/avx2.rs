@@ -704,7 +704,7 @@ pub fn sharp_yuv_convert_row_uv(
 /// under `qemu-x86_64` 8.2.2 `vpgatherdd` is computed wrongly in some instruction sequences (the ORIGINAL C
 /// `UpdateW_AVX2`, built with Zig/clang, loses the third channel's contribution there; with the gather replaced by
 /// loads it matches the C scalar code), so the hardware gather could not be verified against the C on the only x86
-/// runner available. Where it can run on real hardware: `cargo test -p webp --features hw-gather` and the
+/// runner available. Where it can run on real hardware: `cargo test -p libwebp-rs --features hw-gather` and the
 /// `x86_sharpyuv_kernels` difftest.
 const USE_HW_GATHER: bool = cfg!(feature = "hw-gather");
 

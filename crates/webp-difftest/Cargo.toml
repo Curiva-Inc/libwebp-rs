@@ -17,7 +17,7 @@ mips-oracle = []
 webp-oracle = { path = "../webp-oracle" }
 
 [dev-dependencies]
-webp = { path = "../webp" }
+webp = { path = "../webp", package = "libwebp-rs" }
 libjpeg-oracle = { path = "../libjpeg-oracle" }
 webp-imageio = { path = "../webp-imageio", features = ["oracle-codecs"] }
 # The MIPS oracle build/run helpers (the X11 harness of the same crate is not enabled here).

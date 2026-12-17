@@ -15,7 +15,7 @@ C API (`WebPEncodeRGBA` is `webp_encode_rgba`, `WebPDecode` is `webp_decode`), s
 
 ```toml
 [dependencies]
-webp = { git = "https://github.com/Curiva-Inc/libwebp-rs" }
+libwebp-rs = "0.1"    # the library inside is named `webp`: `use webp::...`
 ```
 
 ```rust
@@ -43,13 +43,13 @@ The examples are in `crates/webp/examples` and run without arguments (they make 
 takes file paths, listed at the top of its source:
 
 ```
-cargo run --release -p webp --example simple
-cargo run --release -p webp --example advanced_decode -- photo.webp crop.ppm
-cargo doc -p webp --no-deps --open      # API documentation, with the snippets above as tested doctests
+cargo run --release -p libwebp-rs --example simple
+cargo run --release -p libwebp-rs --example advanced_decode -- photo.webp crop.ppm
+cargo doc -p libwebp-rs --no-deps --open      # API documentation, with the snippets above as tested doctests
 ```
 
 `crates/webp/tests/api_roundtrip.rs` exercises the same entry points end to end without the C oracle
-(`cargo test --release -p webp --test api_roundtrip`). For the command-line tools, a C ABI drop-in (`libwebp_rs`)
+(`cargo test --release -p libwebp-rs --test api_roundtrip`). For the command-line tools, a C ABI drop-in (`libwebp_rs`)
 and image file readers, see `crates/webp-tools`, `crates/webp-capi` and `crates/webp-imageio`.
 
 ## What is Rust and what is not

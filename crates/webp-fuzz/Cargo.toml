@@ -27,7 +27,7 @@ imageio = ["dep:webp-imageio", "dep:webp-tools"]
 codecs = ["imageio", "webp-imageio/oracle-codecs"]
 
 [dependencies]
-webp = { path = "../webp" }
+webp = { path = "../webp", package = "libwebp-rs" }
 webp-oracle = { path = "../webp-oracle" }
 webp-imageio = { path = "../webp-imageio", features = ["oracle"], optional = true }
 webp-tools = { path = "../webp-tools", optional = true }

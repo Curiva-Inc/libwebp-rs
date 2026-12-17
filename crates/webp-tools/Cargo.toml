@@ -51,7 +51,7 @@ name = "get_disto"
 path = "src/bin/get_disto.rs"
 
 [dependencies]
-webp = { path = "../webp" }
+webp = { path = "../webp", package = "libwebp-rs" }
 webp-imageio = { path = "../webp-imageio" }
 
 [dev-dependencies]

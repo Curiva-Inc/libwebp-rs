@@ -1,7 +1,7 @@
 //! Decode a file as its bytes arrive (a download, a socket): rows become available before the end.
 //!
 //! ```text
-//! cargo run --release -p webp --example incremental_decode [input.webp [chunk_bytes]]
+//! cargo run --release -p libwebp-rs --example incremental_decode [input.webp [chunk_bytes]]
 //! ```
 
 use webp::dec::idec::webp_i_new_decoder;

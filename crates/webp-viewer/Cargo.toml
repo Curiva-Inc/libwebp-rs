@@ -26,7 +26,7 @@ oracle = []
 gui = ["dep:minifb", "dep:x11-dl"]
 
 [dependencies]
-webp = { path = "../webp" }
+webp = { path = "../webp", package = "libwebp-rs" }
 webp-imageio = { path = "../webp-imageio" }
 webp-tools = { path = "../webp-tools" }
 # Third-party, viewer crate only, behind the off-by-default `gui` feature: the library crates have none.

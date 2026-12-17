@@ -1,7 +1,7 @@
 //! Encode an RGBA image to WebP (lossy and lossless) and decode it back.
 //!
 //! ```text
-//! cargo run --release -p webp --example simple [output.webp]
+//! cargo run --release -p libwebp-rs --example simple [output.webp]
 //! ```
 
 use webp::dec::webp::{decode_rgba, webp_get_info};

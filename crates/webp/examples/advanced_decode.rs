@@ -2,7 +2,7 @@
 //! straight into a buffer of your own.
 //!
 //! ```text
-//! cargo run --release -p webp --example advanced_decode [input.webp [output.ppm]]
+//! cargo run --release -p libwebp-rs --example advanced_decode [input.webp [output.ppm]]
 //! ```
 //!
 //! Without an input file a test picture is encoded in memory. With an output path the cropped-and-scaled

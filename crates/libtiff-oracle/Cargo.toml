@@ -27,5 +27,5 @@ libjpeg-oracle = { path = "../libjpeg-oracle", optional = true }
 cc = "1"
 
 [dev-dependencies]
-webp = { path = "../webp" }
+webp = { path = "../webp", package = "libwebp-rs" }
 webp-imageio = { path = "../webp-imageio" }
