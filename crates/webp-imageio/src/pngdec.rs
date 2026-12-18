@@ -279,11 +279,12 @@ fn read_png_body(
         return Err(());
     }
     let stride = stride as usize;
-    let mut rgb: Vec<u8> = Vec::new();
-    if rgb.try_reserve_exact(stride * height as usize).is_err() {
+    // Fallible size probe (C: malloc returning NULL), then a calloc'd buffer: like C's malloc'd one its pages are
+    // only touched as rows are written, so a truncated file claiming huge dimensions doesn't commit the whole image.
+    if Vec::<u8>::new().try_reserve_exact(stride * height as usize).is_err() {
         return Err(());
     }
-    rgb.resize(stride * height as usize, 0);
+    let mut rgb = vec![0u8; stride * height as usize];
     for _ in 0..num_passes {
         for y in 0..height as usize {
             png.read_rows(&mut rgb[y * stride..], stride, 1).map_err(|_| ())?;
